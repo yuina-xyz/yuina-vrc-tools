@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yuina VRC tools</title>
+<meta name="description" content="A Windows app that brings small VRChat tools together in one place.">
+<meta property="og:title" content="Yuina VRC tools">
+<meta property="og:description" content="A Windows app that brings small VRChat tools together in one place.">
+<meta property="og:image" content="https://yuina-xyz.github.io/yuina-vrc-tools/img/icon.png">
+<link rel="icon" href="../favicon.ico">
+<link rel="alternate" hreflang="ja" href="../">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header><div class="wrap"><img src="../img/icon.png" alt=""><b>Yuina VRC tools</b><a href="../" lang="ja">日本語</a></div></header>
+<main class="wrap">
+<h1>Your VRChat tools, all in one place</h1>
+<p class="lead">A Windows app that manages a set of small tools: passing on controller input, sending and receiving OSC, headset battery alerts and more. The tools can also be connected to each other. It is free.</p>
+<p class="get"><a class="button" href="https://github.com/yuina-xyz/yuina-vrc-tools/releases/latest/download/YuinaVrcTools-setup.exe">Download for Windows</a></p>
+<p class="muted">For Windows 10 and 11 (64-bit). The download is about 120 MB and takes about 370 MB once installed.<br>Windows shows a warning when you open it. <a href="#warning">See what to do</a></p>
+<figure><img class="shot" src="../img/tools-en.webp" width="2400" height="840" alt="The app window, with the list of tools on the left and a start button for each tool on the right."><figcaption>Choose the tools you want and start them.</figcaption></figure>
+
+<section id="tools">
+<h2>The tools</h2>
+<h3>Included from the start</h3>
+<dl>
+<div><dt>OSC Bridge</dt><dd>Sends and receives OSC with VRChat, and passes it on to the other tools.</dd></div>
+<div><dt>Mixer</dt><dd>Connects the values from one tool to the inputs of another. It can also combine several values.</dd></div>
+<div><dt>VR Controller</dt><dd>Reads the triggers, sticks and buttons of your hand controllers from SteamVR.</dd></div>
+<div><dt>VRC Pedal Controller</dt><dd>Turns the movement of an avatar’s pedal gimmick into controller axes and meter values. It can also copy preset text when the avatar asks for it.</dd></div>
+<div><dt>HMD Battery</dt><dd>Reads your headset’s battery level from SteamVR, and alerts you through XSOverlay while it keeps dropping.</dd></div>
+<div><dt>XInput Emulator</dt><dd>Passes values from other tools to a virtual Xbox 360 controller. It needs the <a href="https://github.com/nefarius/ViGEmBus/releases">ViGEmBus driver</a>, which you install separately.</dd></div>
+</dl>
+<h3>Added from inside the app</h3>
+<p>Use “Add tools” on the plugins tab.</p>
+<dl>
+<div><dt>OSC Forwarder</dt><dd>Passes OSC between other OSC apps and VRChat.</dd></div>
+<div><dt>OSC Monitor</dt><dd>Lists the OSC messages going to and from VRChat, and sends test messages.</dd></div>
+<div><dt>Key Output</dt><dd>Sends the key presses you have registered to VRChat or another window.</dd></div>
+<div><dt>Bluetooth Heart Rate</dt><dd>Sends the reading from a Bluetooth LE heart rate monitor to your VRChat avatar.</dd></div>
+</dl>
+<figure><img class="shot" src="../img/mixer-en.webp" width="2400" height="840" loading="lazy" alt="The Mixer screen, with a button for adding an analogue channel."><figcaption>Each tool’s own screen opens in the same window.</figcaption></figure>
+</section>
+
+<section id="warning">
+<h2>Installing, and the Windows warning</h2>
+<p>The app is not code-signed yet, so Windows shows a warning when you open it. <strong>Make sure the file came from this page</strong> before you go on.</p>
+<div class="steps">
+<figure><div class="dialog"><strong>Windows protected your PC</strong><p>Microsoft Defender SmartScreen prevented an unrecognised app from starting.</p><u class="here">More info</u><div class="keys"><span class="key">Don’t run</span></div></div><figcaption>1. Select “More info”.</figcaption></figure>
+<figure><div class="dialog"><strong>Windows protected your PC</strong><p>App: YuinaVrcTools-setup.exe<br>Publisher: Unknown publisher</p><div class="keys"><span class="key here">Run anyway</span><span class="key">Don’t run</span></div></div><figcaption>2. Check the app’s name, then select “Run anyway”.</figcaption></figure>
+</div>
+<p class="muted">These are illustrations. The exact wording and look depend on your version of Windows.</p>
+<p>Then follow the steps on screen. You do not need administrator rights.</p>
+<h3>If your browser stops the download</h3>
+<p>If Edge says the file “isn’t commonly downloaded”, open the list of downloads, select “…” next to the file and then “Keep”, followed by “Show more” and “Keep anyway”.</p>
+<h3>If there is no “Run anyway”</h3>
+<p>On PCs where Smart App Control is on, Windows may not open apps that are not signed. If so, you cannot use this app for now. We do not recommend turning that protection off for it.</p>
+</section>
+
+<section id="update">
+<h2>Updates, and going back to an earlier version</h2>
+<p>New versions are installed automatically when you start the app. Nothing is replaced while VRChat is running.</p>
+<h3>Going back</h3>
+<ol>
+<li>Close the app.</li>
+<li>Download <code>YuinaVrcTools-setup.exe</code> for the version you want from the <a href="https://github.com/yuina-xyz/yuina-vrc-tools/releases">list of past versions</a>.</li>
+<li>Open it and install over the current version. Your settings are kept.</li>
+</ol>
+<p>After that, the app does not update itself until there is a version newer than the one you left.</p>
+<h3>If a tool’s settings go wrong</h3>
+<p>The app keeps up to three copies of your settings, each made just before an update. Close the app, then enter <code>%APPDATA%\YuinaVrcTools</code> in the File Explorer address bar. Rename the current <code>plugin_data</code> folder to keep it, then open <code>backup</code>, find the date you want and copy its <code>plugin_data</code> folder back.</p>
+</section>
+
+<section id="uninstall">
+<h2>Uninstalling</h2>
+<p>In Windows, open Settings, then Apps, then Installed apps. Find “Yuina VRC tools” and select “Uninstall”.</p>
+<p>Your settings and added tools are kept in case you install the app again. To remove everything, choose “Also delete all settings and tools” during uninstallation.</p>
+</section>
+
+<section id="privacy">
+<h2>Privacy</h2>
+<p>The app does not collect usage data or personal information or send any to its author. Your settings are stored only on your PC. The app connects to the internet for the following:</p>
+<ul>
+<li><strong>Checking for and downloading updates and tools</strong>: it connects to GitHub, when it starts and every six hours while it is open.</li>
+<li><strong>Downloading parts a tool needs</strong>: if something is missing, it connects to PyPI, where Python packages are published.</li>
+</ul>
+<p>As with any website, those services can see details such as your IP address. They handle them under their own policies, such as the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</p>
+<p>The values the tools handle, such as controller input and heart rate, stay on your PC or go only to the destinations you set. Values sent to your VRChat avatar may be visible to other people, depending on how the avatar is made.</p>
+</section>
+
+<section id="signing">
+<h2>Code signing policy</h2>
+<p>The installer is not code-signed at present. After the first release, we plan to apply for free signing offered to open source projects.</p>
+<p>The files are built automatically on GitHub from the public source code, and the author (yuina) checks them before release. Updates delivered inside the app are installed only after the author’s signature has been verified.</p>
+</section>
+
+<section id="contact">
+<h2>Contact</h2>
+<ul>
+<li><strong>Problems and requests</strong>: <a href="https://github.com/yuina-xyz/yuina-vrc-tools/issues">GitHub Issues</a>, which anyone can read</li>
+</ul>
+</section>
+</main>
+<footer><div class="wrap muted">
+<p>This is an unofficial personal project and is not affiliated with VRChat Inc.</p>
+<p>© 2026 yuina · <a href="https://github.com/yuina-xyz/yuina-vrc-tools">Source code</a> (GPL-3.0) · <a href="https://github.com/yuina-xyz/yuina-vrc-tools/blob/main/CHANGELOG.md">Changes</a></p>
+</div></footer>
+</body>
+</html>

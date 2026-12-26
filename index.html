@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yuina VRC tools</title>
+<meta name="description" content="VRChat 向けの小さなツールを、1つの窓口からまとめて使うための Windows 用アプリです。">
+<meta property="og:title" content="Yuina VRC tools">
+<meta property="og:description" content="VRChat 向けの小さなツールを、1つの窓口からまとめて使うための Windows 用アプリです。">
+<meta property="og:image" content="https://yuina-xyz.github.io/yuina-vrc-tools/img/icon.png">
+<link rel="icon" href="favicon.ico">
+<link rel="alternate" hreflang="en-GB" href="en/">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap"><img src="img/icon.png" alt=""><b>Yuina VRC tools</b><a href="en/" lang="en-GB">English</a></div></header>
+<main class="wrap">
+<h1>VRChat 向けの<wbr>ツールを、<wbr>1つの窓口で</h1>
+<p class="lead">コントローラー入力の受け渡し、OSC の送受信、HMD のバッテリー通知など、小さなツールをまとめて管理する Windows 用アプリです。ツールどうしをつないで使うこともできます。無料です。</p>
+<p class="get"><a class="button" href="https://github.com/yuina-xyz/yuina-vrc-tools/releases/latest/download/YuinaVrcTools-setup.exe">Windows 版をダウンロード</a></p>
+<p class="muted">Windows 10 / 11(64ビット)用。ダウンロードは約120MB、インストール後は約370MB です。<br>開くと Windows の警告が出ます。<a href="#warning">進め方はこちら</a></p>
+<figure><img class="shot" src="img/tools-ja.webp" width="2400" height="840" alt="アプリの画面。左にツールの一覧、右にツールごとの起動ボタンが並んでいる。"><figcaption>使うツールを選んで起動します。</figcaption></figure>
+
+<section id="tools">
+<h2>使えるツール</h2>
+<h3>最初から入っているもの</h3>
+<dl>
+<div><dt>OSCブリッジ</dt><dd>VRChat と OSC を送受信し、ほかのツールへ渡します。</dd></div>
+<div><dt>ミキサー</dt><dd>ツールが出す値を、別のツールの入力につなぎます。複数の値を合わせることもできます。</dd></div>
+<div><dt>VRコントローラー</dt><dd>手に持つコントローラーのトリガーやスティックなどを SteamVR から読み取ります。</dd></div>
+<div><dt>VRCペダルコントローラー</dt><dd>アバターのペダルギミックの動きを、コントローラーの軸やメーターの値に変えます。アバターからの合図で定型文をコピーすることもできます。</dd></div>
+<div><dt>HMDバッテリー</dt><dd>HMD の残量を SteamVR から読み取り、減り続けているときに XSOverlay で知らせます。</dd></div>
+<div><dt>XInputエミュレータ</dt><dd>ほかのツールの値を、仮想の Xbox 360 コントローラーとして入力します。別に <a href="https://github.com/nefarius/ViGEmBus/releases">ViGEmBus ドライバー</a>が必要です。</dd></div>
+</dl>
+<h3>アプリの中から追加できるもの</h3>
+<p>「プラグイン」タブの「ツールを追加」から入れます。</p>
+<dl>
+<div><dt>OSC転送</dt><dd>ほかの OSC アプリと VRChat の間で、OSC を中継します。</dd></div>
+<div><dt>OSCモニタ</dt><dd>VRChat と送受信している OSC を一覧で見られます。テスト送信もできます。</dd></div>
+<div><dt>キー出力</dt><dd>登録したキー入力を VRChat などの画面へ送ります。</dd></div>
+<div><dt>Bluetooth Heart Rate</dt><dd>Bluetooth LE の心拍計の値を、VRChat のアバターへ送ります。</dd></div>
+</dl>
+<figure><img class="shot" src="img/mixer-ja.webp" width="2400" height="840" loading="lazy" alt="ミキサーの画面。アナログのチャンネルを追加するボタンがある。"><figcaption>ツールの画面も、同じ窓の中で開きます。</figcaption></figure>
+</section>
+
+<section id="warning">
+<h2>インストールと Windows の警告</h2>
+<p>このアプリにはまだコード署名が無いため、開くと Windows が警告を出します。<strong>このページからダウンロードしたファイルであることを確かめてから</strong>進めてください。</p>
+<div class="steps">
+<figure><div class="dialog"><strong>Windows によって PC が保護されました</strong><p>Microsoft Defender SmartScreen は認識されないアプリの起動を停止しました。</p><u class="here">詳細情報</u><div class="keys"><span class="key">実行しない</span></div></div><figcaption>1. 「詳細情報」を押します。</figcaption></figure>
+<figure><div class="dialog"><strong>Windows によって PC が保護されました</strong><p>アプリ: YuinaVrcTools-setup.exe<br>発行元: 不明な発行元</p><div class="keys"><span class="key here">実行</span><span class="key">実行しない</span></div></div><figcaption>2. アプリの名前を確かめて「実行」を押します。</figcaption></figure>
+</div>
+<p class="muted">説明用の図です。実際の文や見た目は、Windows の版によって少し違います。</p>
+<p>あとは画面の案内に沿って進めます。管理者の権限は要りません。</p>
+<h3>ブラウザーがダウンロードを止めたとき</h3>
+<p>Edge で「一般的にダウンロードされていません」などと出たら、ダウンロードの一覧でファイルの「…」から「保存」を選び、「詳細表示」→「保持する」と進みます。</p>
+<h3>「実行」が出ないとき</h3>
+<p>Windows の「スマート アプリ コントロール」が有効な PC では、署名の無いアプリを開けないことがあります。その場合、今はこのアプリを使えません。このアプリのために機能を切ることはおすすめしません。</p>
+</section>
+
+<section id="update">
+<h2>更新と、前の版への戻し方</h2>
+<p>新しい版は、アプリを起動したときに自動で入ります。VRChat が動いている間は入れ替えません。</p>
+<h3>前の版に戻す</h3>
+<ol>
+<li>アプリを閉じます。</li>
+<li><a href="https://github.com/yuina-xyz/yuina-vrc-tools/releases">過去の版の一覧</a>から、戻したい版の <code>YuinaVrcTools-setup.exe</code> をダウンロードします。</li>
+<li>開いて、そのまま上書きでインストールします。設定は残ります。</li>
+</ol>
+<p>戻したあとは、戻す前より新しい版が出るまで自動では更新しません。</p>
+<h3>ツールの設定がおかしくなったとき</h3>
+<p>更新の直前の設定が、新しい順に3つまで残っています。アプリを閉じてから、エクスプローラーのアドレス欄に <code>%APPDATA%\YuinaVrcTools</code> と入れて開きます。今の <code>plugin_data</code> フォルダの名前を変えて残し、<code>backup</code> の中の戻したい日時のフォルダから <code>plugin_data</code> をコピーしてください。</p>
+</section>
+
+<section id="uninstall">
+<h2>アンインストール</h2>
+<p>Windows の「設定」→「アプリ」→「インストールされているアプリ」で「Yuina VRC tools」を選び、「アンインストール」を押します。</p>
+<p>設定と追加したツールは、入れ直したときのために残ります。すべて消すときは、途中の画面で「設定とツールもすべて削除する」を選んでください。</p>
+</section>
+
+<section id="privacy">
+<h2>プライバシー</h2>
+<p>利用状況や個人情報を集めて作者へ送る機能はありません。設定はあなたの PC の中だけに保存されます。アプリがインターネットへつなぐのは、次のときです。</p>
+<ul>
+<li><strong>更新の確認と、更新・ツールの取得</strong>: GitHub につなぎます。起動時と、使っている間は6時間ごとに確認します。</li>
+<li><strong>ツールに必要な部品の取得</strong>: 足りない部品があるとき、Python の部品の配布元(PyPI)につなぎます。</li>
+</ul>
+<p>つないだ先には、一般のサイトを見るときと同じように IP アドレスなどが伝わります。扱いは <a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a> などの方針に従います。</p>
+<p>ツールが扱う値(コントローラーの入力や心拍数など)は、あなたの PC の中か、あなたが設定した相手にだけ送ります。VRChat のアバターへ送った値は、アバターの作りによってほかの人にも見えることがあります。</p>
+</section>
+
+<section id="signing">
+<h2>コード署名の方針</h2>
+<p>今のインストーラーには、コード署名がありません。公開後に、オープンソース向けの無料の署名を申請する予定です。</p>
+<p>配るファイルは、公開しているソースコードから GitHub 上で自動で作り、作者(yuina)が確かめてから公開します。アプリの中で届く更新は、作者の鍵による署名を確かめてから入れます。</p>
+</section>
+
+<section id="contact">
+<h2>問い合わせ</h2>
+<ul>
+<li><strong>不具合・要望</strong>: <a href="https://github.com/yuina-xyz/yuina-vrc-tools/issues">GitHub の Issues</a>(だれでも読める場所です)</li>
+</ul>
+</section>
+</main>
+<footer><div class="wrap muted">
+<p>VRChat Inc. とは関係のない、個人が作った非公式のアプリです。</p>
+<p>© 2026 yuina ・ <a href="https://github.com/yuina-xyz/yuina-vrc-tools">ソースコード</a>(GPL-3.0)・ <a href="https://github.com/yuina-xyz/yuina-vrc-tools/blob/main/CHANGELOG.md">変更点</a></p>
+</div></footer>
+</body>
+</html>
