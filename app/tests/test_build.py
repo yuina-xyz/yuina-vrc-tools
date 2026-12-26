@@ -188,10 +188,11 @@ def test_installer(tmp_path, setup):
             (home / d).mkdir(parents=True, exist_ok=True)
             (home / d / "keep.txt").write_text("x")
         uninstall()
+        assert install(v2, "/MERGETASKS=!desktopicon") == 0  # 遅れて消えていないかも見るため、入れ直してから確かめる
         assert (home / "roaming" / "keep.txt").exists() and (home / "local" / "keep.txt").exists()
-        assert install(v2, "/MERGETASKS=!desktopicon") == 0
         uninstall("/DELETEDATA=1")
-        assert not (home / "roaming").exists() and not (home / "local").exists()
+        # 設定が消えるのは、プログラムのフォルダが消えた少し後
+        assert _wait(lambda: not (home / "roaming").exists() and not (home / "local").exists())
     finally:
         if (root / "unins000.exe").exists():
             subprocess.run([str(root / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], env=env, timeout=60)
