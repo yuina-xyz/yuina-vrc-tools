@@ -24,7 +24,11 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install -r requirements-dev.txt
+      # vgamepad は導入の途中で ViGEmBus のインストーラーを開き、押す人がいないので止まったままになる。テストには要らない
+      - run: |
+          Get-Content requirements-dev.txt | Where-Object { $_ -notmatch '^vgamepad' } | Set-Content "$env:RUNNER_TEMP/requirements.txt"
+          python -m pip install -r "$env:RUNNER_TEMP/requirements.txt"
+        timeout-minutes: 10
       - run: python -m ruff check .
       - run: python app/tools/sync_shared.py --check
       # インストーラーのテストに要る。無いとそのテストは飛ばされる
