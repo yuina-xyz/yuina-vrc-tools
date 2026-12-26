@@ -95,7 +95,8 @@ def sha256(path: Path) -> str:
 def run(argv: list, **kw) -> None:
     r = subprocess.run([str(a) for a in argv], **kw)
     if r.returncode != 0:
-        raise BuildError(f"失敗しました (終了コード {r.returncode}): {' '.join(str(a) for a in argv)}")
+        said = (r.stdout or b"")[-2000:].decode("mbcs", "replace").strip()       # 出力を受け取って呼んだときだけある
+        raise BuildError(f"失敗しました (終了コード {r.returncode}): {' '.join(str(a) for a in argv)}" + (f"\n{said}" if said else ""))
 
 
 def pip(runtime: Path, *args) -> None:

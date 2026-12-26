@@ -11,3 +11,14 @@ sys.path.insert(0, str(APP))
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: プロセス起動を伴うテスト")
+
+
+def pytest_terminal_summary(terminalreporter):
+    """GitHub Actions では、失敗したテストの名前と理由を結果のページに出す(ログを開かなくても分かるように)。"""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    for r in (*terminalreporter.stats.get("failed", ()), *terminalreporter.stats.get("error", ())):
+        text = r.longreprtext[-3000:].encode("ascii", "backslashreplace").decode()
+        for a, b in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A")):
+            text = text.replace(a, b)
+        terminalreporter.write_line(f"::error title={r.nodeid.replace('::', ' ')}::{text}")

@@ -118,7 +118,7 @@ def setup(tmp_path_factory, exes):                           # noqa: F811
         (stage / "base" / "runtime" / "python" / "pythonw.exe").write_bytes((exes / "pythonw.exe").read_bytes())
         (stage / "YuinaVrcTools.exe").write_bytes((exes / "YuinaVrcTools.exe").read_bytes())
         build.run([build.inno(), "/Qp", "/DTrial", "/DFast", f"/DAppVersion={version}", f"/DStage={stage}", f"/DOutDir={d}",
-                   build.HERE / "setup.iss"], stdout=subprocess.DEVNULL)
+                   build.HERE / "setup.iss"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return d / "YuinaVrcTools-setup.exe"
     return make
 
