@@ -1,0 +1,55 @@
+[plugin]
+id          = "osc_forward"
+name        = "OSC Forwarder"
+name_i18n   = { ja = "OSC転送", "en-GB-x-owo" = "OSC Fowwawdew" }
+version     = "0.1.0"
+api_version = 1
+description = "Passes OSC between other apps and VRChat over UDP, through OSC Bridge."
+description_i18n = { ja = "外部のOSCアプリとVRChatの間で、OSCブリッジを通してOSCをUDPで中継する" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.subscribe]]
+topic       = "osc.out.vrc/*"
+kind        = "osc"
+dynamic     = true
+expect_peer = "none"
+reason      = "To pass every OSC message received from VRChat on to other apps. Only subscribed while a destination uses it."
+reason_i18n = { ja = "VRChatから受信したOSCをすべて外部アプリへ送るため。使う送信先がある間だけ購読する" }
+
+[[links.subscribe]]
+topic       = "osc.in.vrc"
+kind        = "osc"
+label       = "OSC sent to VRChat"
+label_i18n  = { ja = "VRChatへ送信されるOSC" }
+dynamic     = true
+expect_peer = "none"
+reason      = "To pass the OSC that other tools send to VRChat on to other apps, when a destination asks for it."
+reason_i18n = { ja = "他のツールがVRChatへ送っているOSCを、指定した送信先へも送るため" }
+
+[[links.subscribe]]
+topic       = "state.out.vrc.osc"
+kind        = "state"
+label       = "OSC connection state"
+label_i18n  = { ja = "OSC接続状況" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "osc.in.vrc"
+kind        = "osc"
+label       = "OSC from other apps"
+label_i18n  = { ja = "外部アプリからのOSC" }
+expect_peer = "none"
+reason      = "To send OSC received from other apps on to VRChat."
+reason_i18n = { ja = "外部アプリから受け取ったOSCをVRChatへ送るため" }

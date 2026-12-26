@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>OSC Bridge</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<section id="view-basic">
+  <div class="card">
+    <div class="row">
+      <span class="state"><span id="dot" class="dot"></span><span id="state-text"></span></span>
+      <span class="spacer"></span>
+      <span id="ports" class="mono"></span>
+    </div>
+    <p id="rates" class="small muted"></p>
+  </div>
+  <p class="small muted" data-t="note.monitor"></p>
+</section>
+
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+  <div class="card">
+    <h3 data-t="head.ports"></h3>
+    <div class="row" style="margin-top: var(--gap)">
+      <span class="field"><span data-t="label.send_port"></span><input id="send_port" type="number" min="1" max="65535" style="width:7rem"></span>
+      <span class="field"><span data-t="label.recv_port"></span><input id="recv_port" type="number" min="1" max="65535" style="width:7rem"></span>
+    </div>
+    <div id="apply-msg" class="small"></div>
+    <p class="small muted" data-t="note.ports"></p>
+  </div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>python-osc</td><td>Unlicense</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, configLoaded = false;
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+
+function showView(name) {
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  renderUsage($("usage"), strings);
+}
+
+// 1秒ごとに呼ばれるので、書き込みはすべて set*() を通す(plugin/09_webview_ui/rendering.md §1.2)
+function render(s) {
+  setData(document.documentElement, "theme", s.theme);
+  setClass($("dot"), "dot" + (s.bind_error ? " error" : s.receiving ? " ok" : ""));
+  setText($("state-text"), s.bind_error || t(s.receiving ? "state.receiving" : "state.waiting"));
+  setClass($("state-text"), s.bind_error ? "msg-error" : "");
+  setText($("ports"), t("state.ports", {send: s.config.send_port, recv: s.config.recv_port}));
+  setText($("rates"), t("state.rates", {recv: s.recv_rate, send: s.send_rate, addresses: s.addresses}));
+  if (!configLoaded) {
+    configLoaded = true;
+    $("recv_port").value = s.config.recv_port; $("send_port").value = s.config.send_port;
+  }
+  setText($("version"), s.version);
+}
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();     // 表示言語の変更に追従する
+    render(s);
+  } catch (e) { /* 停止処理中は応答しない */ }
+}
+
+// ポート番号は変更した時点で反映・保存する(plugin/09_webview_ui/views.md §1.1)
+const saver = autoSaver(async () => {
+  const body = {recv_port: $("recv_port").value, send_port: $("send_port").value};
+  const r = await (await fetch("/api/apply", {method: "POST", body: JSON.stringify(body)})).json();
+  $("apply-msg").className = "small " + (r.ok ? "muted" : "msg-error");
+  if (r.ok) flashSaved($("apply-msg"), t("applied"));
+  else $("apply-msg").textContent = r.error;
+});
+$("recv_port").onchange = () => saver.now();
+$("send_port").onchange = () => saver.now();
+
+showView("basic");
+initToolSettings();
+loadStrings().then(poll);
+pollWhileVisible(poll, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# 静的解析の設定。書き間違いを見つける規則だけを使い、書式は変えない(doc_v2/build/04_dev_environment.md §1.3)
+#   python -m ruff check prototype
+target-version = "py311"
+extend-exclude = ["app/plugins/slimevr_control/vendor"]    # 生成物なので直さない
+
+[lint]
+select = ["F", "B"]

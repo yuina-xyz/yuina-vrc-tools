@@ -1,0 +1,43 @@
+[plugin]
+id          = "recenter_guard"
+name        = "Recentre Guard"
+name_i18n   = { ja = "正面リセット補償" }
+version     = "0.1.0"
+api_version = 1
+description = "Detects unintended recentres in SteamVR and restores the previous heading, position and height."
+description_i18n = { ja = "SteamVRで意図しない正面リセットを検出し、リセット前の向き・位置・高さへ戻す" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.publish]]
+topic       = "state.out.recenter_guard.status"
+kind        = "state"
+label       = "Recentre guard status"
+label_i18n  = { ja = "正面リセット補償の状態" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "event.out.recenter_guard.action"
+kind        = "event"
+label       = "Recentres detected and restored"
+label_i18n  = { ja = "正面リセットの検出と復元" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "cmd.in.recenter_guard.control"
+kind        = "cmd"
+label       = "Recentre guard operations"
+label_i18n  = { ja = "正面リセット補償の操作" }
+expect_peer = "none"
+description = "op: undo / set_auto"

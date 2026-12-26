@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Mixer</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  /* チャンネル一覧: 縞模様にしない(選択中の行を見分けやすくするため)。行全体が押せる範囲 */
+  #channels tr td { background: transparent; }
+  #channels td.name { cursor: pointer; }
+  #channels td.value { width: 7rem; }
+  #channels td.move { width: 5.5rem; padding: 0 0.25rem; text-align: right; }
+  #channels td.move button { min-width: 2.5rem; padding: 0; }
+  #channels tr.channel { cursor: pointer; }
+  #channels tr.channel:hover td { background: var(--surface-hover); }
+  #channels tr.channel.selected td { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  #channels tr.channel.selected td:first-child { box-shadow: inset 0.25rem 0 0 var(--accent); font-weight: 700; }
+  #channels tr.channel.disabled td { color: var(--text-muted); }
+  #editor h3 { margin: var(--pad) 0 var(--gap); }
+  #editor > .row { margin-top: var(--gap); }
+  #editor > .row:first-child { margin-top: 0; }
+  #editor > .row:first-child h3 { margin: 0 var(--pad) 0 0; }
+  .card.source { background: var(--surface-alt); }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="analog" data-t="view.analog"></button>
+  <button data-view="digital" data-t="view.digital"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<section id="view-mixer">
+  <div class="card">
+    <div class="row">
+      <h2 id="head-channels"></h2>
+      <span class="spacer"></span>
+      <span id="status" class="small"></span>
+      <button id="add-channel" class="primary"></button>
+    </div>
+    <table id="channels" style="margin-top: var(--gap)"><tbody></tbody></table>
+    <p id="channels-empty" class="small muted"></p>
+  </div>
+  <div id="editor" class="card" hidden></div>
+</section>
+
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script src="mixer_ui.js"></script>
+</body>
+</html>

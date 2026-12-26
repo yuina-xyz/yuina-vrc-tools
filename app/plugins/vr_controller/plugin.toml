@@ -1,0 +1,150 @@
+[plugin]
+id          = "vr_controller"
+name        = "VR Controller"
+name_i18n   = { ja = "VRコントローラー" }
+version     = "0.1.0"
+api_version = 1
+description = "Reads the hand controllers' triggers, grips, sticks and buttons from SteamVR and publishes them for the mixer."
+description_i18n = { ja = "SteamVRから手に持つコントローラーのトリガー・グリップ・スティック・ボタンを読み、ミキサーへ渡す" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.publish]]
+topic       = "axis.out.controller.left_trigger"
+kind        = "axis"
+label       = "Left trigger"
+label_i18n  = { ja = "左トリガー" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.out.controller.left_grip"
+kind        = "axis"
+label       = "Left grip"
+label_i18n  = { ja = "左グリップ" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.out.controller.left_stick_x"
+kind        = "axis"
+label       = "Left stick X"
+label_i18n  = { ja = "左スティック X" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.out.controller.left_stick_y"
+kind        = "axis"
+label       = "Left stick Y"
+label_i18n  = { ja = "左スティック Y" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.controller.left_stick_click"
+kind        = "button"
+label       = "Left stick click"
+label_i18n  = { ja = "左スティック押し込み" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.controller.left_x"
+kind        = "button"
+label       = "X button"
+label_i18n  = { ja = "Xボタン" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.controller.left_y"
+kind        = "button"
+label       = "Y button"
+label_i18n  = { ja = "Yボタン" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.controller.left_menu"
+kind        = "button"
+label       = "Menu button (left)"
+label_i18n  = { ja = "メニューボタン(左)" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.out.controller.right_trigger"
+kind        = "axis"
+label       = "Right trigger"
+label_i18n  = { ja = "右トリガー" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.out.controller.right_grip"
+kind        = "axis"
+label       = "Right grip"
+label_i18n  = { ja = "右グリップ" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.out.controller.right_stick_x"
+kind        = "axis"
+label       = "Right stick X"
+label_i18n  = { ja = "右スティック X" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.out.controller.right_stick_y"
+kind        = "axis"
+label       = "Right stick Y"
+label_i18n  = { ja = "右スティック Y" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.controller.right_stick_click"
+kind        = "button"
+label       = "Right stick click"
+label_i18n  = { ja = "右スティック押し込み" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.controller.right_a"
+kind        = "button"
+label       = "A button"
+label_i18n  = { ja = "Aボタン" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.controller.right_b"
+kind        = "button"
+label       = "B button"
+label_i18n  = { ja = "Bボタン" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "state.out.controller.status"
+kind        = "state"
+label       = "Controller status"
+label_i18n  = { ja = "コントローラーの状態" }
+rate_hz     = 1
+expect_peer = "none"

@@ -1,0 +1,317 @@
+"""使っている間の更新(core/16_updater.md §2.1・§3・§4)。確認・裏の取得・ツールの入れ替えを受け持つ。
+
+通信はワーカースレッドで行い、結果は `_post` で GUI スレッドへ戻す。この中の状態は GUI スレッドだけが書く。
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtWidgets import QApplication
+
+from ..localization import Msg
+from ..update_rules import CorePlan, Feed, FeedError, ToolRelease, blocked_reason, newer, usable
+from ..updater import Cancelled, UpdateError, vrchat_running
+
+CHECK_MS = 6 * 60 * 60 * 1000
+FIRST_RETRY_MS = 60 * 1000          # 起動時に確認できなかったとき
+BACKGROUND_MS = 60 * 1000           # 裏の取得を始められるかを見る間隔(VRChat の終了を待つ)
+VRCHAT_POLL_SEC = 5
+
+
+class UpdateService(QObject):
+    changed = Signal()
+    _post = Signal(object)
+
+    def __init__(self, updater, model, log, *, enabled: bool, can_apply: bool, startup=None) -> None:
+        super().__init__()
+        self.updater, self.model, self.log = updater, model, log
+        self.enabled = enabled                       # 確認してよいか(開発環境では False)
+        self.can_apply = can_apply                   # 本体を入れ替えられるか
+        self.feed: Feed | None = startup.feed if startup else None
+        self.checked_at: datetime | None = datetime.now() if startup and startup.fetched else None
+        self.check_failed = bool(startup and not startup.fetched)
+        self.unsupported = bool(startup and startup.unsupported)
+        self.warning: Msg | None = startup.warning if startup else None
+        if startup and "failed" in startup.found:
+            self.warning = Msg.of("update.apply_failed")
+        self.checking = False
+        self.busy: Msg | None = None                 # 進めている更新の文言
+        self.busy_tool: str | None = None            # 進めているツール
+        self.plan = CorePlan("none", False)
+        self.tools: list[ToolRelease] = []
+        self.pending: CorePlan | None = None         # 終了したら入れ替える
+        self._background: threading.Thread | None = None
+        self._stop_background = threading.Event()
+        self._background_failed = False
+        self._post.connect(lambda fn: fn(), Qt.QueuedConnection)
+        self.changed.connect(model.changed)
+        self._timer = QTimer(self, interval=CHECK_MS, timeout=self.check)
+        self._bg_timer = QTimer(self, interval=BACKGROUND_MS, timeout=self._maybe_background)
+        if enabled:
+            self._timer.start()
+            self._bg_timer.start()
+            if self.checked_at is None:
+                QTimer.singleShot(FIRST_RETRY_MS, self.check)
+            self._recompute()
+
+    # ---- 参照 ----
+    @property
+    def has_offer(self) -> bool:
+        return self.plan.kind != "none" or bool(self.tools)
+
+    @property
+    def failed_before(self) -> bool:
+        """一度入れ替えに失敗した版か(ダウンロードページからの入れ直しを勧める)。"""
+        return self.plan.release is not None and self.updater.status.get("attempted") == self.plan.release.version
+
+    def offer_text(self) -> Msg:
+        if self.plan.release is not None:
+            return Msg.of("update.available", version=self.plan.release.version)
+        return Msg.of("update.tools_available", count=len(self.tools))
+
+    def offer_size(self) -> int:
+        if self.plan.kind != "none":
+            return 0 if self.updater.is_ready(self.plan) else self.plan.package.size
+        return sum(t.package.size for t in self.tools)
+
+    def waiting_stable(self) -> str | None:
+        """安定版が追いつくのを待っているか(系統を変えても版は下げない。§7)。"""
+        if self.updater.channel == "stable" and self.feed and newer(self.updater.version, self.feed.core.version):
+            return self.updater.version
+        return None
+
+    def notices(self) -> list[Msg]:
+        """本体機能行に黄で出すもの。"""
+        out = []
+        if blocked_reason(self.feed, "core", self.updater.version) is not None:
+            out.append(Msg.of("update.core_blocked"))
+        if self.unsupported:
+            out.append(Msg.of("update.format_unsupported"))
+        if self.warning:
+            out.append(self.warning)
+        return out
+
+    def additions(self) -> list[tuple[ToolRelease, bool]]:
+        """まだ入っていないツールと、いま追加できるか(§4.4)。"""
+        if self.feed is None:
+            return []
+        have = set(self.model.plugins())
+        core = self.updater.version
+        rows = [(t, usable(t, self.feed, core)) for pid, t in self.feed.tools.items()
+                if pid not in have and blocked_reason(self.feed, pid, t.version) is None]
+        return sorted(rows, key=lambda r: self.text(r[0].name, r[0].id).lower())
+
+    def text(self, table: dict, default: str = "") -> str:
+        return self.model.i18n.pick(table["en-GB"], table) if table else default
+
+    # ---- 確認 ----
+    def set_channel(self, channel: str) -> None:
+        self.updater.channel = channel
+        self.feed, self.checked_at, self.unsupported = self.updater.cached_feed(), None, False
+        self.plan, self.tools = CorePlan("none", False), []
+        self._stop_background.set()
+        self.changed.emit()
+        self.check()
+
+    def check(self) -> None:
+        if not self.enabled or self.checking or self.busy:
+            return
+        self.checking = True
+        channel = self.updater.channel
+
+        def work():
+            feed, error = None, None
+            try:
+                feed = self.updater.fetch_feed()
+            except (OSError, FeedError, ImportError) as e:
+                error = e
+                self.log.core("INFO", "update", f"could not check for updates: {e!r}")
+            self._post.emit(lambda: self._checked(channel, feed, error))
+        threading.Thread(target=work, name="update-check", daemon=True).start()
+        self.changed.emit()
+
+    def _checked(self, channel: str, feed: Feed | None, error) -> None:
+        self.checking = False
+        if channel != self.updater.channel:          # 確認している間に系統を変えた
+            self.check()
+            return
+        self.check_failed = error is not None
+        self.unsupported = isinstance(error, FeedError) and error.unsupported
+        if feed is not None:
+            self.feed, self.checked_at = feed, datetime.now()
+        self._background_failed = False
+        self._recompute()
+
+    def _recompute(self) -> None:
+        """何を更新できるかを見直す。ツールのハッシュを数えるのでワーカーで行う。"""
+        feed = self.feed
+
+        def work():
+            tools = self.updater.plan_tools(feed)
+            self._post.emit(lambda: apply(tools))
+
+        def apply(tools):
+            if feed is not self.feed:
+                return
+            self.plan, self.tools = self.updater.plan_core(feed), tools
+            self.changed.emit()
+            self._maybe_background()
+        threading.Thread(target=work, name="update-plan", daemon=True).start()
+
+    # ---- 大きい更新を裏で取る(§2.1) ----
+    def _maybe_background(self) -> None:
+        plan = self.plan
+        if (not self.can_apply or plan.kind != "large" or not plan.automatic or self.busy or self._background_failed
+                or (self._background and self._background.is_alive()) or self.updater.is_ready(plan)):
+            return
+        self._stop_background.clear()
+        seen = [0.0]
+
+        def cancelled() -> bool:
+            if self._stop_background.is_set():
+                return True
+            if time.monotonic() - seen[0] >= VRCHAT_POLL_SEC:
+                seen[0] = time.monotonic()
+                return vrchat_running()
+            return False
+
+        def work():
+            if cancelled():
+                return
+            try:
+                self.updater.prune(plan)
+                self.updater.download(plan.package, self.updater.file_for(plan), None, cancelled)
+            except Cancelled:
+                return
+            except (UpdateError, OSError) as e:      # 知らせない。次の確認でまた試す
+                self.log.core("INFO", "update", f"background download failed: {e}")
+                self._post.emit(lambda: setattr(self, "_background_failed", True))
+                return
+            self.log.core("INFO", "update", f"downloaded {plan.release.version}; it will be installed on the next start")
+            self._post.emit(lambda: self.model.core_op(Msg.of("update.ready", version=plan.release.version)))
+        self._background = threading.Thread(target=work, name="update-background", daemon=True)
+        self._background.start()
+
+    # ---- 押したときの更新(§3) ----
+    def start(self) -> None:
+        if self.busy or not self.has_offer:
+            return
+        self.warning = None
+        if self.plan.kind != "none":
+            self._start_core(self.plan)
+        else:
+            self._start_tools(list(self.tools))
+
+    def _progress(self, tool: str | None = None):
+        """進み具合を画面へ送る関数。百分率が変わったときだけ送る。"""
+        last = [-1]
+
+        def report(done: int, total: int) -> None:
+            percent = done * 100 // max(1, total)
+            if percent != last[0]:
+                last[0] = percent
+                self._post.emit(lambda: self._set_busy(Msg.of("update.downloading", percent=percent), tool))
+        return report
+
+    def _set_busy(self, msg: Msg | None, tool: str | None = None) -> None:
+        self.busy, self.busy_tool = msg, tool
+        self.changed.emit()
+
+    def _failed(self, e: Exception) -> None:
+        msg_id = getattr(e, "msg_id", "update.apply_failed")
+        self.log.core("ERROR", "update", f"update failed: {e}", msg_id)
+        self.warning = Msg.of(msg_id)
+
+    def _start_core(self, plan: CorePlan) -> None:
+        if not self.can_apply:
+            return
+        self._set_busy(Msg.of("update.checking"))
+        self._stop_background.set()
+
+        def work():
+            error = None
+            try:
+                if self._background:
+                    self._background.join()          # 同じファイルへ2か所から書かない
+                self.updater.fetch_core(plan, self._progress())
+            except (UpdateError, Cancelled, OSError) as e:
+                error = e
+            self._post.emit(lambda: done(error))
+
+        def done(error):
+            if error is not None:
+                self._failed(error)
+                self._set_busy(None)
+                return
+            self._set_busy(Msg.of("update.installing"))
+            self.pending = plan
+            QApplication.instance().quit()           # 全ツールを止めたあと finish() が入れ替え役を起動する
+        threading.Thread(target=work, name="update-core", daemon=True).start()
+
+    def finish(self) -> None:
+        """本体の終了処理の最後(全ツールを止め、state.json を書いたあと)に呼ぶ。"""
+        self._stop_background.set()
+        if self.pending is None:
+            return
+        try:
+            self.updater.finish_core(self.pending)
+        except (UpdateError, OSError) as e:
+            self._failed(e)
+            self.updater.restart_after_failure(self.warning.id)
+
+    # ---- ツール(§4.3・§4.4) ----
+    def _start_tools(self, tools: list[ToolRelease]) -> None:
+        self._set_busy(Msg.of("update.checking"))
+
+        def work():
+            errors, count = [], 0
+            for tool in tools:
+                try:
+                    staged = self.updater.fetch_tool(tool, self._progress(tool.id))
+                except (UpdateError, Cancelled, OSError) as e:
+                    errors.append(e)
+                    continue
+                self._post.emit(lambda: self._set_busy(Msg.of("update.installing")))
+                ended, result = threading.Event(), []
+                self.model.pm.replace_plugin(tool.id, lambda t=tool, s=staged: self.updater.install_tool(t, s),
+                                             lambda e, r=result, ev=ended: (r.append(e), ev.set()))
+                ended.wait()
+                if result[0] is not None:
+                    errors.append(result[0])
+                else:
+                    count += 1
+            self._post.emit(lambda: self._tools_done(errors, Msg.of("update.tools_done", count=count) if count else None))
+        threading.Thread(target=work, name="update-tools", daemon=True).start()
+
+    def _tools_done(self, errors: list, done: Msg | None) -> None:
+        for e in errors:
+            self._failed(e)
+        self._set_busy(None)
+        if done:
+            self.model.core_op(done)
+        self._recompute()
+
+    def add(self, tool: ToolRelease) -> None:
+        """「ツールを追加」。起動はしない。"""
+        if self.busy:
+            return
+        self.warning = None
+        self._set_busy(Msg.of("update.checking"), tool.id)
+
+        def work():
+            errors = []
+            try:
+                staged = self.updater.fetch_tool(tool, self._progress(tool.id))
+                if tool.id in self.updater.installed_ids():     # 取得している間に利用者が置いた
+                    raise UpdateError("update.apply_failed", f"'{tool.id}' already exists")
+                self.updater.install_tool(tool, staged)
+            except (UpdateError, Cancelled, OSError) as e:
+                errors.append(e)
+            self.model.pm.scan()
+            name = self.text(tool.name, tool.id)
+            self._post.emit(lambda: self._tools_done(errors, None if errors else Msg.of("update.tool_added", name=name)))
+        threading.Thread(target=work, name="update-add", daemon=True).start()

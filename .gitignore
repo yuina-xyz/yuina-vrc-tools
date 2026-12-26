@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+_data/
+_cache/
+*.log
+*.pem
+*.kdbx
+app/plugins/video_stream/native/build/

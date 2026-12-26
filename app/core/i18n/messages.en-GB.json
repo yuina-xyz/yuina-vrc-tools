@@ -1,0 +1,921 @@
+{
+  "_meta": {
+    "tag": "en-GB",
+    "display_name": "English (UK)",
+    "text": ""
+  },
+  "app.state_corrupt": {
+    "text": "Settings file was corrupt and has been reset"
+  },
+  "app.state_save_failed": {
+    "text": "Could not save settings"
+  },
+  "app.lang_file_invalid": {
+    "text": "Could not load the language file ({file})"
+  },
+  "plugin.manifest_invalid": {
+    "text": "Cannot read plugin.toml: {reason}"
+  },
+  "plugin.id_invalid": {
+    "text": "Invalid plugin id ({id})",
+    "hint": "The id must match the folder name and use only a-z, 0-9 and _."
+  },
+  "plugin.api_version_unsupported": {
+    "text": "Plugin requires API {required}, this app supports {supported}"
+  },
+  "plugin.exec_not_found": {
+    "text": "Executable not found ({exec})"
+  },
+  "plugin.starting": {
+    "text": "Starting..."
+  },
+  "plugin.hello_timeout": {
+    "text": "No startup response ({ms}ms)",
+    "hint": "Check the plugin's log."
+  },
+  "plugin.link_timeout": {
+    "text": "Could not establish data connection ({ms}ms)",
+    "hint": "Check the plugin's log."
+  },
+  "plugin.ui_timeout": {
+    "text": "UI did not become ready ({ms}ms)",
+    "hint": "Check the plugin's log."
+  },
+  "plugin.exited_unexpectedly": {
+    "text": "Exited unexpectedly (exit code {code})",
+    "hint": "Check the plugin's log."
+  },
+  "plugin.restarting": {
+    "text": "Restarting (attempt {attempt})..."
+  },
+  "plugin.restart_gave_up": {
+    "text": "Stopped after {count} failed restarts",
+    "hint": "Check the plugin's log, then start it again."
+  },
+  "plugin.no_heartbeat": {
+    "text": "Not responding",
+    "hint": "Check the plugin's log."
+  },
+  "plugin.shutdown_timeout": {
+    "text": "Force-stopped after shutdown timeout"
+  },
+  "plugin.flood_stopped": {
+    "text": "Force-stopped for sending too much ({rate} a second)",
+    "hint": "It sent more than {limit} messages a second for {sec} seconds. The tool may be faulty; check the log."
+  },
+  "plugin.stopped": {
+    "text": "Stopped"
+  },
+  "plugin.required_not_running": {
+    "text": "A required tool is not running ({name})",
+    "hint": "Start the tool named here."
+  },
+  "deps.preparing": {
+    "text": "Preparing environment..."
+  },
+  "deps.venv_failed": {
+    "text": "Could not create the runtime environment",
+    "hint": "The log contains the details."
+  },
+  "deps.venv_rebuilding": {
+    "text": "Rebuilding the runtime environment..."
+  },
+  "deps.pip_failed": {
+    "text": "Failed to install dependencies",
+    "hint": "The pip output has been recorded in the log."
+  },
+  "deps.downloading": {
+    "text": "Downloading external program... ({id})"
+  },
+  "deps.download_failed": {
+    "text": "Could not download external program ({id})"
+  },
+  "deps.hash_mismatch": {
+    "text": "Downloaded file failed verification ({id})"
+  },
+  "deps.extract_failed": {
+    "text": "Could not extract external program ({id})",
+    "hint": "Extracting 7z needs the tar.exe that comes with Windows 11 23H2 or later."
+  },
+  "deps.download_confirm": {
+    "text": "\"{plugin}\" wants to download \"{id}\". Allow?\n{url}"
+  },
+  "link.peer_missing_publish": {
+    "text": "No receiver for {topic}",
+    "hint": "Start a tool that receives this data."
+  },
+  "link.peer_missing_subscribe": {
+    "text": "No sender for {topic}",
+    "hint": "Start a tool that sends this data."
+  },
+  "link.dropping": {
+    "text": "Falling behind ({count} dropped)",
+    "hint": "The receiver is slow or the publish rate is too high."
+  },
+  "link.payload_too_large": {
+    "text": "Payload too large ({size})"
+  },
+  "link.reserved_topic": {
+    "text": "Cannot publish to reserved topic ({topic})"
+  },
+  "link.undeclared_topic": {
+    "text": "Published to undeclared topic ({topic})"
+  },
+  "link.pattern_invalid": {
+    "text": "Invalid topic pattern ({topic})"
+  },
+  "link.unknown_domain": {
+    "text": "Unregistered domain ({domain})"
+  },
+  "link.out_of_scope": {
+    "text": "Port outside declared scope ({topic})"
+  },
+  "link.discovery_not_declared": {
+    "text": "Discovery not declared"
+  },
+  "link.peer_stopped_publish": {
+    "text": "Receiver is stopped ({name})",
+    "hint": "Start the tool named here."
+  },
+  "link.peer_stopped_subscribe": {
+    "text": "Sender is stopped ({name})",
+    "hint": "Start the tool named here."
+  },
+  "ui.confirm_delete_plugin": {
+    "text": "Delete \"{name}\"?"
+  },
+  "ui.confirm_delete_all": {
+    "text": "Delete \"{name}\" including all settings and cache? This cannot be undone."
+  },
+  "ui.confirm_clear_cache": {
+    "text": "Clear cache for \"{name}\"?"
+  },
+  "ui.confirm_reinstall_deps": {
+    "text": "Rebuild the runtime environment for \"{name}\"? This may take a while."
+  },
+  "ui.ui_loading": {
+    "text": "Loading..."
+  },
+  "ui.ui_unavailable": {
+    "text": "Cannot display the UI"
+  },
+  "ui.popped_out": {
+    "text": "Shown in a separate window"
+  },
+  "ui.declared_scope_short": {
+    "text": "Declared scope"
+  },
+  "ui.port_group_count": {
+    "text": "{count} topics"
+  },
+  "ui.port_group_folded": {
+    "text": "(too many to list individually)"
+  },
+  "ui.size_preset_downgraded": {
+    "text": "Started at size {preset}: the screen is too narrow"
+  },
+  "ui.scan_completed": {
+    "text": "Loaded {count} plugins ({time})"
+  },
+  "ui.lang_reloaded": {
+    "text": "Loaded {count} language files"
+  },
+  "ui.lang_auto": {
+    "text": "Match the system"
+  },
+  "ui.core_row": {
+    "text": "Core functions"
+  },
+  "ui.summary": {
+    "text": "Size {preset} · {theme}"
+  },
+  "ui.core_load_failed": {
+    "text": "{count} plugin(s) failed to load"
+  },
+  "ui.summary_state": {
+    "text": "{state}: {count}"
+  },
+  "ui.summary_live": {
+    "text": "Active (streaming, recording, etc.): {count}"
+  },
+  "ui.summary_message": {
+    "text": "Messages: {count} in total"
+  },
+  "ui.state_idle": {
+    "text": "Stopped"
+  },
+  "ui.state_starting": {
+    "text": "Starting"
+  },
+  "ui.state_ok": {
+    "text": "Running"
+  },
+  "ui.state_warn": {
+    "text": "Running with notices"
+  },
+  "ui.state_error": {
+    "text": "Error"
+  },
+  "ui.action_start": {
+    "text": "Start"
+  },
+  "ui.action_stop": {
+    "text": "Stop"
+  },
+  "ui.autostart": {
+    "text": "Start automatically"
+  },
+  "ui.popout": {
+    "text": "Pop out"
+  },
+  "ui.popout_restore": {
+    "text": "Put back"
+  },
+  "ui.popped_badge": {
+    "text": "In a separate window"
+  },
+  "ui.tooltip_state": {
+    "text": "State: {state}"
+  },
+  "ui.tooltip_pid": {
+    "text": "PID: {pid}"
+  },
+  "ui.tooltip_heartbeat": {
+    "text": "Last heartbeat: {time}"
+  },
+  "ui.tooltip_error": {
+    "text": "Error: {text}"
+  },
+  "ui.tooltip_hint": {
+    "text": "What to do: {text}"
+  },
+  "ui.tooltip_detail": {
+    "text": "Details: {text}"
+  },
+  "ui.tooltip_notice": {
+    "text": "Notice: {text}"
+  },
+  "ui.tab_plugins": {
+    "text": "Plugins"
+  },
+  "ui.tab_stats": {
+    "text": "Statistics & Log"
+  },
+  "ui.tab_settings": {
+    "text": "Settings"
+  },
+  "ui.tab_help": {
+    "text": "Help & About"
+  },
+  "ui.view_stats": {
+    "text": "Statistics"
+  },
+  "ui.view_log": {
+    "text": "Log"
+  },
+  "ui.tab_news": {
+    "text": "News"
+  },
+  "ui.news_last_checked": {
+    "text": "Last checked {time}"
+  },
+  "ui.news_check_now": {
+    "text": "Check now"
+  },
+  "ui.redeploy_note": {
+    "text": "Standard plugins are updated automatically when the launcher starts. A standard plugin whose files you have changed is not updated; use \"Redeploy standard plugins\" to return it to the bundled version."
+  },
+  "ui.help_screen_title": {
+    "text": "Reading the screen"
+  },
+  "ui.help_screen_body": {
+    "text": "The list on the left shows the launcher functions and every installed tool. Select a row to show its screen on the right.\nThe mark at the start of a row shows the state by colour and shape: grey ■ = stopped, blinking green ▶ = starting, green ▶ = running, yellow ◆ = notice (for example, no partner tool), red ✕ = error. The second line of a row gives the reason or the latest message.\nA pink ◉ next to it means the tool is active: it is doing something you should not forget to stop, such as streaming, recording or a call (a hollow ○ means the tool exited during it and the state is unknown). A light blue ✉ with a number shows unread items. These appear only on the tool's own row, not on the Core functions row.\nPink icons at the bottom right of a row show that the tool is using sound output, screen capture, the microphone or streaming. Click one to mute it (a slash appears); click again to unmute.\nRows with a pink ◉ or icons stay at the top or bottom edge of the list while you scroll.\nTools set to be hidden still appear while they have an error, a pink mark, a light blue number or icons. Show all at the top of the list shows every tool; press Hide again to go back.\nOn the left of the title bar at the very top you can see how many tools are in each state (▶■◆✕), how many are active (◉) and the total number of messages (✉). Items with zero are shown faintly. Tools set to be hidden are counted too. The buttons at the right end of the title bar are Reset position (back to the centre of the screen), Minimise and Close.\nWhen a tool has more than one notice, the second line of its row switches between them at a set interval (change it on the Settings tab). The Core functions row shows only the launcher's own notices and the results of its actions. Check the Statistics & Log tab for how much data the tools are exchanging."
+  },
+  "ui.help_start_title": {
+    "text": "Starting and stopping tools"
+  },
+  "ui.help_start_body": {
+    "text": "Double-click a tool's row, or use the Start / Stop button at the top right. The list on the Plugins tab has the same button on every row, so you can start and stop tools while looking at them all.\nTools with \"Start automatically\" ticked start together with the launcher.\n\"Pop out\" shows the tool's screen in a separate window. It returns when the tool stops.\nThe first start of a tool takes a while because the parts it uses (Python packages) are downloaded."
+  },
+  "ui.help_link_title": {
+    "text": "Linking tools together"
+  },
+  "ui.help_link_body": {
+    "text": "Tools have ports that put values out (out) and ports that take values in (in). Which out goes to which in is set in Mixer (the Analogue tab for axis values, the Digital tab for ON/OFF).\nExample: wire VRC Pedal Controller's accelerator to XInput Emulator's right trigger in Mixer's Analogue tab.\nTo check the wiring, press ▸ on a tool's row in the Plugins tab to open its link map. Ports without a partner show \"(no receiver)\" and similar."
+  },
+  "ui.help_plugins_title": {
+    "text": "The Plugins tab"
+  },
+  "ui.help_plugins_body": {
+    "text": "Reload now: reads the plugins folder again and shows tools you have added or removed. Running tools are not affected.\nOpen plugins folder: to add a tool, put its folder here and press Reload now.\nThis list is sorted by tool ID. Changing the order of the list on the left does not change the order here.\nStart / Stop: starts or stops the tool. Tools hidden from the list on the left can be started from here.\nShow screen: shows the tool's screen on the right. Tools hidden from the list on the left can be shown from here.\nDetails: opens the tool's description and link map, plus these settings and actions (press again to close):\n• Show in list — untick to hide the tool from the list on the left, for example a tool you rarely touch such as OSC Bridge. Starting, stopping and automatic start are not affected.\n• Start automatically — starts this tool together with the launcher.\n• Order in the list on the left — ▲ ▼ move it one step at a time, swapping with the next tool even if that tool is hidden from the list.\n• Open data folder — opens the folder where the tool keeps its settings.\n• Clear cache — deletes temporary files. Settings are kept.\n• Reinstall dependencies — installs the parts the tool uses again. Use it when the tool keeps failing to start.\n• Delete — deletes only the tool's own folder. Settings are kept.\n• Delete completely — deletes everything, including settings, cache and parts. This cannot be undone."
+  },
+  "ui.help_redeploy_title": {
+    "text": "Standard plugins and \"Redeploy standard plugins\""
+  },
+  "ui.help_redeploy_body": {
+    "text": "Standard plugins are the tools bundled with the launcher (OSC Bridge, OSC Monitor, the mixers, XInput Emulator and so on). They are placed in the plugins folder when the launcher starts.\nAutomatic updates: when an update of the launcher brings newer standard plugins, they replace the old ones at the next start. A standard plugin whose files you have edited is not replaced, so that your edits are not lost (a warning goes to the log).\n\"Redeploy standard plugins\" overwrites every standard plugin with the bundled version, whether or not you have edited it.\n• Kept: each tool's settings (data folder) and its parts (Python packages).\n• Lost: your own edits inside the standard plugins' folders.\n• A running tool is stopped, replaced and started again.\nUse it when you want to undo your edits to a standard plugin, or when a standard plugin's files have been deleted or damaged.\nNote that a standard plugin you delete is placed again the next time the launcher starts."
+  },
+  "ui.help_other_title": {
+    "text": "News, Statistics & Log, and Settings"
+  },
+  "ui.help_other_body": {
+    "text": "News: updates to the app and tools, and announcements. When an update is available, a down arrow also appears on the right of the title bar.\nStatistics & Log: switch between Statistics and Log at the top.\n• Statistics — for each tool, how much data it sent and received, how many messages were dropped because it could not keep up, and its CPU and memory use. The last three rows are the launcher itself, this software as a whole, and the whole PC. A tool whose drops keep rising is too slow or receives too much data. A tool that keeps sending an abnormal amount of data is force-stopped by the launcher.\n• Log — messages from the launcher and every tool, newest first. Use \"Open log folder\" to look at older logs.\nSettings: window size (S / M / L), theme, display language and more. The OSC port numbers for VRChat are set on OSC Bridge's screen."
+  },
+  "ui.rescan": {
+    "text": "Reload now"
+  },
+  "ui.last_scan": {
+    "text": "Last scanned {time} · {count} plugins"
+  },
+  "ui.open_plugins_dir": {
+    "text": "Open plugins folder"
+  },
+  "ui.no_plugins": {
+    "text": "No plugins found"
+  },
+  "ui.move_up": {
+    "text": "Move {name} up"
+  },
+  "ui.move_down": {
+    "text": "Move {name} down"
+  },
+  "ui.load_ok": {
+    "text": "Loaded"
+  },
+  "ui.load_failed": {
+    "text": "Failed to load"
+  },
+  "ui.expand_map": {
+    "text": "Show the details of {name}"
+  },
+  "ui.collapse_map": {
+    "text": "Hide the details of {name}"
+  },
+  "ui.linkmap": {
+    "text": "Link map"
+  },
+  "ui.no_receiver": {
+    "text": "(no receiver)"
+  },
+  "ui.no_sender": {
+    "text": "(no sender)"
+  },
+  "ui.peer_count": {
+    "text": "{name} ({count})"
+  },
+  "ui.no_ports": {
+    "text": "This plugin declares no ports"
+  },
+  "ui.permissions": {
+    "text": "Declared access"
+  },
+  "ui.reason": {
+    "text": "Reason: {reason}"
+  },
+  "ui.operations": {
+    "text": "Actions"
+  },
+  "ui.open_data_dir": {
+    "text": "Open data folder"
+  },
+  "ui.clear_cache": {
+    "text": "Clear cache"
+  },
+  "ui.reinstall_deps": {
+    "text": "Reinstall dependencies"
+  },
+  "ui.delete_plugin": {
+    "text": "Delete"
+  },
+  "ui.delete_all": {
+    "text": "Delete completely"
+  },
+  "ui.redeploy_bundled": {
+    "text": "Redeploy standard plugins"
+  },
+  "ui.confirm_redeploy_bundled": {
+    "text": "Overwrite every standard plugin with the version bundled with the launcher?\n\n• Each tool's settings (data folder) are kept.\n• Any changes you have made to the standard plugins' files are lost.\n• A running tool is stopped, replaced and started again."
+  },
+  "ui.redeploying": {
+    "text": "Redeploying standard plugins..."
+  },
+  "ui.redeploy_failed": {
+    "text": "Some standard plugins could not be redeployed ({ids}). They still work as before. See the log for details"
+  },
+  "ui.redeploy_completed": {
+    "text": "Redeployed {count} standard plugins"
+  },
+  "ui.cache_cleared": {
+    "text": "Cleared the cache for {name}"
+  },
+  "ui.plugin_deleted": {
+    "text": "Deleted {name}"
+  },
+  "ui.deps_reinstalling": {
+    "text": "Rebuilding the runtime environment for {name}"
+  },
+  "ui.confirm_title": {
+    "text": "Confirm"
+  },
+  "ui.ok_delete": {
+    "text": "Delete"
+  },
+  "ui.ok_clear": {
+    "text": "Clear"
+  },
+  "ui.ok_rebuild": {
+    "text": "Rebuild"
+  },
+  "ui.ok_redeploy": {
+    "text": "Redeploy"
+  },
+  "ui.cancel": {
+    "text": "Cancel"
+  },
+  "ui.download_title": {
+    "text": "External program download"
+  },
+  "ui.allow": {
+    "text": "Allow"
+  },
+  "ui.deny": {
+    "text": "Don't allow"
+  },
+  "ui.stats_note": {
+    "text": "Traffic is updated every 250 ms and CPU and memory every second, only while this view is shown. A tool that sends more than {limit} messages a second for {sec} seconds is force-stopped"
+  },
+  "ui.reset_counters": {
+    "text": "Reset counters"
+  },
+  "ui.col_plugin": {
+    "text": "Plugin"
+  },
+  "ui.col_sent_rate": {
+    "text": "Upstream\n/s"
+  },
+  "ui.col_sent_total": {
+    "text": "Upstream\ntotal"
+  },
+  "ui.col_recv_rate": {
+    "text": "Downstream\n/s"
+  },
+  "ui.col_recv_total": {
+    "text": "Downstream\ntotal"
+  },
+  "ui.col_dropped": {
+    "text": "Dropped\ntotal"
+  },
+  "ui.col_oversize": {
+    "text": "Oversize\ntotal"
+  },
+  "ui.col_cpu": {
+    "text": "CPU\nuse"
+  },
+  "ui.col_mem": {
+    "text": "Memory\nused"
+  },
+  "ui.stats_core": {
+    "text": "Launcher"
+  },
+  "ui.stats_software": {
+    "text": "This software"
+  },
+  "ui.dropped": {
+    "text": "dropped"
+  },
+  "ui.setting_size": {
+    "text": "Window size"
+  },
+  "ui.setting_size_note": {
+    "text": "Everything, including text, spacing and borders, is shown at {scale}x (width {width}px)"
+  },
+  "ui.setting_size_limited": {
+    "text": "Sizes wider than the screen cannot be selected"
+  },
+  "ui.setting_theme": {
+    "text": "Theme"
+  },
+  "ui.theme_light": {
+    "text": "Light"
+  },
+  "ui.theme_dark": {
+    "text": "Dark"
+  },
+  "ui.setting_theme_note": {
+    "text": "Running tools are notified of the change"
+  },
+  "ui.setting_language": {
+    "text": "Display language"
+  },
+  "ui.reload_lang": {
+    "text": "Reload language files"
+  },
+  "ui.setting_notice_rotate": {
+    "text": "Notice rotation"
+  },
+  "ui.notice_rotate_off": {
+    "text": "Off"
+  },
+  "ui.notice_rotate_sec": {
+    "text": "{sec} s"
+  },
+  "ui.setting_notice_rotate_note": {
+    "text": "When a tool has more than one notice, its message line in the list switches at this interval. With Off, only the most important one is shown"
+  },
+  "ui.setting_activity_blink": {
+    "text": "Activity mark blinking"
+  },
+  "ui.activity_blink_off": {
+    "text": "Off"
+  },
+  "ui.activity_blink_slow": {
+    "text": "Slow"
+  },
+  "ui.activity_blink_normal": {
+    "text": "Normal"
+  },
+  "ui.activity_blink_fast": {
+    "text": "Fast"
+  },
+  "ui.setting_activity_blink_note": {
+    "text": "How fast the pink ◉ blinks on tools that are active, such as streaming or recording. With Off, it stays lit (the blinking green ▶ while starting is not affected)"
+  },
+  "ui.display_paused": {
+    "text": "Display paused"
+  },
+  "ui.display_paused_note": {
+    "text": "There was no input, so the screen was paused to release its memory"
+  },
+  "ui.display_resume": {
+    "text": "Click to resume"
+  },
+  "ui.setting_debug": {
+    "text": "DEBUG log"
+  },
+  "ui.debug_log": {
+    "text": "Write DEBUG log entries"
+  },
+  "ui.log_level_info": {
+    "text": "INFO and above"
+  },
+  "ui.log_level_warn": {
+    "text": "WARN and above"
+  },
+  "ui.log_all_sources": {
+    "text": "All sources"
+  },
+  "ui.open_log_dir": {
+    "text": "Open log folder"
+  },
+  "ui.col_time": {
+    "text": "Time"
+  },
+  "ui.col_level": {
+    "text": "Level"
+  },
+  "ui.col_source": {
+    "text": "Source"
+  },
+  "ui.col_text": {
+    "text": "Message"
+  },
+  "ui.help_head_usage": {
+    "text": "How to use"
+  },
+  "ui.help_head_version": {
+    "text": "Version information"
+  },
+  "ui.help_head_oss": {
+    "text": "Open-source licences"
+  },
+  "ui.info_name": {
+    "text": "Name"
+  },
+  "ui.info_version": {
+    "text": "Version"
+  },
+  "ui.info_build": {
+    "text": "Build date"
+  },
+  "ui.info_api": {
+    "text": "Plugin API"
+  },
+  "ui.info_oss": {
+    "text": "Open-source software used by the core"
+  },
+  "ui.info_licence": {
+    "text": "Licence"
+  },
+  "ui.info_gpl": {
+    "text": "Yuina VRC tools is distributed under the GPL-3.0. You may modify and redistribute it. It comes with no warranty. The source code is at https://github.com/yuina-xyz/yuina-vrc-tools."
+  },
+  "ui.info_lgpl": {
+    "text": "PySide6 / Qt is used under the LGPL-3.0 and is dynamically linked, so it can be replaced with a compatible build. The licence texts are in the LICENSE folder."
+  },
+  "perm.link_publish": {
+    "text": "Send data to other tools"
+  },
+  "perm.link_subscribe": {
+    "text": "Receive data from other tools"
+  },
+  "perm.discovery": {
+    "text": "List connected tools"
+  },
+  "perm.osc_send": {
+    "text": "Send OSC to VRChat"
+  },
+  "perm.external_program": {
+    "text": "Download and run external programs"
+  },
+  "perm.webview": {
+    "text": "Provide a web-based UI"
+  },
+  "ui.show_in_list": {
+    "text": "Show in list"
+  },
+  "ui.show_in_list_named": {
+    "text": "Show {name} in the list on the left"
+  },
+  "ui.show_in_list_hint": {
+    "text": "Untick to hide the tool from the list on the left (it still appears while it has an error or shows a live or unread mark). Starting, stopping and automatic start are not affected. Use “Show screen” on the Plugins tab of Core functions to show its screen."
+  },
+  "ui.open_plugin": {
+    "text": "Show screen"
+  },
+  "ui.plugin_id_line": {
+    "text": "ID: {id}"
+  },
+  "ui.show_detail": {
+    "text": "Details"
+  },
+  "ui.hide_detail": {
+    "text": "Hide details"
+  },
+  "ui.open_plugin_named": {
+    "text": "Show the screen of {name}"
+  },
+  "ui.action_start_named": {
+    "text": "Start {name}"
+  },
+  "ui.action_stop_named": {
+    "text": "Stop {name}"
+  },
+  "ui.version_line": {
+    "text": "v{version} · {result}"
+  },
+  "ui.autostart_hint": {
+    "text": "Starts this tool automatically when the launcher starts."
+  },
+  "ui.autostart_named": {
+    "text": "Start {name} automatically when the launcher starts"
+  },
+  "ui.tool_settings_head": {
+    "text": "Launcher settings"
+  },
+  "ui.position": {
+    "text": "Order in the list on the left"
+  },
+  "ui.show_all": {
+    "text": "Show all"
+  },
+  "ui.show_all_off": {
+    "text": "Hide again"
+  },
+  "ui.show_all_hint": {
+    "text": "Also show the tools that are not in the list ({count})"
+  },
+  "ui.show_all_off_hint": {
+    "text": "Hide the stopped tools and the tools set to be hidden again"
+  },
+  "ui.activity_active": {
+    "text": "Active"
+  },
+  "ui.activity_stale": {
+    "text": "Exited during {label} (state unknown)"
+  },
+  "ui.badge_count": {
+    "text": "{count} new"
+  },
+  "ui.tooltip_activity": {
+    "text": "Activity: {text}"
+  },
+  "ui.tooltip_badge": {
+    "text": "Count: {text}"
+  },
+  "ui.tooltip_hidden": {
+    "text": "This tool is set to be hidden from the list"
+  },
+  "ui.tooltip_media": {
+    "text": "In use: {text}"
+  },
+  "ui.media_audio": {
+    "text": "sound output"
+  },
+  "ui.media_screen": {
+    "text": "screen capture"
+  },
+  "ui.media_mic": {
+    "text": "microphone"
+  },
+  "ui.media_stream": {
+    "text": "streaming"
+  },
+  "ui.media_in_use": {
+    "text": "Using {name}"
+  },
+  "ui.media_muted": {
+    "text": "Muted: {name}"
+  },
+  "ui.media_click_mute": {
+    "text": "Click to mute"
+  },
+  "ui.media_click_unmute": {
+    "text": "Click to unmute"
+  },
+  "ui.mute_not_applied": {
+    "text": "The tool did not respond to the mute request"
+  },
+  "ui.window_reset": {
+    "text": "Reset position (back to the centre of the screen at the default height)"
+  },
+  "ui.window_minimize": {
+    "text": "Minimise"
+  },
+  "ui.window_ratio_square": {
+    "text": "Set the window to a 1:1 shape"
+  },
+  "ui.window_ratio_tall": {
+    "text": "Set the window to a 1:1.25 shape (slightly taller)"
+  },
+  "ui.window_scale": {
+    "text": "Set the display scale to {preset} (this window only)"
+  },
+  "ui.window_close": {
+    "text": "Close"
+  },
+  "update.available": {
+    "text": "Update available ({version})"
+  },
+  "update.tools_available": {
+    "text": "Tool updates available ({count})"
+  },
+  "update.checking": {
+    "text": "Checking for updates..."
+  },
+  "update.downloading": {
+    "text": "Downloading update... ({percent}%)"
+  },
+  "update.ready": {
+    "text": "{version} will be installed the next time you start the app"
+  },
+  "update.installing": {
+    "text": "Updating..."
+  },
+  "update.done": {
+    "text": "Updated to {version}"
+  },
+  "update.tools_done": {
+    "text": "Updated {count} tool(s)"
+  },
+  "update.tool_added": {
+    "text": "Added {name}"
+  },
+  "update.check_failed": {
+    "text": "Could not check for updates"
+  },
+  "update.format_unsupported": {
+    "text": "This version cannot read the update information. Please install the latest version from the download page"
+  },
+  "update.download_failed": {
+    "text": "Could not download the update"
+  },
+  "update.verify_failed": {
+    "text": "Update cancelled: the file failed verification"
+  },
+  "update.backup_failed": {
+    "text": "Update cancelled: could not back up settings"
+  },
+  "update.apply_failed": {
+    "text": "Update failed. You can reinstall from the download page"
+  },
+  "update.core_blocked": {
+    "text": "This version has a serious problem and must be updated"
+  },
+  "update.tool_blocked": {
+    "text": "Disabled until updated because of a serious problem"
+  },
+  "update.vrchat_running": {
+    "text": "VRChat is running. Your connection may slow down"
+  },
+  "update.waiting_stable": {
+    "text": "Staying on this version until Stable reaches {version}"
+  },
+  "ui.update_window_title": {
+    "text": "Updating to {version}"
+  },
+  "ui.update_window_tools": {
+    "text": "Updating tools"
+  },
+  "ui.update_go": {
+    "text": "Update"
+  },
+  "ui.update_restart": {
+    "text": "Update and restart"
+  },
+  "ui.update_later": {
+    "text": "Later"
+  },
+  "ui.update_open_page": {
+    "text": "Open download page"
+  },
+  "ui.update_confirm_core": {
+    "text": "This will update the app to {version}. All running tools will stop and the app will restart."
+  },
+  "ui.update_confirm_tools": {
+    "text": "The following tools will be updated. Any that are running will be stopped and started again."
+  },
+  "ui.update_size": {
+    "text": "Download: {size}"
+  },
+  "ui.update_status_latest": {
+    "text": "{channel}: up to date"
+  },
+  "ui.update_status_offer": {
+    "text": "{channel}: {version} is available"
+  },
+  "ui.update_status_tools": {
+    "text": "{channel}: {count} tool update(s) available"
+  },
+  "ui.update_status_unknown": {
+    "text": "{channel}: not checked yet"
+  },
+  "ui.update_disabled": {
+    "text": "Updates are not checked in the development environment"
+  },
+  "ui.info_update": {
+    "text": "Updates"
+  },
+  "ui.setting_channel": {
+    "text": "Update channel"
+  },
+  "ui.channel_stable": {
+    "text": "Stable"
+  },
+  "ui.channel_preview": {
+    "text": "Preview"
+  },
+  "ui.channel_dev": {
+    "text": "Developer"
+  },
+  "ui.channel_stable_note": {
+    "text": "Fully checked releases"
+  },
+  "ui.channel_preview_note": {
+    "text": "Try new features early. There may still be bugs"
+  },
+  "ui.channel_dev_note": {
+    "text": "For collaborators. It may stop working at times"
+  },
+  "ui.channel_lock": {
+    "text": "Hide the Developer channel"
+  },
+  "ui.channel_unlock_confirm": {
+    "text": "Show the Developer channel in the update settings? It is for collaborators and may stop working at times."
+  },
+  "ui.channel_unlock_ok": {
+    "text": "Show"
+  },
+  "ui.channel_unlocked": {
+    "text": "The Developer channel is now available in Settings"
+  },
+  "ui.title_dev": {
+    "text": "{app} (Developer)"
+  },
+  "ui.news_failed": {
+    "text": "Could not check"
+  },
+  "ui.news_empty": {
+    "text": "There is no news"
+  },
+  "ui.news_changes": {
+    "text": "What's new in {version}"
+  },
+  "ui.add_tools": {
+    "text": "Add tools"
+  },
+  "ui.add_tool": {
+    "text": "Add"
+  },
+  "ui.add_tool_named": {
+    "text": "Add {name}"
+  },
+  "ui.add_tool_line": {
+    "text": "ID: {id} · v{version} · {size}"
+  },
+  "ui.add_tool_needs_core": {
+    "text": "Requires a newer version of the app"
+  },
+  "ui.add_tools_none": {
+    "text": "There are no tools to add"
+  }
+}

@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+   Copyright (C) 2026 yuina */
+/* 本体の tokens.css(doc_v2/core/14_design_tokens.md)を写したもの。寸法は M(1.0x)基準を rem で表す。
+   表示スケール(S/M/L)は本体が webview のズーム倍率として掛ける。 */
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1E2126; --surface: #272B31; --surface-alt: #2F343B; --surface-hover: #353B43;
+  --border: #3A4047; --text: #E6E8EA; --text-muted: #9BA2AA; --text-disabled: #666C73;
+  --accent: #5A9BD8; --accent-text: #12161A;
+  --status-idle: #868C93; --status-ok: #3DD68C; --status-warn: #E8B931; --status-error: #FF6B6E;
+  --notify-live: #FF7EC7; --notify-badge: #52C7EA;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F4F5F7; --surface: #FFFFFF; --surface-alt: #EDEFF2; --surface-hover: #E4E7EB;
+  --border: #D7DBE0; --text: #1F2328; --text-muted: #5C636A; --text-disabled: #9AA0A6;
+  --accent: #3B6EA5; --accent-text: #FFFFFF;
+  --status-idle: #9AA0A6; --status-ok: #2E9E5B; --status-warn: #C98A00; --status-error: #D13438;
+  --notify-live: #C2378A; --notify-badge: #1590B8;
+}
+:root {
+  /* 1rem = 16px(html の font-size)= M基準の論理ピクセルと1:1。文字サイズは 14_design_tokens.md §3.1 */
+  --font-micro: 0.8125rem; --font-small: 1rem; --font-base: 1.125rem; --font-head: 1.375rem;
+  --row-height: 2.75rem; --hit-min: 2.25rem; --gap: 0.5rem; --pad: 0.75rem; --side: 1.25rem;
+  --indicator: 0.875rem; --radius: 0.25rem;
+}

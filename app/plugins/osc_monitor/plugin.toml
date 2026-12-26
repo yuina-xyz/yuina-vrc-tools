@@ -1,0 +1,54 @@
+[plugin]
+id          = "osc_monitor"
+name        = "OSC Monitor"
+name_i18n   = { ja = "OSCモニタ", "en-GB-x-owo" = "OSC Monyitow" }
+version     = "0.1.0"
+api_version = 1
+description = "Lists the OSC messages received from VRChat and sent to VRChat, and sends test messages."
+description_i18n = { ja = "VRChatから受信したOSC・VRChatへ送信されるOSCを一覧し、テスト送信する" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.subscribe]]
+topic       = "osc.out.vrc/*"
+kind        = "osc"
+dynamic     = true
+expect_peer = "none"
+reason      = "To list the OSC messages received from VRChat. Only the addresses within the chosen range are actually delivered."
+reason_i18n = { ja = "VRChatから受信したOSCを一覧するため。実際に配送されるのは購読範囲に一致するアドレスだけ" }
+
+[[links.subscribe]]
+topic       = "osc.in.vrc"
+kind        = "osc"
+label       = "OSC sent to VRChat"
+label_i18n  = { ja = "VRChatへ送信されるOSC" }
+expect_peer = "none"
+reason      = "To list the OSC messages other tools send to VRChat."
+reason_i18n = { ja = "他のツールがVRChatへ送っているOSCを一覧するため" }
+
+[[links.subscribe]]
+topic       = "state.out.vrc.osc"
+kind        = "state"
+label       = "OSC connection state"
+label_i18n  = { ja = "OSC接続状況" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "osc.in.vrc"
+kind        = "osc"
+label       = "Test send to VRChat"
+label_i18n  = { ja = "VRChatへのテスト送信" }
+expect_peer = "none"
+reason      = "To send test messages entered on the screen to VRChat."
+reason_i18n = { ja = "画面で入力したテストメッセージをVRChatへ送るため" }

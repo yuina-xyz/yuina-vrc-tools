@@ -1,0 +1,1596 @@
+{
+  "_meta": {
+    "tag": "en-GB",
+    "display_name": "English (UK)"
+  },
+  "view.stream": {
+    "text": "Stream"
+  },
+  "view.status": {
+    "text": "Running state"
+  },
+  "view.settings": {
+    "text": "Settings"
+  },
+  "view.help": {
+    "text": "Help & info"
+  },
+  "head.command": {
+    "text": "Command in use"
+  },
+  "head.log": {
+    "text": "FFmpeg output"
+  },
+  "head.web_capture": {
+    "text": "Streaming browser"
+  },
+  "head.video": {
+    "text": "Video"
+  },
+  "head.audio": {
+    "text": "Audio"
+  },
+  "head.output": {
+    "text": "Destination"
+  },
+  "head.advanced": {
+    "text": "Capture and others"
+  },
+  "button.start": {
+    "text": "Start streaming"
+  },
+  "button.stop": {
+    "text": "Stop streaming"
+  },
+  "button.mute": {
+    "text": "Stream mute"
+  },
+  "button.mute_audio": {
+    "text": "Audio mute"
+  },
+  "button.play": {
+    "text": "Play"
+  },
+  "button.pause": {
+    "text": "Pause"
+  },
+  "button.play_home": {
+    "text": "To the start"
+  },
+  "button.back_60": {
+    "text": "-60 s"
+  },
+  "button.back_10": {
+    "text": "-10 s"
+  },
+  "button.fwd_10": {
+    "text": "+10 s"
+  },
+  "button.fwd_60": {
+    "text": "+60 s"
+  },
+  "button.browser_open": {
+    "text": "Open the browser"
+  },
+  "button.browser_show": {
+    "text": "Bring to front"
+  },
+  "button.browser_opening": {
+    "text": "Starting…"
+  },
+  "button.browser_close": {
+    "text": "Close"
+  },
+  "button.clear_data": {
+    "text": "Clear stored data"
+  },
+  "button.reset": {
+    "text": "Restore defaults"
+  },
+  "button.reset_ok": {
+    "text": "Restore"
+  },
+  "button.clear_ok": {
+    "text": "Clear"
+  },
+  "button.cancel": {
+    "text": "Cancel"
+  },
+  "source.screen": {
+    "text": "Whole screen"
+  },
+  "source.window": {
+    "text": "Window"
+  },
+  "source.camera": {
+    "text": "Camera"
+  },
+  "source.file": {
+    "text": "Video file"
+  },
+  "source.web": {
+    "text": "Web page"
+  },
+  "source.standby": {
+    "text": "Standby"
+  },
+  "standby.moved": {
+    "text": "{reason}. Switched to the standby screen."
+  },
+  "label.monitor": {
+    "text": "Screen"
+  },
+  "label.window": {
+    "text": "Window"
+  },
+  "button.window_refresh": {
+    "text": "Refresh"
+  },
+  "label.camera": {
+    "text": "Camera"
+  },
+  "label.camera_size": {
+    "text": "Capture size"
+  },
+  "label.camera_fps": {
+    "text": "Capture frame rate"
+  },
+  "label.camera_format": {
+    "text": "Camera input format"
+  },
+  "label.file_path": {
+    "text": "File"
+  },
+  "button.open_file": {
+    "text": "Open file…"
+  },
+  "button.open_folder": {
+    "text": "Open folder…"
+  },
+  "label.play_mode": {
+    "text": "Playback"
+  },
+  "play_mode.once": {
+    "text": "Once"
+  },
+  "play_mode.repeat": {
+    "text": "Repeat"
+  },
+  "play_mode.order": {
+    "text": "Folder in order"
+  },
+  "play_mode.random": {
+    "text": "Folder random"
+  },
+  "play_mode.shuffle": {
+    "text": "Folder shuffle"
+  },
+  "hint.play_once": {
+    "text": "Plays the chosen file once and stops on its last frame"
+  },
+  "hint.play_repeat": {
+    "text": "Plays the chosen file over and over"
+  },
+  "hint.play_order": {
+    "text": "Plays the folder list from the top and goes back to the first file after the last"
+  },
+  "hint.play_random": {
+    "text": "Picks a file from the folder at random each time one ends (the same file may come up twice in a row)"
+  },
+  "hint.play_shuffle": {
+    "text": "Plays every file in the folder once in a random order, then reshuffles (no repeats within a round)"
+  },
+  "label.folder": {
+    "text": "Folder"
+  },
+  "folder.none": {
+    "text": "(Open a folder to list its videos here)"
+  },
+  "folder.empty": {
+    "text": "(No playable videos)"
+  },
+  "folder.more": {
+    "text": "Showing only the first {n} files"
+  },
+  "dialog.open_file": {
+    "text": "Open a video or picture"
+  },
+  "dialog.open_folder": {
+    "text": "Open a folder of videos"
+  },
+  "dialog.filter_media": {
+    "text": "Videos and pictures"
+  },
+  "dialog.filter_all": {
+    "text": "All files"
+  },
+  "label.size": {
+    "text": "Streaming resolution"
+  },
+  "size.4k": {
+    "text": "4K (2160p)"
+  },
+  "size.wqhd": {
+    "text": "WQHD (1440p)"
+  },
+  "size.fullhd": {
+    "text": "Full HD (1080p)"
+  },
+  "size.hd": {
+    "text": "HD (720p)"
+  },
+  "size.sd": {
+    "text": "SD (480p)"
+  },
+  "label.fps": {
+    "text": "Frame rate"
+  },
+  "fps.120": {
+    "text": "120 (very fast)"
+  },
+  "fps.60": {
+    "text": "60 (fast)"
+  },
+  "fps.30": {
+    "text": "30 (quality first)"
+  },
+  "label.video_codec": {
+    "text": "Video format"
+  },
+  "label.encoder": {
+    "text": "Compression"
+  },
+  "label.quality": {
+    "text": "Quality and load"
+  },
+  "label.video_bitrate": {
+    "text": "Video bitrate (kbps)"
+  },
+  "label.rate_control": {
+    "text": "Bitrate control"
+  },
+  "label.keyframe": {
+    "text": "Keyframe interval"
+  },
+  "keyframe.seconds": {
+    "text": "Every n seconds"
+  },
+  "keyframe.frames": {
+    "text": "Every n frames"
+  },
+  "keyframe.as_frames": {
+    "text": "= {n} frames"
+  },
+  "keyframe.as_seconds": {
+    "text": "= {s} s"
+  },
+  "keyframe.low_latency": {
+    "text": "Low latency (every 0.5 s)"
+  },
+  "keyframe.standard": {
+    "text": "Standard (every 1 s)"
+  },
+  "keyframe.quality": {
+    "text": "High quality (every 2 s)"
+  },
+  "keyframe.custom": {
+    "text": "Custom"
+  },
+  "label.keyframe_custom": {
+    "text": "Custom interval"
+  },
+  "label.audio_bitrate": {
+    "text": "Audio bitrate (kbps)"
+  },
+  "abitrate.128": {
+    "text": "128 kbps (standard)"
+  },
+  "abitrate.160": {
+    "text": "160 kbps (high quality)"
+  },
+  "abitrate.192": {
+    "text": "192 kbps (highest quality)"
+  },
+  "label.audio_offset": {
+    "text": "Audio offset (ms)"
+  },
+  "label.output_kind": {
+    "text": "Send to"
+  },
+  "label.output_url": {
+    "text": "Streaming address"
+  },
+  "label.output_key": {
+    "text": "Stream key"
+  },
+  "label.output_file": {
+    "text": "File to write"
+  },
+  "label.reconnect": {
+    "text": "When it drops"
+  },
+  "label.reconnect_on": {
+    "text": "Go back in"
+  },
+  "label.times": {
+    "text": "times at most"
+  },
+  "label.decode_hw": {
+    "text": "Video decoding"
+  },
+  "label.cursor": {
+    "text": "Mouse pointer"
+  },
+  "label.cursor_on": {
+    "text": "Include"
+  },
+  "label.log_lines": {
+    "text": "Output lines to keep"
+  },
+  "label.extra_args": {
+    "text": "Extra FFmpeg arguments"
+  },
+  "label.web_size": {
+    "text": "Browser frame"
+  },
+  "label.web_gpu": {
+    "text": "Draw with the GPU"
+  },
+  "label.web_video_decode": {
+    "text": "Decode video on the GPU"
+  },
+  "label.web_cookies": {
+    "text": "Keep cookies"
+  },
+  "capture.auto": {
+    "text": "Automatic"
+  },
+  "capture.gpu": {
+    "text": "Hardware (GPU)"
+  },
+  "capture.cpu": {
+    "text": "Software (CPU)"
+  },
+  "camera.auto": {
+    "text": "Automatic"
+  },
+  "quality.speed": {
+    "text": "Low quality (light load)"
+  },
+  "quality.balanced": {
+    "text": "Standard"
+  },
+  "quality.quality": {
+    "text": "High quality (heavy load)"
+  },
+  "rc.cbr": {
+    "text": "Constant (CBR)"
+  },
+  "rc.vbr": {
+    "text": "Variable (VBR)"
+  },
+  "rc.quality": {
+    "text": "By quality"
+  },
+  "codec.h264": {
+    "text": "H.264 (best compatibility)"
+  },
+  "codec.hevc": {
+    "text": "H.265 / HEVC (limited compatibility)"
+  },
+  "codec.av1": {
+    "text": "AV1 (limited compatibility)"
+  },
+  "codec.vp9": {
+    "text": "VP9 (limited compatibility)"
+  },
+  "encoder.auto": {
+    "text": "Automatic (pick what works)"
+  },
+  "encoder.software": {
+    "text": "Software (CPU)"
+  },
+  "encoder.nvidia": {
+    "text": "NVIDIA NVENC"
+  },
+  "encoder.intel": {
+    "text": "Intel QSV"
+  },
+  "encoder.amd": {
+    "text": "AMD AMF"
+  },
+  "audio.default": {
+    "text": "Default device"
+  },
+  "audio.no_soundcard": {
+    "text": "Audio capture is unavailable, so the stream will be silent"
+  },
+  "output.rtmp": {
+    "text": "RTMP server"
+  },
+  "output.file": {
+    "text": "Write to a file (for checking)"
+  },
+  "monitor.item": {
+    "text": "Screen {n} ({w}x{h})"
+  },
+  "monitor.primary": {
+    "text": "(main)"
+  },
+  "not_found": {
+    "text": "(not found)"
+  },
+  "word.yes": {
+    "text": "yes"
+  },
+  "word.no": {
+    "text": "no"
+  },
+  "word.muted": {
+    "text": "Muted"
+  },
+  "hint.camera_size": {
+    "text": "A size the camera offers (e.g. 1280x720). If it cannot, the size the camera returns is used"
+  },
+  "hint.file_drop": {
+    "text": "You can also drag and drop a video or a picture onto this page."
+  },
+  "label.standby_image": {
+    "text": "Image file"
+  },
+  "hint.standby_image": {
+    "text": "Empty shows the bundled standby picture. You can also drop an image onto this page."
+  },
+  "hint.audio_offset": {
+    "text": "Plus delays the sound, minus brings it forward. 0 is usually right. Only use it if the sound still does not line up on the stream itself."
+  },
+  "hint.audio_mute_stream": {
+    "text": "Muted because the stream is muted"
+  },
+  "hint.audio_mute_standby": {
+    "text": "Muted because the source is standing by"
+  },
+  "hint.web_restart": {
+    "text": "Changing hardware support reopens Edge, so the page is loaded again."
+  },
+  "hint.web_cookies": {
+    "text": "Cookies and sign-ins stay in an Edge profile of this tool's own, separate from your everyday Edge, so the next session carries on where you left off. Clearing removes cookies and the cache."
+  },
+  "hint.output_key": {
+    "text": "The stream key is hidden on screen and in the log. It is stored as plain text in the settings file."
+  },
+  "stat.uptime": {
+    "text": "Elapsed"
+  },
+  "stat.fps": {
+    "text": "Frame rate"
+  },
+  "stat.bitrate": {
+    "text": "Bitrate"
+  },
+  "stat.speed": {
+    "text": "Processing speed"
+  },
+  "stat.sent": {
+    "text": "Sent"
+  },
+  "stat.sent_value": {
+    "text": "{total} MB (last 10 s: {window} MB)"
+  },
+  "hint.st_average": {
+    "text": "The average over the last 10 seconds, updated every 10 seconds. Shows “-” until 10 seconds have passed since starting."
+  },
+  "stat.rate_value": {
+    "text": "{rate} /s (total {total})"
+  },
+  "stat.rate_note": {
+    "text": "“/s” is the average over the last 10 seconds. It is updated every 10 seconds and shows “-” until 10 seconds have passed since starting."
+  },
+  "button.popup_status": {
+    "text": "Open in a window"
+  },
+  "hint.popup_status": {
+    "text": "Opens the running state on its own in a separate window, so you can watch the figures while using the streaming view. If it is already open, it is brought to the front."
+  },
+  "popup.title": {
+    "text": "Video Streaming — Running state"
+  },
+  "popup.failed": {
+    "text": "Could not open the window"
+  },
+  "stat.dropped": {
+    "text": "Dropped frames"
+  },
+  "stat.encoder": {
+    "text": "Video encoder"
+  },
+  "preview_path.gpu": {
+    "text": "GPU (shared textures)"
+  },
+  "preview_path.cpu": {
+    "text": "CPU (image)"
+  },
+  "preview_path.none": {
+    "text": "Nothing received yet"
+  },
+  "preview_refused.no_sharing": {
+    "text": "this GPU cannot share textures"
+  },
+  "preview_refused.other_gpu": {
+    "text": "the capture runs on another GPU"
+  },
+  "preview_refused.open_failed": {
+    "text": "the shared textures could not be opened"
+  },
+  "preview_refused.no_device": {
+    "text": "no GPU device"
+  },
+  "preview_overlay.on": {
+    "text": "on"
+  },
+  "preview_overlay.off": {
+    "text": "off"
+  },
+  "stat.destination": {
+    "text": "Destination"
+  },
+  "badge.live": {
+    "text": "Live"
+  },
+  "state.idle": {
+    "text": "Stopped"
+  },
+  "state.starting": {
+    "text": "Getting ready"
+  },
+  "state.running": {
+    "text": "Streaming"
+  },
+  "state.retrying": {
+    "text": "Going back in"
+  },
+  "state.error": {
+    "text": "Error"
+  },
+  "state.stopping": {
+    "text": "Stopping"
+  },
+  "note.muted": {
+    "text": "Stream muted (sending the standby screen and silence)"
+  },
+  "note.muted_audio": {
+    "text": "Audio muted (sending silence)"
+  },
+  "note.standby_fallback": {
+    "text": "Cannot capture — sending the standby screen"
+  },
+  "note.standby_image_missing": {
+    "text": "The standby image is not there"
+  },
+  "note.standby_image_failed": {
+    "text": "The standby image could not be read"
+  },
+  "note.settings_pending": {
+    "text": "The changed settings take effect the next time you start streaming"
+  },
+  "note.encoder_software": {
+    "text": "Dropped back to software encoding"
+  },
+  "note.encoder_missing": {
+    "text": "The chosen encoder is not available"
+  },
+  "note.rtmp_video_codec": {
+    "text": "Only servers that support Enhanced RTMP take anything but H.264 over RTMP"
+  },
+  "warn.rtmp_codec": {
+    "text": "H.265, AV1 and VP9 only reach RTMP servers that support Enhanced RTMP. If nothing shows up, switch back to H.264."
+  },
+  "state.preview": {
+    "text": "Previewing"
+  },
+  "preview.frame": {
+    "text": "The preview appears here"
+  },
+  "preview.waiting": {
+    "text": "getting ready"
+  },
+  "preview.shown": {
+    "text": "showing"
+  },
+  "preview.status": {
+    "text": "Preview: {state}"
+  },
+  "preview.mute_badge": {
+    "text": "MUTE"
+  },
+  "error.player_window_missing": {
+    "text": "The preview window could not be made"
+  },
+  "error.player_gpu_failed": {
+    "text": "The preview cannot be drawn (Direct3D 11 is unavailable)"
+  },
+  "error.player_dll_missing": {
+    "text": "The preview component (vs_preview.dll) could not be loaded"
+  },
+  "log.empty": {
+    "text": "Nothing yet."
+  },
+  "log.standby": {
+    "text": "{reason}. Moved to standby"
+  },
+  "window.none": {
+    "text": "(No windows)"
+  },
+  "window.loading": {
+    "text": "Taking a picture of each window…"
+  },
+  "window.minimized": {
+    "text": "Minimised"
+  },
+  "play.playing": {
+    "text": "Playing"
+  },
+  "play.paused": {
+    "text": "Paused"
+  },
+  "play.stopped": {
+    "text": "Stopped"
+  },
+  "play.still": {
+    "text": "A still picture (the position cannot be moved)"
+  },
+  "play.no_file": {
+    "text": "No video file chosen"
+  },
+  "browser.running": {
+    "text": "The browser is open"
+  },
+  "browser.opening": {
+    "text": "Getting the browser ready"
+  },
+  "browser.stopped": {
+    "text": "The browser is not open"
+  },
+  "browser.edge_missing": {
+    "text": "Microsoft Edge was not found"
+  },
+  "browser.websocket_missing": {
+    "text": "websocket-client is not installed, so Edge cannot be controlled"
+  },
+  "browser.cdp_failed": {
+    "text": "Edge could not be controlled"
+  },
+  "browser.browser_exited": {
+    "text": "The browser quit"
+  },
+  "browser.browser_timeout": {
+    "text": "The browser did not finish starting"
+  },
+  "info.ffmpeg": {
+    "text": "FFmpeg {version} / Screen capture: {capture} / Cameras and videos (mpv): {camera}"
+  },
+  "info.no_ffmpeg": {
+    "text": "FFmpeg is missing. It is fetched automatically on start-up."
+  },
+  "saved": {
+    "text": "Saved"
+  },
+  "save_failed": {
+    "text": "Could not save"
+  },
+  "confirm.reset": {
+    "text": "Restore the default settings?"
+  },
+  "confirm.clear_data": {
+    "text": "Clear the browser's cookies and stored data?"
+  },
+  "status.idle": {
+    "text": "Stopped"
+  },
+  "status.running": {
+    "text": "Streaming to {dest}"
+  },
+  "status.retrying": {
+    "text": "The stream dropped, going back in (attempt {n})"
+  },
+  "status.error": {
+    "text": "Cannot stream: {reason}"
+  },
+  "status.no_ffmpeg": {
+    "text": "FFmpeg is missing"
+  },
+  "activity.live": {
+    "text": "Streaming"
+  },
+  "error.ffmpeg_missing": {
+    "text": "FFmpeg was not found"
+  },
+  "error.ffmpeg_broken": {
+    "text": "FFmpeg could not be run"
+  },
+  "error.encoder_missing": {
+    "text": "The chosen compression is not available"
+  },
+  "error.destination_missing": {
+    "text": "The destination is empty"
+  },
+  "error.window_not_found": {
+    "text": "That window is not there"
+  },
+  "error.browser_not_running": {
+    "text": "The browser is not open"
+  },
+  "error.browser_not_ready": {
+    "text": "The browser is not ready yet"
+  },
+  "error.camera_missing": {
+    "text": "No camera is chosen"
+  },
+  "error.camera_not_found": {
+    "text": "That camera is not there"
+  },
+  "error.camera_failed": {
+    "text": "Cannot open the camera (check that no other app is using it)"
+  },
+  "error.capture_unavailable": {
+    "text": "This PC cannot capture screens or windows (Windows.Graphics.Capture)"
+  },
+  "error.capture_failed": {
+    "text": "The capture could not be started"
+  },
+  "error.monitor_not_found": {
+    "text": "No screen found"
+  },
+  "error.file_missing": {
+    "text": "The video file is not there"
+  },
+  "error.folder_missing": {
+    "text": "The folder cannot be found"
+  },
+  "error.standby_failed": {
+    "text": "The standby screen could not be made"
+  },
+  "error.exited": {
+    "text": "FFmpeg quit"
+  },
+  "error.exited_fast": {
+    "text": "FFmpeg quit straight away (please check the settings)"
+  },
+  "error.spawn_failed": {
+    "text": "FFmpeg could not be started"
+  },
+  "error.no_plan": {
+    "text": "The streaming settings could not be put together"
+  },
+  "help.head_usage": {
+    "text": "How to use"
+  },
+  "help.head_version": {
+    "text": "Version"
+  },
+  "help.head_oss": {
+    "text": "Open source licences"
+  },
+  "info.name": {
+    "text": "Name"
+  },
+  "info.id": {
+    "text": "ID"
+  },
+  "info.version": {
+    "text": "Version"
+  },
+  "info.licence_note": {
+    "text": "This plugin is distributed under the GNU General Public Licence v2.0 or later, because its screen capture (native\\wgc_pipe.dll) contains code from OBS Studio (libobs). The source is bundled in native\\. FFmpeg is fetched as an external program and run as a separate process (it is not bundled). The streaming browser uses the Microsoft Edge already installed on the PC. When it embeds WebView2, it uses the bundled native\\WebView2Loader.dll (WebView2 SDK 1.0.3485.44, redistributable under Microsoft's terms) together with the WebView2 runtime installed on the PC."
+  },
+  "usage.1.title": {
+    "text": "What it does"
+  },
+  "usage.1.body": {
+    "text": "It sends a screen, a window, a camera, a video file or its own browser window to an RTMP server with FFmpeg. This is a prototype, so the running state and the settings are shown in detail.\n・Screens, windows, the browser page, cameras and videos are scaled and colour-converted on the GPU before anything reaches FFmpeg (cameras and videos are drawn by mpv in a window kept out of sight, and that window is captured)\n・Encoding uses the GPU where it can (NVENC / QSV / AMF) and drops back to software where it cannot\n・Switching the source while streaming does not interrupt the picture\n・To try things out, a profile with the Custom destination can write to a file instead\nBefore you start: FFmpeg and mpv are fetched by the launcher the first time (it asks you once for each)."
+  },
+  "usage.2.title": {
+    "text": "The basic steps"
+  },
+  "usage.2.body": {
+    "text": "1. On Profiles, press New, choose the destination preset and enter the stream key.\n・A profile is a set of destination, video and audio bitrate. Make as many as you like; the one whose name you press is used for streaming\n・Pressing Start streaming without any profile shows a message asking you to create one\n2. On Stream, choose the source. The tool always starts on Standby and sends the standby screen.\n3. Check that the preview in the top panel shows what you expect.\n4. Press Start streaming, then Start streaming again to confirm. The left pane shows that a stream is running.\n5. To stop, press the same button (it reads Stop streaming while streaming), then Stop streaming to confirm.\n・The stream stops by itself one hour after it starts. The button shows the time left. Press +30 min to add 30 minutes at a time (up to 3 hours left)\n・Copy URL copies the playback URL of the selected profile. When there are two, you choose which one to copy\n・Stream mute switches the picture to the standby screen and the sound to silence while the stream stays up. Use it when you step away\n・Changing the source (except to Standby), or picking another screen, window, camera or video file, turns Stream mute on. Check the picture in the preview, then press Stream mute to turn it off\n・Audio mute leaves the picture alone and silences the sound only\n・While the stream is muted, and while the source is Standby, the sound is always silent, so Audio mute cannot be pressed\n・While the stream is muted the preview dims and shows \"MUTE\". It still shows what is being captured, so you can check the picture before you come back\n・The state, the reason, the notes and the numbers (frame rate, bit rate, dropped frames) are on the Running state tab"
+  },
+  "usage.3.title": {
+    "text": "Choosing a source"
+  },
+  "usage.3.body": {
+    "text": "・Whole screen: pick a screen. With GPU capture this is the lightest option\n・Window: press Window to see a picture and the title of each window, three to a row, and press the one to stream. The list then closes. Press Refresh or Window to show it again with fresh pictures (each picture is taken once, when the list is shown). Windows that cannot be captured, and windows smaller than 160x90 inside, are not listed. A minimised window shows \"Minimised\" instead of a picture (if you choose it, the standby screen is sent until you restore it). \"Windows.Graphics.Capture\" works while the window is covered, works for windows drawn by the GPU (browsers), and follows the window when it moves\n・Camera: pick from the list. If none has been picked yet, the first camera in the list is opened. If the camera cannot offer the capture size, the size it returns is used. In a dark room the camera may lower its frame rate (more light brings it back)\n・Pressing a source button shows the controls for that source, and only those, in the panel below\n・You can change the source while streaming. No black picture is sent and the stream stays up. Changing the source or picking another target turns Stream mute on, so the new picture never goes out unchecked (changing to Standby does not)\n・Standby: sends the standby screen. Choose its picture with Image file in the panel below (empty uses the bundled standby picture). If the camera is unplugged, the window goes away or the video file disappears, the source moves to Standby on its own"
+  },
+  "usage.4.title": {
+    "text": "Streaming a video file"
+  },
+  "usage.4.body": {
+    "text": "Press Video file on the Stream tab and the panel below shows the file and the position controls.\n・Choose a file, or drag and drop a video onto this page\n・Press Play to start it\n・Move the position with the bar and [-60 s] [-10 s] [+10 s] [+60 s] [To the start]\n・The position changes straight away (about 0.1 second). The stream stays up\n・Pause freezes the picture. The stream keeps running and keeps sending the frozen frame\n・Moving the position while paused does not change the picture until you press Play\n・A still picture (png, jpg and so on) has no position\n・To keep the video's sound off your speakers, pick an output you do not listen to in Audio output in this panel\n・Whether to start again from the beginning at the end is Repeat in this panel"
+  },
+  "usage.5.title": {
+    "text": "Streaming a web page"
+  },
+  "usage.5.body": {
+    "text": "Press Web page on the Stream tab and the panel below shows the streaming browser controls. Open the browser opens this tool's own browser window. The window has a toolbar at the top, and only the page area below it is streamed.\n・You work with the page in the streaming browser window. The address, back, forward, reload, home, favourites and zoom are on its toolbar\n・It always opens on the home page. Pages you move to are not remembered\n・The page is exactly the size of the browser frame (in physical pixels), and the window cannot be resized\n・Add a favourite with [☆ Add] on the toolbar and list them with [☆]. Rename or delete them with Edit favourites in this panel. The toolbar and the list are not streamed\n・While the browser is not open the frame says so. If you are streaming, the standby screen goes out meanwhile and the picture comes back as soon as the browser opens, without pressing the source again\n・When a page asks for full screen, it fills that frame only, so the area being streamed stays the same\n・Cookies stay in its own profile, so you remain signed in next time. Your everyday Microsoft Edge sign-ins are kept separate\n・DRM-protected video (Hulu and the like) comes out black when captured\n・The browser frame and the audio output are in this panel. The browser engine, the home address, the hardware support and the cookies are under Streaming browser on the Settings tab"
+  },
+  "usage.6.title": {
+    "text": "Hardware support"
+  },
+  "usage.6.body": {
+    "text": "・Capture: screens, windows, the browser page, cameras and videos are scaled, fitted and colour-converted on the GPU, and only come down to main memory once they are at the streaming size\n・Scaling always averages the covered area, so it does not alias\n・Encoding: \"Automatic\" tries NVIDIA, then Intel, then AMD, then software\n・If the stream keeps dropping, it falls back to software encoding on its own and rejoins"
+  },
+  "usage.7.title": {
+    "text": "Audio"
+  },
+  "usage.7.body": {
+    "text": "Choose the audio to stream with Audio in each source's panel on the Stream tab.\n・Standby: always silent\n・Full screen and camera: tick PC audio and Input audio as you need (neither is ticked to begin with, so the stream is silent)\n・Window: App audio or Custom (App audio to begin with). App audio takes that window's app alone (no other app is mixed in). Custom lets you tick PC audio and Input audio, as for full screen and camera\n・Video file: always Video audio (only the mpv playing the video is captured)\n・Web page: always Page audio (only the streaming browser is captured)\n・PC audio is what a device such as a mixer plays out; Input audio is what comes into a device such as a mixer, or a microphone. Each can point at its own device. Tick both and they are mixed together. These two are shared by full screen, window and camera\n・To stream in silence, untick both PC audio and Input audio, or use Audio mute\n・The codec is fixed to AAC. Only the bitrate (128 / 160 / 192 kbps) can be chosen, per profile\n・The thin bar under the preview is the level of the audio being streamed. It greys out while muted\n・If the sound lags behind the picture, correct it with Audio offset under Audio on the Settings tab (0 is usually right)\nTo capture an app without hearing it, send that app's audio somewhere else.\n・A window: Audio output, next to the window you chose on the Stream tab\n・A web page: Audio output, in the web page panel on the Stream tab\n・A video file: Audio output, in the video file panel on the Stream tab\n・Pick an output you do not listen to (an unused HDMI output, or a virtual audio device such as VB-CABLE). Muting the app itself would also silence what is captured, so route it instead of muting\n・Windows keeps the routing per executable. This tool puts it back to the default when it closes"
+  },
+  "usage.8.title": {
+    "text": "Working with other tools, and what to check"
+  },
+  "usage.8.body": {
+    "text": "Other tools can see whether you are streaming, and can start and stop it.\n> button.out.stream.live   1 while streaming, 0 while stopped\n> state.out.stream.status  the state of the stream (frame rate, bitrate and so on)\n> cmd.in.stream.control    {\"op\": \"start\"} / {\"op\": \"stop\"}\nIf something goes wrong:\n・The picture is frozen: nothing arrives while the target's contents do not change\n・The picture is black: the video may be DRM-protected, or try turning off \"Draw with the GPU\" for the browser\n・\"Speed\" is well below 1.00x: lower the frame rate, the streaming size or the bitrate\n・The \"dropped\" or \"not passed on\" counts keep rising: set the preview size to 1/3 or smaller\n・It will not connect: check the server URL and the stream key. The reason is in the FFmpeg output"
+  },
+  "audio_kind.app_window": {
+    "text": "The app in the window being streamed"
+  },
+  "audio_kind.app_web": {
+    "text": "The streaming browser"
+  },
+  "audio_kind.file": {
+    "text": "The video file's own audio"
+  },
+  "audio_kind.none": {
+    "text": "Silence"
+  },
+  "label.source_audio": {
+    "text": "Audio"
+  },
+  "source_audio.app": {
+    "text": "App audio"
+  },
+  "source_audio.file": {
+    "text": "Video audio"
+  },
+  "source_audio.web": {
+    "text": "Page audio"
+  },
+  "source_audio.custom": {
+    "text": "Custom"
+  },
+  "label.audio_pc": {
+    "text": "PC audio"
+  },
+  "label.audio_input": {
+    "text": "Input audio"
+  },
+  "audio_kind.custom": {
+    "text": "Custom"
+  },
+  "audio_kind.app_file": {
+    "text": "The mpv playing the video"
+  },
+  "error.custom_empty": {
+    "text": "Neither PC audio nor input audio is ticked, so the stream is silent"
+  },
+  "label.app_output": {
+    "text": "Audio output"
+  },
+  "output_device.default": {
+    "text": "Default device (no routing)"
+  },
+  "hint.level": {
+    "text": "The level of the audio being streamed"
+  },
+  "hint.level_muted": {
+    "text": "Muted (the level is what is being captured)"
+  },
+  "hint.level_off": {
+    "text": "No audio is being captured"
+  },
+  "hint.audio_mute_silent": {
+    "text": "The audio for this source is silence, so there is nothing to mute"
+  },
+  "error.app_audio_waiting": {
+    "text": "Waiting for the app's audio"
+  },
+  "error.app_audio_no_window": {
+    "text": "There is no window to capture audio from"
+  },
+  "error.app_audio_failed": {
+    "text": "The app's audio cannot be captured"
+  },
+  "error.app_audio_platform": {
+    "text": "Capturing app audio only works on Windows"
+  },
+  "error.app_audio_old_windows": {
+    "text": "Capturing app audio needs Windows 10 2004 (build 19041) or later"
+  },
+  "error.app_audio_comtypes_missing": {
+    "text": "comtypes, which is needed to capture app audio, is missing"
+  },
+  "error.file_no_audio": {
+    "text": "This file has no audio"
+  },
+  "error.device_not_found": {
+    "text": "The audio device you chose is not there"
+  },
+  "error.device_failed": {
+    "text": "The audio device cannot be opened"
+  },
+  "error.soundcard_missing": {
+    "text": "SoundCard, which audio capture needs, is missing"
+  },
+  "error.numpy_missing": {
+    "text": "NumPy, which audio capture needs, is missing"
+  },
+  "error.route_unavailable": {
+    "text": "This version of Windows cannot route an app's audio"
+  },
+  "error.route_comtypes_missing": {
+    "text": "comtypes, which audio routing needs, is missing"
+  },
+  "error.route_no_process": {
+    "text": "The app whose output would be routed is not running"
+  },
+  "error.route_failed": {
+    "text": "The app's audio output has not been routed yet (retrying)"
+  },
+  "frame.title": {
+    "text": "Streaming browser"
+  },
+  "frame.back": {
+    "text": "←"
+  },
+  "frame.forward": {
+    "text": "→"
+  },
+  "frame.reload": {
+    "text": "↻"
+  },
+  "frame.home": {
+    "text": "⌂"
+  },
+  "frame.zoom_out": {
+    "text": "−"
+  },
+  "frame.zoom_in": {
+    "text": "+"
+  },
+  "frame.fav_add": {
+    "text": "☆ Add"
+  },
+  "frame.fav_list": {
+    "text": "☆"
+  },
+  "browser.frame_failed": {
+    "text": "The browser window could not be created"
+  },
+  "browser.window_missing": {
+    "text": "The browser window was not found"
+  },
+  "head.web_favourites": {
+    "text": "Favourites"
+  },
+  "button.fav_delete": {
+    "text": "Delete"
+  },
+  "placeholder.fav_url": {
+    "text": "https://… (adds a new one)"
+  },
+  "hint.web_favourites": {
+    "text": "To save the page you are looking at, use [☆ Add] on the browser window's toolbar. Here you can rename or delete them; typing an address in the empty row at the bottom adds one."
+  },
+  "label.web_home": {
+    "text": "Home address"
+  },
+  "button.fav_edit": {
+    "text": "Edit favourites"
+  },
+  "button.close": {
+    "text": "Close"
+  },
+  "note.same_as_video": {
+    "text": "(same as the stream)"
+  },
+  "label.web_engine": {
+    "text": "Browser engine"
+  },
+  "engine.edge": {
+    "text": "Borrow Microsoft Edge"
+  },
+  "engine.webview2": {
+    "text": "Embed WebView2"
+  },
+  "error.comtypes_missing": {
+    "text": "comtypes is not installed, so WebView2 cannot be used"
+  },
+  "error.webview2_loader_missing": {
+    "text": "WebView2Loader.dll was not found"
+  },
+  "error.webview2_runtime_missing": {
+    "text": "The WebView2 runtime is not installed"
+  },
+  "browser.webview2_env_failed": {
+    "text": "WebView2 could not be prepared"
+  },
+  "browser.webview2_view_failed": {
+    "text": "WebView2 could not be placed in the window"
+  },
+  "browser.webview2_timeout": {
+    "text": "WebView2 did not finish preparing"
+  },
+  "browser.webview2_missing": {
+    "text": "WebView2 cannot be used"
+  },
+  "hint.web_engine": {
+    "text": "“Borrow Microsoft Edge” fits the window of the Edge on this PC into ours. “Embed WebView2” loads Edge as a component, so routing its audio does not affect your everyday Edge. Sign-ins are not carried over when you switch."
+  },
+  "head.st_encoder": {
+    "text": "Streaming (encoder)"
+  },
+  "head.st_mpv": {
+    "text": "Camera and video window (mpv)"
+  },
+  "stat.mpv_state": {
+    "text": "State"
+  },
+  "mpv_state.idle": {
+    "text": "Not started"
+  },
+  "mpv_state.starting": {
+    "text": "Starting"
+  },
+  "mpv_state.running": {
+    "text": "Running"
+  },
+  "mpv_state.stopped": {
+    "text": "Closed"
+  },
+  "mpv_state.error": {
+    "text": "Could not open"
+  },
+  "stat.mpv_video": {
+    "text": "Video size"
+  },
+  "stat.mpv_window": {
+    "text": "Window size"
+  },
+  "hint.st_mpv_window": {
+    "text": "The size of the window mpv draws into, which the capture base captures. It is the video size, scaled down to fit the output size and the screen. It is never scaled up."
+  },
+  "stat.mpv_hwdec": {
+    "text": "Decoding"
+  },
+  "hint.st_mpv_hwdec": {
+    "text": "The decoding mpv actually uses, and the ‘Video decoding’ setting. ‘Software (CPU)’ means the GPU is not decoding."
+  },
+  "head.st_capture": {
+    "text": "Capture base"
+  },
+  "head.st_feed": {
+    "text": "Writer"
+  },
+  "head.st_preview": {
+    "text": "Preview"
+  },
+  "head.st_audio": {
+    "text": "Audio"
+  },
+  "button.reset_counts": {
+    "text": "Reset"
+  },
+  "button.reset_counts_all": {
+    "text": "Reset all counters"
+  },
+  "hint.reset_counts": {
+    "text": "Counts frames, times, the amount sent and the average and maximum waits again from zero. Current values (frame rate, unread and so on) and the elapsed time are not reset. Streaming is not affected."
+  },
+  "stat.encoder_state": {
+    "text": "Encoder state"
+  },
+  "stat.attempt_value": {
+    "text": "retry {n}"
+  },
+  "stat.size": {
+    "text": "Output size"
+  },
+  "stat.vs_want": {
+    "text": "{now} / set to {want}"
+  },
+  "stat.lag": {
+    "text": "Output time behind"
+  },
+  "hint.st_lag": {
+    "text": "The difference between the time since the encoder started and the time FFmpeg has output. It starts slightly above zero because of start-up. If it keeps growing, encoding is not keeping up with the frame rate."
+  },
+  "stat.seconds_value": {
+    "text": "{n} s"
+  },
+  "stat.frames": {
+    "text": "Frames encoded"
+  },
+  "stat.dup": {
+    "text": "Duplicated frames"
+  },
+  "stat.capture_source": {
+    "text": "Source"
+  },
+  "stat.src_size": {
+    "text": "Source size"
+  },
+  "stat.capture_adapter": {
+    "text": "Capture GPU"
+  },
+  "stat.cap_arrived": {
+    "text": "Frames arrived"
+  },
+  "stat.cap_rendered": {
+    "text": "Frames converted to NV12"
+  },
+  "stat.feed_source": {
+    "text": "Pictures from"
+  },
+  "feed_source.wgc": {
+    "text": "Capture base (scaled on the GPU)"
+  },
+  "feed_source.standby": {
+    "text": "Standby screen"
+  },
+  "stat.feed_format": {
+    "text": "Size and frame rate"
+  },
+  "stat.feed_arrived": {
+    "text": "Frames received"
+  },
+  "stat.feed_written": {
+    "text": "Frames passed on"
+  },
+  "stat.feed_dup": {
+    "text": "Duplicated"
+  },
+  "hint.st_feed_dup": {
+    "text": "Frames where the same picture was written again: the pacing's repeats plus an image being written on. Growth on its own is not a problem."
+  },
+  "stat.feed_behind": {
+    "text": "Times fallen behind"
+  },
+  "hint.st_feed_behind": {
+    "text": "Times the timing fell too far behind to catch up and was reset. If this keeps growing, encoding is not keeping up."
+  },
+  "stat.feed_unread": {
+    "text": "Unread by FFmpeg"
+  },
+  "hint.st_feed_unread": {
+    "text": "What FFmpeg has not read yet. Encoding is falling behind only when this stays above one frame and keeps growing."
+  },
+  "stat.frames_value": {
+    "text": "{n} frames"
+  },
+  "stat.ms_value": {
+    "text": "{n} ms"
+  },
+  "stat.pv_path": {
+    "text": "Way in of the last picture drawn"
+  },
+  "hint.st_pv_path": {
+    "text": "Which way the last picture drawn came in. After the way in changes, this stays as it was until the next picture is drawn."
+  },
+  "stat.pv_adapter": {
+    "text": "Preview GPU"
+  },
+  "stat.pv_mode": {
+    "text": "Handed over from the capture base by"
+  },
+  "preview_mode.gpu": {
+    "text": "Shared textures"
+  },
+  "preview_mode.none": {
+    "text": "Not handed over"
+  },
+  "stat.pv_frame": {
+    "text": "Picture received"
+  },
+  "stat.pv_window": {
+    "text": "Window size"
+  },
+  "stat.pv_gpu_frames": {
+    "text": "Frames arrived (GPU)"
+  },
+  "stat.pv_cpu_frames": {
+    "text": "Frames arrived (CPU, images)"
+  },
+  "stat.pv_presents": {
+    "text": "Times drawn"
+  },
+  "stat.pv_fresh": {
+    "text": "Of which a new picture"
+  },
+  "stat.pv_drop_stale": {
+    "text": "Discarded (next came before drawing)"
+  },
+  "hint.st_pv_drop_stale": {
+    "text": "Pictures replaced by the next one before they were drawn. The picture shown is still correct."
+  },
+  "stat.pv_drop_limit": {
+    "text": "Discarded (over 60 per second)"
+  },
+  "stat.pv_drop_busy": {
+    "text": "Discarded (both sets busy)"
+  },
+  "hint.st_pv_drop_busy": {
+    "text": "Frames the capture base could not hand over because the preview was still reading and both sets of shared textures were busy. The capture base counts them and tells the preview."
+  },
+  "stat.pv_timeouts": {
+    "text": "Lock waits given up"
+  },
+  "hint.st_pv_lock": {
+    "text": "How long the preview waits for the lock (keyed mutex) on the shared textures. Counted only on the GPU way in. It gives up after 2 ms and does not draw that picture."
+  },
+  "stat.pv_wait": {
+    "text": "Lock wait (average / max)"
+  },
+  "stat.pv_present": {
+    "text": "Present (max)"
+  },
+  "stat.pv_overlay": {
+    "text": "Status layer"
+  },
+  "stat.pv_overlay_value": {
+    "text": "{on} ({n} uploads)"
+  },
+  "stat.pv_resets": {
+    "text": "Rebuilt (device / picture)"
+  },
+  "stat.audio_source": {
+    "text": "Source"
+  },
+  "stat.audio_state": {
+    "text": "State"
+  },
+  "stat.audio_capturing": {
+    "text": "Capturing"
+  },
+  "stat.audio_peak": {
+    "text": "Peak over the last second"
+  },
+  "stat.dbfs_value": {
+    "text": "{n} dBFS"
+  },
+  "stat.silent": {
+    "text": "Silent"
+  },
+  "stat.audio_encoder": {
+    "text": "Audio encoder"
+  },
+  "stat.audio_written": {
+    "text": "Blocks passed on"
+  },
+  "stat.audio_dropped": {
+    "text": "Blocks discarded"
+  },
+  "hint.st_audio_dropped": {
+    "text": "If this keeps growing, the encoder is not reading the audio (it is discarded so the delay does not grow)."
+  },
+  "stat.audio_unread": {
+    "text": "Unread by FFmpeg"
+  },
+  "hint.st_audio_unread": {
+    "text": "If this stays, the audio is behind the picture by that much."
+  },
+  "error.mpv_missing": {
+    "text": "mpv is not available (it plays video files and opens cameras)."
+  },
+  "error.mpv_failed": {
+    "text": "Could not start mpv."
+  },
+  "error.file_failed": {
+    "text": "Could not open the video file (it may be damaged or in an unsupported format)."
+  },
+  "error.camera_busy": {
+    "text": "No picture is coming from the camera (check that no other app, such as OBS, is using it)."
+  },
+  "view.profiles": {
+    "text": "Profiles"
+  },
+  "button.profile_new": {
+    "text": "New"
+  },
+  "button.profile_edit": {
+    "text": "Edit"
+  },
+  "button.profile_duplicate": {
+    "text": "Duplicate"
+  },
+  "button.profile_delete": {
+    "text": "Delete"
+  },
+  "button.profile_delete_ok": {
+    "text": "Delete"
+  },
+  "button.go_profiles": {
+    "text": "Go to Profiles"
+  },
+  "button.copy": {
+    "text": "Copy"
+  },
+  "confirm.profile_delete": {
+    "text": "Delete \"{name}\"?"
+  },
+  "profile.new_name": {
+    "text": "Profile {n}"
+  },
+  "profile.copy_name": {
+    "text": "Copy of {name}"
+  },
+  "label.profile_name": {
+    "text": "Profile name"
+  },
+  "label.preset": {
+    "text": "Destination preset"
+  },
+  "preset.youtube": {
+    "text": "YouTube"
+  },
+  "preset.topaz": {
+    "text": "TopazChat"
+  },
+  "preset.custom": {
+    "text": "Custom"
+  },
+  "label.play_url": {
+    "text": "Playback URL"
+  },
+  "label.play_url_2": {
+    "text": "Playback URL 2"
+  },
+  "label.channel_id": {
+    "text": "Channel ID"
+  },
+  "hint.youtube_channel": {
+    "text": "Every YouTube channel has a fixed live URL that stays the same from one stream to the next.\nhttps://www.youtube.com/channel/<channel ID>/live\nEnter the channel ID and the playback URL is made in this form for you. Paste it into a video player once and it keeps working for later streams. The channel ID starts with \"UC\" and is shown in YouTube's advanced settings (https://www.youtube.com/account_advanced)."
+  },
+  "hint.profiles": {
+    "text": "The stream uses the selected profile. Press a name to select it. While streaming, you cannot switch profiles or edit the profile in use."
+  },
+  "hint.profiles_empty": {
+    "text": "There are no profiles yet. Press New to make one."
+  },
+  "hint.preset_youtube": {
+    "text": "The streaming address is fixed to YouTube's. Copy the stream key from YouTube Studio. The video bitrate is set to YouTube's recommended value for the resolution and frame rate (you can change it)."
+  },
+  "hint.preset_topaz": {
+    "text": "The streaming address is fixed to rtmp://topaz.chat/live. A stream key is filled in for you and can be changed. The playback URL is made from the stream key. The video bitrate starts at 1000 kbps (up to 2000 kbps)."
+  },
+  "hint.preset_custom": {
+    "text": "Enter the streaming address, the stream key and up to two playback URLs yourself."
+  },
+  "hint.play_url": {
+    "text": "The URL to paste into a video player. When filled in, Copy URL on the Stream tab copies it."
+  },
+  "hint.bitrate_max": {
+    "text": "up to {n} kbps (TopazChat)"
+  },
+  "dialog.profile_missing": {
+    "text": "There is no profile. Create a profile on the Profiles tab."
+  },
+  "error.profile_missing": {
+    "text": "There is no profile"
+  },
+  "copied": {
+    "text": "Copied"
+  },
+  "button.profile_up": {
+    "text": "Move up"
+  },
+  "button.profile_down": {
+    "text": "Move down"
+  },
+  "profile.editing": {
+    "text": "Editing “{name}”"
+  },
+  "copy_failed": {
+    "text": "Could not copy"
+  },
+  "stat.cap_ceiling": {
+    "text": "Capture rate ceiling"
+  },
+  "hint.st_cap_ceiling": {
+    "text": "The highest frame rate captured: 1.5 times the larger of the output frame rate and 60. Faster frames are not captured (a maximum, not a minimum)."
+  },
+  "stat.cap_ceiling_value": {
+    "text": "{n} fps ({how})"
+  },
+  "cap_ceiling.session": {
+    "text": "MinUpdateInterval"
+  },
+  "cap_ceiling.self": {
+    "text": "skipped here"
+  },
+  "stat.cap_capped": {
+    "text": "Frames over the ceiling"
+  },
+  "hint.st_cap_capped": {
+    "text": "On Windows without MinUpdateInterval, frames that came faster than the ceiling and were skipped here. Stays at 0 where MinUpdateInterval is available."
+  },
+  "stat.cap_readback": {
+    "text": "Readbacks that waited for / gave up on the GPU"
+  },
+  "stat.cap_readback_value": {
+    "text": "{waits} / {failed}"
+  },
+  "feed_source.still": {
+    "text": "Still image"
+  },
+  "stat.pace_delay": {
+    "text": "Delay"
+  },
+  "hint.st_pace_delay": {
+    "text": "How far before each tick the WGC timestamp of the frame sent may lie. Chosen automatically to stay clear of the arrival jitter and of the tick boundary."
+  },
+  "stat.pace_latency": {
+    "text": "WGC timestamp to converted"
+  },
+  "hint.st_pace_latency": {
+    "text": "The spread from the WGC timestamp (the vsync the frame is shown at) to the end of the NV12 conversion, over the last 32 frames. A negative value means the frame arrived before its timestamp. Frames whose timestamp was moved count from the moved one."
+  },
+  "stat.pace_forced": {
+    "text": "Sent at the hold limit"
+  },
+  "hint.st_pace_forced": {
+    "text": "Frames sent as they were because a whole tick had passed since they were surely there and none was picked. Normally 0."
+  },
+  "stat.pace_moves": {
+    "text": "Delay changes (within a gap / across a frame)"
+  },
+  "hint.st_pace_moves": {
+    "text": "A change within a gap does not alter which frame is sent. A change across a frame costs one duplicated or discarded frame each time."
+  },
+  "stat.pace_moves_value": {
+    "text": "{free} / {jump}"
+  },
+  "stat.pace_read": {
+    "text": "Longest readback"
+  },
+  "stat.ms_range_value": {
+    "text": "{lo} to {hi} ms"
+  },
+  "error.preview_no_sharing": {
+    "text": "The capture cannot be shown in the preview on this PC (textures cannot be shared between the GPU devices)"
+  },
+  "head.st_pacing": {
+    "text": "Pacing"
+  },
+  "head.st_image": {
+    "text": "Images"
+  },
+  "stat.pace_state": {
+    "text": "Ticks asking"
+  },
+  "hint.st_pace_state": {
+    "text": "Whether the writer asks for a frame on every output tick. It does not ask while not streaming or while an image is set, so the values below do not grow then."
+  },
+  "pace_state.asking": {
+    "text": "Streaming; asking on every tick"
+  },
+  "pace_state.idle": {
+    "text": "Not asking (not streaming)"
+  },
+  "pace_state.image": {
+    "text": "Not asking (an image is set)"
+  },
+  "stat.pace_sent": {
+    "text": "New frames sent"
+  },
+  "stat.pace_repeats": {
+    "text": "Repeats"
+  },
+  "hint.st_pace_repeats": {
+    "text": "Ticks with no new frame, where the previous one was sent again. It grows when the capture is slower than the output or the screen is still."
+  },
+  "stat.pace_skipped": {
+    "text": "Discarded"
+  },
+  "hint.st_pace_skipped": {
+    "text": "Converted frames the pacing did not pick. It always grows when the capture is faster than the output (half of them for a 60Hz screen streamed at 30fps). If it keeps growing together with the repeats while the capture and the output run at the same rate, the timing is wobbling at the tick boundary."
+  },
+  "stat.img_stream": {
+    "text": "Image in the stream"
+  },
+  "hint.st_img_stream": {
+    "text": "The image sent instead of the capture, picked in this order: the stream mute screen, the standby screen, a still. 'None' means the capture is being sent."
+  },
+  "stat.img_file": {
+    "text": "Its file"
+  },
+  "stat.img_preview": {
+    "text": "Image in the preview"
+  },
+  "hint.st_img_preview": {
+    "text": "The stream mute screen is not shown in the preview (the preview shows the source with a badge). 'None' means the capture is shown."
+  },
+  "stat.img_role_standby": {
+    "text": "Standby screen"
+  },
+  "stat.img_role_mute": {
+    "text": "Stream mute screen"
+  },
+  "stat.img_role_switching": {
+    "text": "Switching screen"
+  },
+  "hint.st_img_role_switching": {
+    "text": "Reserved; not shown at present."
+  },
+  "image_role.standby": {
+    "text": "Standby screen"
+  },
+  "image_role.mute": {
+    "text": "Stream mute screen"
+  },
+  "image_role.switching": {
+    "text": "Switching screen"
+  },
+  "image_role.still": {
+    "text": "Still image"
+  },
+  "image_role.none": {
+    "text": "None (the capture)"
+  },
+  "image_file.flat": {
+    "text": "Plain colour"
+  },
+  "stat.pace_restamped": {
+    "text": "Timestamps moved to the next vsync"
+  },
+  "hint.st_pace_restamped": {
+    "text": "Frames that carried the same vsync as the previous frame, so their timestamp was moved to the next vsync. It happens when capturing a whole monitor. Afterwards the timestamps may stay one vsync ahead; the delay and the timestamp-to-converted spread then read that much lower (negative), which does not affect which frame is picked."
+  },
+  "stat.pace_smoothed": {
+    "text": "Moved onto an even step / the source's step"
+  },
+  "hint.st_pace_smoothed": {
+    "text": "For a source drawn at a steady rate, like a video, the timestamps moved onto an even step to cancel the wobble of when it was drawn (a vsync early or late), and the step that was worked out. An uneven source (a game, the desktop) or one as fast as the display is left as it is."
+  },
+  "stat.pace_step_value": {
+    "text": "{ms} ms ({fps} fps)"
+  },
+  "stat.pace_step_none": {
+    "text": "not moved"
+  },
+  "stat.audio_filled": {
+    "text": "Blocks filled with silence"
+  },
+  "hint.st_audio_filled": {
+    "text": "Blocks where a 40 ms tick came and the audio source had nothing, so silence was passed on. It grows while the source is silent, being swapped or not capturing, and when a delay is caught up. This keeps the audio time on real time."
+  },
+  "button.extend": {
+    "text": "+30 min"
+  },
+  "hint.extend": {
+    "text": "Adds 30 minutes before the stream stops (up to 3 hours left)"
+  },
+  "button.copy_url": {
+    "text": "Copy URL"
+  },
+  "hint.copy_url": {
+    "text": "Copies the playback URL of the selected profile"
+  },
+  "hint.copy_url_none": {
+    "text": "The selected profile has no playback URL"
+  },
+  "timer.remaining": {
+    "text": "{time} left"
+  },
+  "dialog.start_confirm": {
+    "text": "Start streaming with “{name}”?"
+  },
+  "dialog.stop_confirm": {
+    "text": "Stop streaming?"
+  },
+  "dialog.timer_max": {
+    "text": "The time left can be 3 hours at most. It cannot be extended any further."
+  },
+  "dialog.url_pick": {
+    "text": "Choose the playback URL to copy (profile: {name})"
+  }
+}

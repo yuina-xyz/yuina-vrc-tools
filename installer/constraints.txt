@@ -1,0 +1,22 @@
+# requirements.txt に書いたものが連れてくる依存の版。
+# 固定しないと、依存の側が新しくなっただけで土台の番号が変わり、利用者に大きい更新が届いてしまう。
+# ここにも requirements.txt にも無いものが入ると、build.py が止まる。
+
+# PySide6
+PySide6_Essentials==6.11.2
+PySide6_Addons==6.11.2
+shiboken6==6.11.2
+# cryptography / soundcard
+cffi==2.1.1
+pycparser==3.12
+# bleak
+typing_extensions==4.16.0
+winrt-runtime==4.2.1
+winrt-Windows.Devices.Bluetooth==4!10.0.28000.3231
+winrt-Windows.Devices.Bluetooth.Advertisement==4!10.0.28000.3231
+winrt-Windows.Devices.Bluetooth.GenericAttributeProfile==4!10.0.28000.3231
+winrt-Windows.Devices.Enumeration==4!10.0.28000.3231
+winrt-Windows.Devices.Radios==4!10.0.28000.3231
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231

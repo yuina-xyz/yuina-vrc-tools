@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Recentre Guard</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .status { font-size: var(--font-head); font-weight: 700; }
+  .dot.manual { background: var(--accent); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.375rem var(--pad); margin-top: var(--gap); }
+  .facts .name { font-weight: 700; }
+  .time { color: var(--text-muted); margin-right: var(--gap); }
+  .history { display: flex; flex-direction: column; gap: 0.25rem; }
+  .history .item { display: flex; gap: var(--gap); }
+  .history .item .time { margin-right: 0; flex: none; }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<section id="view-basic">
+  <div class="card">
+    <div class="state status"><span id="dot" class="dot"></span><span id="status"></span></div>
+    <p id="detail" class="small muted" style="margin: var(--gap) 0 0"></p>
+    <p id="health" class="small msg-warn" style="margin: var(--gap) 0 0" hidden></p>
+    <div class="row" style="margin-top: var(--gap)">
+      <label class="check"><input id="auto" type="checkbox"><span data-t="label.auto"></span></label>
+      <span id="save-msg" class="small muted"></span>
+    </div>
+    <div class="row">
+      <button id="undo" data-t="button.undo"></button>
+    </div>
+    <div class="facts">
+      <span class="name" data-t="head.last"></span><span class="small"><span id="last-time" class="time mono"></span><span id="last-text"></span></span>
+    </div>
+    <p id="counts" class="small muted" style="margin: var(--gap) 0 0"></p>
+  </div>
+  <div class="card">
+    <h3 data-t="head.history"></h3>
+    <div id="history" class="history small"></div>
+  </div>
+  <p class="small muted" data-t="hint"></p>
+</section>
+
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>pyopenvr</td><td>BSD-3-Clause</td></tr>
+      <tr><td>OpenVR SDK (openvr_api.dll)</td><td>BSD-3-Clause</td></tr>
+    </table>
+    <p class="small muted" style="white-space: pre-line" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, autoHoldUntil = 0;
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const WARN = ["recenter_restore_failed", "recenter_undo_failed", "restore_mismatched"];
+
+function showView(name) {
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  renderUsage($("usage"), strings);
+}
+
+// 押した直後は、次の取得で古い値に戻らないよう押した見た目を保つ
+$("auto").onchange = async () => {
+  autoHoldUntil = Date.now() + 1500;
+  const r = await post("/api/command", {op: "set_auto", args: {enabled: $("auto").checked}});
+  flashSaved($("save-msg"), r.ok ? t("saved") : "");
+  poll();
+};
+$("undo").onclick = async () => { await post("/api/command", {op: "undo"}); setTimeout(poll, 200); };
+
+// ---- 状態表示 ----
+const clock = (at) => new Date(at * 1000).toLocaleTimeString(lang, {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+
+function makeItem() {
+  const row = document.createElement("div"); row.className = "item";
+  row._time = document.createElement("span"); row._time.className = "time mono";
+  row._text = document.createElement("span");
+  row.append(row._time, row._text);
+  return row;
+}
+function fillItem(row, h) {
+  setText(row._time, clock(h.at));
+  setText(row._text, h.text);
+  setClass(row._text, WARN.includes(h.name) ? "msg-warn" : "");
+}
+
+// 1秒ごとに呼ばれるので、書き込みはすべて set*() を通す(plugin/09_webview_ui/rendering.md §1.2)
+function render(s) {
+  setData(document.documentElement, "theme", s.theme);
+  setText($("version"), s.version);
+  const st = !s.steamvr ? "waiting" : !s.hmd ? "no_hmd" : s.auto_restore ? "tracking" : "tracking_manual";
+  setClass($("dot"), "dot" + {waiting: "", no_hmd: " warn", tracking: " ok", tracking_manual: " manual"}[st]);
+  setText($("status"), t("state." + st));
+  setText($("detail"), t("detail." + st));
+  setHidden($("health"), !s.warn);                         // 左ペインを黄色にしている理由
+  setText($("health"), s.warn ? t("status." + s.warn) : "");
+  if (Date.now() > autoHoldUntil) setChecked($("auto"), s.auto_restore);
+  setDisabled($("undo"), !s.can_undo);
+  setText($("counts"), t("counts", {detected: s.detected, restored: s.restored}));
+
+  const l = s.last;
+  setText($("last-time"), l && l.at ? clock(l.at) : "");
+  setText($("last-text"), l ? l.text + (l.undone ? t("last.undone") : "") : t("empty.last"));
+  setClass($("last-text"), l && WARN.includes(l.name) ? "msg-warn" : l ? "" : "muted");
+
+  syncList($("history"), s.history, t("empty.history"), makeItem, fillItem);
+}
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s);
+  } catch (e) {}
+}
+
+showView("basic");
+initToolSettings();
+loadStrings().then(poll);
+pollWhileVisible(poll, 1000);
+</script>
+</body>
+</html>

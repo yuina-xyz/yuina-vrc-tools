@@ -1,0 +1,65 @@
+[plugin]
+id          = "video_stream"
+name        = "Video Streaming"
+name_i18n   = { ja = "動画配信", "en-GB-x-owo" = "Video Stweaming" }
+version     = "0.1.0"
+api_version = 1
+description = "Sends a screen, a window, a camera, a video file or its own browser window to an RTMP server with FFmpeg, using hardware capture and encoding where available. Prototype."
+description_i18n = { ja = "画面・ウィンドウ・カメラ・動画ファイル・専用ブラウザの映像を FFmpeg で RTMP サーバーへ配信する。使えるならハードウェアの取り込み・符号化を使う(試作)" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+# ffmpeg とブラウザの子プロセスを終わらせてから bye を返す
+shutdown_timeout_ms = 8000
+
+[dependencies]
+requirements = "requirements.txt"
+
+[[external_programs]]
+id          = "ffmpeg"
+url         = "https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-essentials_build.zip"
+sha256      = "6f58ce889f59c311410f7d2b18895b33c03456463486f3b1ebc93d97a0f54541"
+archive     = "zip"
+reason      = "To capture, encode and send the video and audio."
+reason_i18n = { ja = "映像と音声を取り込み、符号化して送り出すため" }
+
+[[external_programs]]
+id          = "mpv"
+url         = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20260926/mpv-x86_64-20260926-git-35af06172b.7z"
+sha256      = "a9aaf0cff587473551199a30db717d92c4f75fd06fa64c2e9689800e48f48939"
+archive     = "7z"
+reason      = "To play video files and open cameras for streaming."
+reason_i18n = { ja = "動画ファイルの再生とカメラの映像を配信に取り込むため" }
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.publish]]
+topic       = "state.out.stream.status"
+kind        = "state"
+label       = "Streaming status"
+label_i18n  = { ja = "配信の状態" }
+rate_hz     = 1
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "button.out.stream.live"
+kind        = "button"
+label       = "Streaming"
+label_i18n  = { ja = "配信中" }
+expect_peer = "none"
+description = "1 while sending, 0 while stopped."
+description_i18n = { ja = "送出中は1、停止中は0" }
+
+[[links.subscribe]]
+topic       = "cmd.in.stream.control"
+kind        = "cmd"
+label       = "Streaming operations"
+label_i18n  = { ja = "配信の操作" }
+expect_peer = "none"
+description = "op: start / stop"
+description_i18n = { ja = "op: start / stop" }

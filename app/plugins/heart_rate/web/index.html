@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Bluetooth Heart Rate</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 上部: 心拍数・電池残量・受信感度の3つの枠 */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--pad); }
+  .tile { display: flex; flex-direction: column; justify-content: space-between; gap: var(--gap); min-height: 8.5rem;
+    padding: var(--pad); background: var(--surface-alt); border-radius: var(--radius); }
+  .tile .value { display: flex; align-items: baseline; gap: 0.375rem; white-space: nowrap; overflow: hidden; }
+  .tile .big { font-size: calc(var(--font-head) * 2); font-weight: 700; line-height: 1.1; }
+  .tile .label { font-size: var(--font-head); font-weight: 700; color: var(--text-muted); }
+  .tile .unit { color: var(--text-muted); }
+  #signal-icon { display: inline-flex; align-self: center; margin-right: 0.25rem; }
+  #signal-icon .antenna { width: 2.75rem; height: 2.25rem; }
+  .now-info { margin: var(--gap) 0 0; }
+  /* アンテナの本数。塗った本数で強さを表し、残りは枠線の色で描く */
+  .antenna { width: 1.25rem; height: 1rem; flex: none; vertical-align: middle; }
+  .antenna rect { fill: var(--border); }
+  .antenna rect.on { fill: currentColor; }
+  .signal { display: inline-flex; align-items: center; gap: 0.375rem; }
+  #devices td { height: auto; padding-top: 0.25rem; padding-bottom: 0.25rem; }
+  #devices .c-order { width: 6rem; }
+  #devices .c-order button { padding: 0; }                 /* ▲▼ の2つを列の幅に収める */
+  #devices .signal .antenna { width: 1.5rem; height: 1.2rem; }
+  #devices .signal .mono { font-size: var(--font-base); }
+  #devices .c-state { width: 9.5rem; }
+  #devices .c-bpm { width: 5rem; text-align: right; }
+  #devices .c-batt { width: 5.5rem; text-align: right; }
+  #devices .c-rssi { width: 7rem; text-align: right; }
+  #devices .c-op { width: 6rem; text-align: right; }
+  #devices td.c-bpm, #devices td.c-batt { font-family: Consolas, "BIZ UDGothic", monospace; font-size: var(--font-head); font-weight: 700; }
+  #devices td .unit { font-size: var(--font-small); font-weight: normal; color: var(--text-muted); margin-left: 0.125rem; }
+  #devices tr.selected td { background: var(--surface-hover); }
+  #found td { height: var(--row-height); }
+  #found .c-rssi { width: 7rem; text-align: right; }
+  #found .c-op { width: 6rem; text-align: right; }
+  .settings .grid input[type="text"] { width: 100%; }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<p id="no-bridge" class="small msg-warn" data-t="warn.no_bridge" hidden></p>
+
+<section id="view-basic">
+  <div class="card">
+    <div class="tiles">
+      <div class="tile">
+        <span class="label" data-t="tile.bpm"></span>
+        <div class="value"><span id="bpm" class="big">--</span><span class="unit">bpm</span></div>
+      </div>
+      <div class="tile">
+        <span class="label" data-t="tile.battery"></span>
+        <div class="value"><span id="battery" class="big">--</span><span class="unit">%</span></div>
+      </div>
+      <div class="tile">
+        <span class="label" data-t="tile.signal"></span>
+        <div class="value"><span id="signal-icon"></span><span id="rssi" class="big">--</span><span class="unit">dBm</span></div>
+      </div>
+    </div>
+    <p id="source" class="small muted now-info"></p>
+    <p id="sending" class="small muted now-info"></p>
+    <p id="health" class="small msg-warn now-info" hidden></p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h2 data-t="head.devices"></h2>
+      <span class="spacer"></span>
+      <button id="scan" data-t="button.scan"></button>
+    </div>
+    <table id="devices" style="margin-top: var(--gap)">
+      <thead><tr><th class="c-order" data-t="col.priority"></th><th data-t="col.device"></th><th class="c-state" data-t="col.state"></th>
+        <th class="c-bpm" data-t="col.bpm"></th><th class="c-batt" data-t="col.battery"></th><th class="c-rssi" data-t="col.rssi"></th>
+        <th class="c-op"></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="devices-empty" class="small muted" data-t="empty.devices"></p>
+  </div>
+
+  <div id="scan-card" class="card" hidden>
+    <div class="row">
+      <h2 data-t="head.found"></h2>
+      <span class="small muted" data-t="state.scanning"></span>
+      <span class="spacer"></span>
+      <button id="stop-scan" data-t="button.stop_scan"></button>
+    </div>
+    <div class="row">
+      <label class="check"><input id="scan-hr-only" type="checkbox"><span data-t="label.scan_hr_only"></span></label>
+      <span id="hidden-count" class="small muted"></span>
+    </div>
+    <table id="found" style="margin-top: var(--gap)">
+      <thead><tr><th data-t="col.device"></th><th class="c-rssi" data-t="col.rssi"></th><th class="c-op"></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="found-empty" class="small muted" hidden></p>
+  </div>
+</section>
+
+<section id="view-settings" class="settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+  <div class="card">
+    <div class="grid" id="settings"></div>
+  </div>
+  <div class="row">
+    <button id="defaults" data-t="button.defaults"></button>
+    <span id="save-msg" class="small muted"></span>
+  </div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>bleak</td><td>MIT</td></tr>
+      <tr><td>python-osc</td><td>Unlicense</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, config = null, form = null, last = null;
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== "") e.textContent = text; return e; };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const btn = (text, onclick, cls = "", label = "") => { const b = el("button", cls, text); b.onclick = onclick; if (label) b.setAttribute("aria-label", label); return b; };
+
+// アンテナの印(0〜4本)。作るのは1回だけで、更新は塗る本数を変えるだけにする
+// (毎回作り直すと画面を開いている間ずっと要素が溜まる。plugin/09_webview_ui/rendering.md §1)。
+function antenna() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 20 16");
+  svg.setAttribute("class", "antenna");
+  svg.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 4; i++) {
+    const r = document.createElementNS(ns, "rect"), h = 4 * (i + 1);
+    for (const [k, v] of Object.entries({x: i * 5.2, y: 16 - h, width: 3.6, height: h, rx: 0.8})) r.setAttribute(k, v);
+    svg.append(r);
+  }
+  return svg;
+}
+function setAntenna(svg, level) {
+  for (let i = 0; i < svg.children.length; i++) setAttr(svg.children[i], "class", i < level ? "on" : "");
+}
+// 受信感度の欄(アンテナ + dBm)。中身は setSignal() で書き換える
+function signal() {
+  const s = el("span", "signal");
+  s._ant = antenna();
+  s._num = el("span", "small mono");
+  s.append(s._ant, s._num);
+  return s;
+}
+function setSignal(s, rssi, level) {
+  setAntenna(s._ant, level || 0);
+  setText(s._num, rssi === null || rssi === undefined ? "--" : String(rssi));
+  setAttr(s, "title", rssi === null || rssi === undefined ? t("state.no_signal") : `${rssi} dBm`);
+}
+// 数値 + 単位の升。単位は値があるときだけ出す
+function withUnit(cls, unit) {
+  const td = el("td", cls);
+  td._v = el("span");
+  td._u = el("span", "unit", unit);
+  td.append(td._v, td._u);
+  return td;
+}
+function setWithUnit(td, value) {
+  setText(td._v, value === null || value === undefined ? "--" : String(value));
+  setHidden(td._u, value === null || value === undefined);
+}
+
+function showView(name) {
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+  if (name === "settings" && config) { form = clone(config); buildSettings(); }
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  renderUsage($("usage"), strings);
+  if (form) buildSettings();
+  if (last) render(last);
+}
+
+async function saveConfig(cfg) {
+  const r = await post("/api/config", {config: cfg});
+  if (r.ok) config = r.config;
+  return r;
+}
+
+// ---- デバイス一覧(並び順が優先順位) ----
+// 押した行の位置は dataset から読む(行は使い回されるので closure に閉じ込めない)
+function moveDevice(tr, delta) {
+  const i = Number(tr.dataset.i), to = i + delta;
+  const list = clone(config.devices);
+  const [x] = list.splice(i, 1);
+  list.splice(to, 0, x);
+  saveConfig({...config, devices: list}).then(poll);
+}
+
+function makeDeviceRow() {
+  const tr = el("tr");
+  const order = el("td", "c-order");
+  tr._up = btn("▲", () => moveDevice(tr, -1));
+  tr._down = btn("▼", () => moveDevice(tr, 1));
+  order.append(tr._up, " ", tr._down);
+  const name = el("td");
+  tr._name = el("div");
+  tr._id = el("div", "small muted mono");
+  name.append(tr._name, tr._id);
+  const state = el("td", "c-state");
+  const st = el("span", "state");
+  tr._dot = el("span", "dot");
+  tr._stateText = el("span", "small");
+  st.append(tr._dot, tr._stateText);
+  tr._note = el("div", "small");
+  state.append(st, tr._note);
+  tr._bpm = el("td", "c-bpm");
+  tr._batt = withUnit("c-batt", "%");
+  const rssi = el("td", "c-rssi");
+  tr._sig = signal();
+  rssi.append(tr._sig);
+  const op = el("td", "c-op");
+  tr._del = btn("", () => saveConfig(
+    {...config, devices: config.devices.filter((_, j) => j !== Number(tr.dataset.i))}).then(poll), "danger");
+  op.appendChild(tr._del);
+  tr.append(order, name, state, tr._bpm, tr._batt, rssi, op);
+  return tr;
+}
+
+function fillDeviceRow(tr, d, i, count) {
+  setData(tr, "i", String(i));
+  setClass(tr, d.selected ? "selected" : "");
+  setDisabled(tr._up, i === 0);
+  setDisabled(tr._down, i === count - 1);
+  setAttr(tr._up, "aria-label", t("button.up"));
+  setAttr(tr._down, "aria-label", t("button.down"));
+  setText(tr._name, d.name || d.id);
+  setText(tr._id, d.id);
+  setClass(tr._dot, "dot" + (d.receiving ? " ok" : d.connected ? " warn" : ""));
+  setText(tr._stateText, t("state." + (d.receiving ? "receiving" : d.connected ? "connected" : "disconnected")));
+  const note = d.selected ? ["msg-ok", t("state.selected")]
+             : d.contact === false ? ["msg-warn", t("state.no_contact")] : null;
+  setHidden(tr._note, !note);
+  setClass(tr._note, "small " + (note ? note[0] : ""));
+  setText(tr._note, note ? note[1] : "");
+  setText(tr._bpm, d.receiving && d.bpm ? String(d.bpm) : "--");
+  setWithUnit(tr._batt, d.battery);
+  setSignal(tr._sig, d.rssi, d.rssi_level);
+  setText(tr._del, t("button.delete"));
+}
+
+function renderDevices(s) {
+  const rows = s.state.devices;
+  setHidden($("devices-empty"), rows.length > 0);
+  syncRows($("devices").querySelector("tbody"), rows, makeDeviceRow,
+           (tr, d, i) => fillDeviceRow(tr, d, i, rows.length));
+}
+
+function makeFoundRow() {
+  const tr = el("tr");
+  const name = el("td");
+  tr._name = el("span");
+  tr._addr = el("span", "small muted mono");
+  tr._hr = el("span", "badge ok");
+  name.append(tr._name, " ", tr._addr, " ", tr._hr);
+  const rssi = el("td", "c-rssi");
+  tr._sig = signal();
+  rssi.append(tr._sig);
+  const op = el("td", "c-op");
+  tr._added = el("span", "small muted");
+  tr._add = btn("", () => saveConfig({...config, devices: [...config.devices,
+    {address: tr.dataset.addr, name: tr.dataset.name}]}).then(poll), "primary");
+  op.append(tr._added, tr._add);
+  tr.append(name, rssi, op);
+  return tr;
+}
+
+function fillFoundRow(tr, f, registered) {
+  setData(tr, "addr", f.address);
+  setData(tr, "name", f.name || "");
+  setText(tr._name, f.name || t("state.unnamed"));
+  setText(tr._addr, f.address);
+  setHidden(tr._hr, !f.hr);
+  setText(tr._hr, f.hr ? t("state.hr_service") : "");
+  setSignal(tr._sig, f.rssi ?? null, f.rssi_level);
+  const known = registered.has(f.address);
+  setHidden(tr._added, !known);
+  setText(tr._added, known ? t("state.added") : "");
+  setHidden(tr._add, known);
+  setText(tr._add, t("button.add"));
+}
+
+function renderFound(s) {
+  setHidden($("scan-card"), !s.scanning);              // 探している間だけ出す
+  setDisabled($("scan"), s.scanning);
+  if (!s.scanning) return;
+  setChecked($("scan-hr-only"), s.config.scan_hr_only);
+  setText($("hidden-count"), s.config.scan_hr_only && s.hidden ? t("state.hidden", {count: s.hidden}) : "");
+  setHidden($("found"), s.found.length === 0);
+  setHidden($("found-empty"), s.found.length > 0);
+  setText($("found-empty"), t(s.config.scan_hr_only ? "empty.found_hr" : "empty.found"));
+  const registered = new Set(config.devices.map((d) => d.address));
+  syncRows($("found").querySelector("tbody"), s.found, makeFoundRow,
+           (tr, f) => fillFoundRow(tr, f, registered));
+}
+
+$("scan").onclick = () => post("/api/scan", {start: true}).then(poll);
+$("stop-scan").onclick = () => post("/api/scan", {start: false}).then(poll);
+// 表示の絞り込みは探している最中に切り替えるものなので、保存を待たずにすぐ反映する
+$("scan-hr-only").onchange = () => saveConfig({...config, scan_hr_only: $("scan-hr-only").checked}).then(poll);
+
+// ---- 設定(変更した時点で保存する。plugin/09_webview_ui/views.md §1.1) ----
+const saver = autoSaver(() => saveForm());
+let inputs = {};
+async function saveForm() {
+  const r = await saveConfig({...form, devices: config.devices, scan_hr_only: config.scan_hr_only});
+  if (!r.ok) return;
+  form = clone(r.config);
+  // 保存で丸められた値を欄へ戻す(入力中の欄は動かさない)
+  for (const [key, input] of Object.entries(inputs)) if (document.activeElement !== input) input.value = form[key];
+  flashSaved($("save-msg"), t("saved"));
+}
+function numberInput(key, step, min, max) {
+  const i = el("input"); i.type = "number"; i.step = step; i.min = min; i.max = max; i.value = form[key]; i.style.width = "7rem";
+  i.onchange = () => { const v = parseFloat(i.value); if (!Number.isNaN(v)) { form[key] = v; saver.now(); } };
+  inputs[key] = i;
+  return i;
+}
+function buildSettings() {
+  inputs = {};
+  const addr = el("input"); addr.type = "text"; addr.value = form.osc_address;
+  addr.oninput = () => { form.osc_address = addr.value; saver.later(); };   // 入力が止まってから保存する
+  inputs.osc_address = addr;
+  const pairs = [["label.osc_address", addr], ["label.receive_timeout", numberInput("receive_timeout_s", 1, 5, 300)],
+                 ["label.switch_delay", numberInput("switch_delay_s", 1, 0, 120)], ["label.reconnect", numberInput("reconnect_s", 1, 5, 120)],
+                 ["label.battery_interval", numberInput("battery_interval_s", 30, 30, 3600)]];
+  $("settings").replaceChildren(...pairs.flatMap(([k, c]) => [el("span", "", t(k)), c]));
+}
+$("defaults").onclick = () => confirmInline($("defaults"), t("confirm.defaults"), t("button.confirm_defaults"), t("button.cancel"), async () => {
+  const r = await saveConfig({...clone(last.defaults), devices: config.devices});   // 登録したデバイスは残す
+  if (r.ok) { form = clone(r.config); buildSettings(); }
+  $("save-msg").textContent = r.ok ? t("defaults_restored") : "";
+});
+
+// ---- 状態表示 ----
+// 1秒ごとに呼ばれるので、書き込みはすべて set*() を通す(plugin/09_webview_ui/rendering.md §1.2)
+const topAntenna = antenna();
+function render(s) {
+  last = s;
+  if (!topAntenna.parentNode) $("signal-icon").appendChild(topAntenna);
+  setData(document.documentElement, "theme", s.theme);
+  setText($("version"), s.version);
+  config = s.config;
+  setHidden($("no-bridge"), !s.osc_peer || s.osc_peer === "connected");
+  const cur = s.state.devices.find((d) => d.selected);
+  setText($("bpm"), String(s.state.bpm ?? "--"));
+  // 電池残量と受信感度は、値を送っているデバイスのもの
+  setText($("battery"), String(cur && cur.battery !== null ? cur.battery : "--"));
+  setText($("rssi"), String(cur && cur.rssi !== null ? cur.rssi : "--"));
+  setAntenna(topAntenna, cur ? cur.rssi_level : 0);
+  setText($("source"), cur ? t("state.source", {name: cur.name || cur.id}) : t("state.no_source"));
+  setText($("sending"), s.state.bpm !== null ? t("state.sending", {address: s.config.osc_address}) : t("state.not_sending"));
+  setHidden($("health"), !s.warn);                       // 左ペインを黄色にしている理由
+  setText($("health"), s.warn ? t(s.warn) : "");
+  renderDevices(s);
+  renderFound(s);
+}
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s);
+  } catch (e) {}
+}
+
+showView("basic");
+initToolSettings();
+loadStrings().then(poll);
+pollWhileVisible(poll, 1000);
+</script>
+</body>
+</html>

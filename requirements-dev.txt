@@ -1,0 +1,39 @@
+# 開発 PC のグローバル Python に入れるもの(詳細は doc_v2/build/04_dev_environment.md)
+#   python -m pip install -r prototype\requirements-dev.txt
+# プラグインの依存は各プラグインの venv に本体が入れる。ここに書くのは、
+# 本体・テスト・ツールをグローバル Python から動かすぶんだけ。
+# 版は core・各プラグインの requirements.txt とそろえる(tests\test_deps.py がずれを検出する)。
+
+# --- 本体 ---
+PySide6==6.11.2
+pywin32==312
+psutil==7.2.2
+cryptography==51.0.1   # 更新情報の署名の検証
+
+# --- テスト ---
+pytest==9.1.1
+python-osc==1.10.2
+flatbuffers==26.12.11  # slimevr_control のテスト
+
+# --- プラグインを直接動かすとき ---
+numpy==2.5.3           # video_stream
+openvr==2.12.1401      # hmd_battery / vr_controller / recenter_guard
+vgamepad==0.1.0        # xinput_emulator (ViGEmBus ドライバーが別に要る)
+websocket-client==1.9.2 # slimevr_control / video_stream
+Pillow==13.0.0         # image_share
+zxing-cpp==3.2.2       # image_share(QRコードの読み取り)
+bleak==3.0.2           # heart_rate
+soundcard==0.4.6       # video_stream
+comtypes==1.5.1        # video_stream
+
+# --- 画像共有サーバーのテスト ---
+fastapi
+starlette>=0.39
+uvicorn
+httpx
+
+# --- 静的解析(python -m ruff check prototype) ---
+ruff==0.17.8
+
+# --- デバッグ・品質(任意) ---
+# pytest-timeout

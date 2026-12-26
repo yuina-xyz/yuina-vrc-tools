@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>XInput Emulator</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .slots { display: grid; grid-template-columns: 10rem 1fr 4.5rem 10rem; gap: var(--gap) var(--pad); align-items: center; }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--gap); }
+  .btn-slot { display: flex; align-items: center; gap: 0.375rem; min-height: var(--hit-min); }
+  .btn-slot .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* signed のバーの中央(0)の印。共通CSSの .mark は黄(しきい値)なので、状態色と誤読させない灰にする */
+  .bar > .centre { position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--text-disabled); }
+  .btn-slot .dot.on { background: var(--accent); }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<section id="view-basic">
+  <div class="card">
+    <div class="row">
+      <h2 data-t="head.pad"></h2>
+      <span id="pad-badge" class="badge"></span>
+      <span id="pad-note" class="small muted"></span>
+      <span class="spacer"></span>
+      <button id="reset" data-t="button.reset"></button>
+    </div>
+    <p id="pad-error" class="small msg-error"></p>
+    <div class="grid">
+      <span data-t="label.signal"></span>
+      <span class="state small"><span id="signal-dot" class="dot"></span><span id="signal"></span></span>
+      <span data-t="label.mode"></span>
+      <span class="row">
+        <select id="mode"><option value="signal" data-t="mode.signal"></option><option value="always" data-t="mode.always"></option></select>
+      </span>
+      <span data-t="label.delay"></span>
+      <span class="row">
+        <input id="delay" type="number" min="10" max="300" step="1" style="width:6rem">
+        <button id="defaults" data-t="button.defaults"></button>
+        <span id="apply-msg" class="small muted"></span>
+      </span>
+    </div>
+    <p class="small muted" data-t="note.delay"></p>
+  </div>
+
+  <div class="card">
+    <h3 data-t="head.axes"></h3>
+    <div id="axes" class="slots" style="margin-top: var(--gap)"></div>
+  </div>
+
+  <div class="card">
+    <h3 data-t="head.buttons"></h3>
+    <div id="buttons" class="buttons" style="margin-top: var(--gap)"></div>
+  </div>
+</section>
+
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>vgamepad</td><td>MIT</td></tr>
+      <tr><td>ViGEmClient</td><td>MIT</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, loaded = false;
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+
+function showView(name) {
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  // 取れなかったら lang を null のままにして、次の poll でもう一度取りに行く。
+  // ここで空の文言を入れてしまうと、タブも見出しも空のままの画面が残る。
+  if (!r || !r.strings) return;
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  renderUsage($("usage"), strings);
+}
+
+function wiredText(slot) { return slot.peers > 0 ? "<- " + (slot.sender || "?") : t("unwired"); }
+
+// 軸とボタンの枠は最初の1回だけ組み、以後は値だけ書き換える。毎回作り直すと、作り直した分が
+// 描画プロセスに溜まり続ける(作り直す間隔が短いほど速く増え、戻らない)。
+// 規則は ../../doc_v2/plugin/09_webview_ui/rendering.md §1。
+let axisRows = null, buttonSlots = null;
+
+function buildAxes(axes) {
+  axisRows = [];
+  const parts = [];
+  for (const a of axes) {
+    const name = el("span");
+    const track = el("div", "bar");
+    const fill = el("div", "fill");
+    track.appendChild(fill);
+    if (a.unit === "signed") {                      // 中央(0)の印。値が0でも基準が分かるようにする
+      track.appendChild(el("div", "centre"));
+    }
+    const num = el("span", "mono num");
+    const wired = el("span", "small muted");
+    axisRows.push({name, fill, num, wired});
+    parts.push(name, track, num, wired);
+  }
+  $("axes").replaceChildren(...parts);
+}
+
+function fillAxis(row, a) {
+  setText(row.name, t("slot." + a.slot));
+  const signed = a.unit === "signed";
+  const v = Math.max(signed ? -1 : 0, Math.min(1, a.value));
+  const left = signed ? (50 + Math.min(0, v) * 50) + "%" : "0%";
+  const width = (signed ? Math.abs(v) * 50 : v * 100) + "%";
+  setStyle(row.fill, "left", left);
+  setStyle(row.fill, "width", width);
+  setText(row.num, (a.value >= 0 && signed ? "+" : "") + a.value.toFixed(3));
+  setText(row.wired, wiredText(a));
+}
+
+function buildButtons(count) {
+  buttonSlots = [];
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const box = el("div", "btn-slot");
+    const dot = el("span", "dot");
+    const name = el("span", "name");
+    const peer = el("span", "small muted");
+    box.append(dot, name, peer);
+    buttonSlots.push({box, dot, name, peer});
+    parts.push(box);
+  }
+  $("buttons").replaceChildren(...parts);
+}
+
+function fillButton(slot, b) {
+  setClass(slot.dot, "dot" + (b.pressed ? " on" : ""));
+  setText(slot.name, t("btn." + b.slot));
+  setText(slot.peer, b.peers > 0 ? "<-" : "");
+  setAttr(slot.box, "title", t("btn." + b.slot) + "  " + wiredText(b));   // 名前が入りきらないときのため
+}
+
+function render(s) {
+  setData(document.documentElement, "theme", s.theme);
+  setText($("version"), s.version);
+  setText($("pad-badge"), t(s.connected ? "state.connected" : "state.disconnected"));
+  setClass($("pad-badge"), "badge" + (s.connected ? " ok" : ""));
+  setText($("pad-note"), s.remaining != null ? t("state.disconnect_in", {sec: Math.ceil(s.remaining)})
+    : (!s.connected && s.wanted ? t("state.connecting") : (!s.connected && s.mode === "signal" ? t("state.waiting_signal") : "")));
+  setText($("pad-error"), s.error);
+  setClass($("signal-dot"), "dot" + (s.signal.level ? " ok" : ""));
+  setText($("signal"), (s.signal.level ? "1  " : "0  ") + wiredText(s.signal));
+  if (!loaded) { loaded = true; $("mode").value = s.mode; $("delay").value = s.delay; }
+
+  if (!axisRows || axisRows.length !== s.axes.length) buildAxes(s.axes);
+  s.axes.forEach((a, i) => fillAxis(axisRows[i], a));
+  if (!buttonSlots || buttonSlots.length !== s.buttons.length) buildButtons(s.buttons.length);
+  s.buttons.forEach((b, i) => fillButton(buttonSlots[i], b));
+}
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s);
+  } catch (e) { console.error(e); }             // 1回失敗しても次の poll で描き直す
+}
+
+// 設定は変更した時点で反映・保存する(plugin/09_webview_ui/views.md §1.1)
+const saver = autoSaver(async () => {
+  const r = await post("/api/config", {connect_mode: $("mode").value, disconnect_delay_s: $("delay").value});
+  if (r.ok) { $("delay").value = r.delay; flashSaved($("apply-msg"), t("applied")); }
+});
+$("mode").onchange = () => saver.now();
+$("delay").onchange = () => saver.now();
+$("defaults").onclick = () => confirmInline($("defaults"), t("confirm.defaults"), t("button.confirm_defaults"), t("button.cancel"), async () => {
+  const r = await post("/api/config", {connect_mode: "signal", disconnect_delay_s: 10});
+  if (r.ok) { $("mode").value = "signal"; $("delay").value = r.delay; }
+  $("apply-msg").textContent = r.ok ? t("defaults_restored") : "";
+});
+$("reset").onclick = () => post("/api/reset");
+
+showView("basic");
+loadStrings().then(poll).catch(() => {});
+pollWhileVisible(poll, 500);   // 取得1回ごとに描画プロセスのメモリが増える(09_webview_ui/rendering.md §1.1)
+initToolSettings();                             // ここで失敗しても基本画面の描画は止めない
+</script>
+</body>
+</html>

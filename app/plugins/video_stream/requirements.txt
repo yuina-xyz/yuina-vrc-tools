@@ -1,0 +1,10 @@
+# 配信用ブラウザ(Microsoft Edge)を CDP で操作する
+websocket-client==1.9.2
+# ウィンドウ・モニターの一覧と位置・名前付きパイプ
+pywin32==312
+# WASAPI のループバック(再生音)とマイクの取り込み。入らなければ無音へ落とす
+soundcard==0.4.6
+# アプリ単位の音声取り込み(appaudio.py)と、アプリごとの出力先の切り替え(approute.py)の COM 呼び出し
+comtypes==1.5.1
+# 枠を探すときの目印の探索(player.py)。取り込みそのものは native\wgc_pipe.dll で、依存は無い
+numpy==2.5.3

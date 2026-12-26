@@ -1,0 +1,51 @@
+[plugin]
+id          = "osc_bridge"
+name        = "OSC Bridge"
+name_i18n   = { ja = "OSCブリッジ", "en-GB-x-owo" = "OSC Bwidge" }
+version     = "0.1.0"
+api_version = 1
+description = "Sends and receives OSC with VRChat over UDP and relays it on the link channel."
+description_i18n = { ja = "VRChatとのOSC送受信(UDP)を担い、リンクチャネルへ中継する" }
+
+[process]
+exec = "python"
+args = ["main.py", "--control-addr", "{{control_addr}}",
+        "--link-addr", "{{link_addr}}", "--authkey", "{{authkey}}",
+        "--data-dir", "{{data_dir}}"]
+autostart_default = true
+shutdown_last     = true                # 他のツールの最後の送信(心拍数 0 など)を VRChat へ流してから止まる
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.publish]]
+topic       = "osc.out.vrc/*"
+kind        = "osc"
+label       = "VRChat OSC in"
+label_i18n  = { ja = "VRChat OSC 受信" }
+dynamic     = true
+expect_peer = "none"
+reason      = "To distribute OSC messages received from VRChat by address."
+reason_i18n = { ja = "VRChatから受信したOSCメッセージをアドレスごとに配信するため" }
+
+[[links.publish]]
+topic       = "state.out.vrc.osc"
+kind        = "state"
+label       = "OSC connection state"
+label_i18n  = { ja = "OSC接続状況" }
+rate_hz     = 1
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "osc.in.vrc"
+kind        = "osc"
+label       = "VRChat OSC out"
+label_i18n  = { ja = "VRChat OSC 送信依頼" }
+expect_peer = "none"
+reason      = "To send requests from other plugins on to VRChat."
+reason_i18n = { ja = "他プラグインからの依頼をVRChatへ送信するため" }

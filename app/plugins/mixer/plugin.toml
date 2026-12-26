@@ -1,0 +1,74 @@
+[plugin]
+id          = "mixer"
+name        = "Mixer"
+name_i18n   = { ja = "ミキサー" }
+version     = "0.1.0"
+api_version = 1
+description = "Wires the values tools put out to the input ports of other tools, combining several sources where needed. Analogue and digital are on separate tabs."
+description_i18n = { ja = "ツールが出す値を別のツールの入力口へ繋ぎ、必要なら複数を合成する。アナログとデジタルをタブで切り替える" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[ui]
+mode = "webview"
+
+[links]
+discovery = true
+
+[[links.subscribe]]
+topic       = "axis.out.*"
+kind        = "axis"
+dynamic     = true
+expect_peer = "none"
+reason      = "To receive the axes the user has wired as sources; only the wired few are actually subscribed."
+reason_i18n = { ja = "ユーザーが結線元に選んだ軸を受け取るため。実際に購読するのは結線した数件のみ" }
+
+[[links.subscribe]]
+topic       = "button.out.*"
+kind        = "button"
+dynamic     = true
+expect_peer = "none"
+reason      = "To receive the buttons the user has wired as sources."
+reason_i18n = { ja = "ユーザーが結線元に選んだボタンを受け取るため" }
+
+[[links.subscribe]]
+topic       = "cmd.in.mixer.channels"
+kind        = "cmd"
+label       = "Mixer commands"
+label_i18n  = { ja = "ミキサーへの操作" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "axis.in.*"
+kind        = "axis"
+dynamic     = true
+expect_peer = "none"
+reason      = "To pass the analogue result to the receiving input ports; only the wired ports are actually published."
+reason_i18n = { ja = "アナログの合成結果を受け手の入力口へ渡すため。実際に発行するのは結線した口のみ" }
+
+[[links.publish]]
+topic       = "button.in.*"
+kind        = "button"
+dynamic     = true
+expect_peer = "none"
+reason      = "To pass the digital result to the receiving input ports; only the wired ports are actually published."
+reason_i18n = { ja = "デジタルの合成結果を受け手の入力口へ渡すため。実際に発行するのは結線した口のみ" }
+
+[[links.publish]]
+topic       = "state.out.mixer.analog"
+kind        = "state"
+label       = "Analogue channel values"
+label_i18n  = { ja = "アナログのチャンネルの現在値" }
+rate_hz     = 1
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "state.out.mixer.digital"
+kind        = "state"
+label       = "Digital channel values"
+label_i18n  = { ja = "デジタルのチャンネルの現在値" }
+rate_hz     = 1
+expect_peer = "none"

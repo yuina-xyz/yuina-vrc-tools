@@ -1,0 +1,62 @@
+[plugin]
+id          = "slimevr_control"
+name        = "SlimeVR Control"
+name_i18n   = { ja = "SlimeVR操作", "en-GB-x-owo" = "SwimeVR Contwow" }
+version     = "0.1.0"
+api_version = 1
+description = "Switches tracker assignment profiles, triggers resets and fine-tunes mounting rotations on a running SlimeVR Server, from the screen or from OSC."
+description_i18n = { ja = "動作中のSlimeVR Serverに対して、割り当てプロファイルの切り替え・各種リセット・取り付け向きの微調整を、画面とOSCから行う" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.subscribe]]
+topic       = "cmd.in.slimevr.control"
+kind        = "cmd"
+label       = "SlimeVR operations"
+label_i18n  = { ja = "SlimeVRの操作" }
+expect_peer = "none"
+description = "op: apply_profile / reset / clear_mounting / pause_tracking / clear_drift / reload"
+description_i18n = { ja = "op: apply_profile / reset / clear_mounting / pause_tracking / clear_drift / reload" }
+
+[[links.subscribe]]
+topic       = "osc.out.vrc/avatar/parameters/*"
+kind        = "osc"
+dynamic     = true
+expect_peer = "warn"
+reason      = "To receive the avatar parameters mapped to profile switching and resets; only the configured parameter names are actually subscribed."
+reason_i18n = { ja = "プロファイル切り替えとリセットに割り当てたアバターのパラメーターを受け取るため。実際に購読するのは設定した名前のみ" }
+
+[[links.subscribe]]
+topic       = "state.out.vrc.osc"
+kind        = "state"
+label       = "OSC connection state"
+label_i18n  = { ja = "OSC接続状況" }
+expect_peer = "none"
+reason      = "To tell whether the OSC Bridge is running and receiving from VRChat."
+reason_i18n = { ja = "OSCブリッジが起動しているか、VRChatから受信しているかを知るため" }
+
+[[links.publish]]
+topic       = "state.out.slimevr.status"
+kind        = "state"
+label       = "SlimeVR status"
+label_i18n  = { ja = "SlimeVRの状態" }
+rate_hz     = 1
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "event.out.slimevr.action"
+kind        = "event"
+label       = "SlimeVR operation result"
+label_i18n  = { ja = "SlimeVRの操作結果" }
+expect_peer = "none"

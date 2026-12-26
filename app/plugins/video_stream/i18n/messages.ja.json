@@ -1,0 +1,1596 @@
+{
+  "_meta": {
+    "tag": "ja",
+    "display_name": "日本語"
+  },
+  "view.stream": {
+    "text": "配信"
+  },
+  "view.status": {
+    "text": "動作状況"
+  },
+  "view.settings": {
+    "text": "設定"
+  },
+  "view.help": {
+    "text": "使い方・情報"
+  },
+  "head.command": {
+    "text": "実行しているコマンド"
+  },
+  "head.log": {
+    "text": "FFmpeg の出力"
+  },
+  "head.web_capture": {
+    "text": "配信用ブラウザ"
+  },
+  "head.video": {
+    "text": "映像"
+  },
+  "head.audio": {
+    "text": "音声"
+  },
+  "head.output": {
+    "text": "配信先"
+  },
+  "head.advanced": {
+    "text": "取り込みとその他"
+  },
+  "button.start": {
+    "text": "配信開始"
+  },
+  "button.stop": {
+    "text": "配信停止"
+  },
+  "button.mute": {
+    "text": "配信ミュート"
+  },
+  "button.mute_audio": {
+    "text": "音ミュート"
+  },
+  "button.play": {
+    "text": "再生"
+  },
+  "button.pause": {
+    "text": "一時停止"
+  },
+  "button.play_home": {
+    "text": "先頭へ"
+  },
+  "button.back_60": {
+    "text": "-60秒"
+  },
+  "button.back_10": {
+    "text": "-10秒"
+  },
+  "button.fwd_10": {
+    "text": "+10秒"
+  },
+  "button.fwd_60": {
+    "text": "+60秒"
+  },
+  "button.browser_open": {
+    "text": "ブラウザを開く"
+  },
+  "button.browser_show": {
+    "text": "前面に出す"
+  },
+  "button.browser_opening": {
+    "text": "起動中…"
+  },
+  "button.browser_close": {
+    "text": "閉じる"
+  },
+  "button.clear_data": {
+    "text": "保存データを消す"
+  },
+  "button.reset": {
+    "text": "既定値に戻す"
+  },
+  "button.reset_ok": {
+    "text": "戻す"
+  },
+  "button.clear_ok": {
+    "text": "消す"
+  },
+  "button.cancel": {
+    "text": "キャンセル"
+  },
+  "source.screen": {
+    "text": "全画面"
+  },
+  "source.window": {
+    "text": "ウィンドウ"
+  },
+  "source.camera": {
+    "text": "カメラ"
+  },
+  "source.file": {
+    "text": "動画ファイル"
+  },
+  "source.web": {
+    "text": "Web 画面"
+  },
+  "source.standby": {
+    "text": "待機中"
+  },
+  "standby.moved": {
+    "text": "{reason}。待機中の画面に切り替えました。"
+  },
+  "label.monitor": {
+    "text": "画面"
+  },
+  "label.window": {
+    "text": "ウィンドウ"
+  },
+  "button.window_refresh": {
+    "text": "再取得"
+  },
+  "label.camera": {
+    "text": "カメラ"
+  },
+  "label.camera_size": {
+    "text": "取り込みサイズ"
+  },
+  "label.camera_fps": {
+    "text": "取り込みフレーム率"
+  },
+  "label.camera_format": {
+    "text": "カメラの入力形式"
+  },
+  "label.file_path": {
+    "text": "ファイル"
+  },
+  "button.open_file": {
+    "text": "ファイルを開く"
+  },
+  "button.open_folder": {
+    "text": "フォルダを開く"
+  },
+  "label.play_mode": {
+    "text": "再生方法"
+  },
+  "play_mode.once": {
+    "text": "1回"
+  },
+  "play_mode.repeat": {
+    "text": "リピート"
+  },
+  "play_mode.order": {
+    "text": "フォルダを順に"
+  },
+  "play_mode.random": {
+    "text": "フォルダをランダム"
+  },
+  "play_mode.shuffle": {
+    "text": "フォルダをシャッフル"
+  },
+  "hint.play_once": {
+    "text": "選んだファイルを1回流し、最後の1枚を出したまま止まります"
+  },
+  "hint.play_repeat": {
+    "text": "選んだファイルを繰り返し流します"
+  },
+  "hint.play_order": {
+    "text": "フォルダの一覧を上から順に流し、最後まで行ったら先頭へ戻ります"
+  },
+  "hint.play_random": {
+    "text": "1本終わるたびに、フォルダの中から無作為に1つ選びます(同じものが続くこともあります)"
+  },
+  "hint.play_shuffle": {
+    "text": "フォルダの中を無作為な順に並べて1周し、1周したら並べ直します(1周の中では重なりません)"
+  },
+  "label.folder": {
+    "text": "フォルダ"
+  },
+  "folder.none": {
+    "text": "(フォルダを開くと、中の動画がここに並びます)"
+  },
+  "folder.empty": {
+    "text": "(再生できる動画がありません)"
+  },
+  "folder.more": {
+    "text": "先頭の {n}件だけを出しています"
+  },
+  "dialog.open_file": {
+    "text": "動画・画像ファイルを開く"
+  },
+  "dialog.open_folder": {
+    "text": "動画のフォルダを開く"
+  },
+  "dialog.filter_media": {
+    "text": "動画・画像"
+  },
+  "dialog.filter_all": {
+    "text": "すべてのファイル"
+  },
+  "label.size": {
+    "text": "配信解像度"
+  },
+  "size.4k": {
+    "text": "4K (2160p)"
+  },
+  "size.wqhd": {
+    "text": "WQHD (1440p)"
+  },
+  "size.fullhd": {
+    "text": "フルHD (1080p)"
+  },
+  "size.hd": {
+    "text": "HD (720p)"
+  },
+  "size.sd": {
+    "text": "SD (480p)"
+  },
+  "label.fps": {
+    "text": "フレームレート"
+  },
+  "fps.120": {
+    "text": "120(超高速)"
+  },
+  "fps.60": {
+    "text": "60(高速)"
+  },
+  "fps.30": {
+    "text": "30(画質重視)"
+  },
+  "label.video_codec": {
+    "text": "動画形式"
+  },
+  "label.encoder": {
+    "text": "圧縮方法"
+  },
+  "label.quality": {
+    "text": "画質と負荷"
+  },
+  "label.video_bitrate": {
+    "text": "動画ビットレート(kbps)"
+  },
+  "label.rate_control": {
+    "text": "ビットレートの制御"
+  },
+  "label.keyframe": {
+    "text": "キーフレーム間隔"
+  },
+  "keyframe.seconds": {
+    "text": "秒ごと"
+  },
+  "keyframe.frames": {
+    "text": "フレームごと"
+  },
+  "keyframe.as_frames": {
+    "text": "= {n} フレーム"
+  },
+  "keyframe.as_seconds": {
+    "text": "= {s} 秒"
+  },
+  "keyframe.low_latency": {
+    "text": "低遅延(0.5秒に1回)"
+  },
+  "keyframe.standard": {
+    "text": "標準(1秒に1回)"
+  },
+  "keyframe.quality": {
+    "text": "高画質(2秒に1回)"
+  },
+  "keyframe.custom": {
+    "text": "カスタム"
+  },
+  "label.keyframe_custom": {
+    "text": "カスタムの間隔"
+  },
+  "label.audio_bitrate": {
+    "text": "音声ビットレート(kbps)"
+  },
+  "abitrate.128": {
+    "text": "128 kbps(標準)"
+  },
+  "abitrate.160": {
+    "text": "160 kbps(高音質)"
+  },
+  "abitrate.192": {
+    "text": "192 kbps(最高音質)"
+  },
+  "label.audio_offset": {
+    "text": "音のずれ(ms)"
+  },
+  "label.output_kind": {
+    "text": "出し先"
+  },
+  "label.output_url": {
+    "text": "配信アドレス"
+  },
+  "label.output_key": {
+    "text": "ストリームキー"
+  },
+  "label.output_file": {
+    "text": "書き出すファイル"
+  },
+  "label.reconnect": {
+    "text": "落ちたとき"
+  },
+  "label.reconnect_on": {
+    "text": "入り直す"
+  },
+  "label.times": {
+    "text": "回まで"
+  },
+  "label.decode_hw": {
+    "text": "動画の復号"
+  },
+  "label.cursor": {
+    "text": "マウスカーソル"
+  },
+  "label.cursor_on": {
+    "text": "写す"
+  },
+  "label.log_lines": {
+    "text": "出力を残す行数"
+  },
+  "label.extra_args": {
+    "text": "FFmpeg への追加引数"
+  },
+  "label.web_size": {
+    "text": "ブラウザの枠"
+  },
+  "label.web_gpu": {
+    "text": "GPU で描画する"
+  },
+  "label.web_video_decode": {
+    "text": "動画を GPU で復号する"
+  },
+  "label.web_cookies": {
+    "text": "クッキーを保存する"
+  },
+  "capture.auto": {
+    "text": "自動"
+  },
+  "capture.gpu": {
+    "text": "ハードウェア(GPU)"
+  },
+  "capture.cpu": {
+    "text": "ソフトウェア(CPU)"
+  },
+  "camera.auto": {
+    "text": "自動"
+  },
+  "quality.speed": {
+    "text": "低画質(低負荷)"
+  },
+  "quality.balanced": {
+    "text": "標準"
+  },
+  "quality.quality": {
+    "text": "高画質(高負荷)"
+  },
+  "rc.cbr": {
+    "text": "固定(CBR)"
+  },
+  "rc.vbr": {
+    "text": "可変(VBR)"
+  },
+  "rc.quality": {
+    "text": "画質指定"
+  },
+  "codec.h264": {
+    "text": "H.264(互換性重視)"
+  },
+  "codec.hevc": {
+    "text": "H.265 / HEVC(互換性△)"
+  },
+  "codec.av1": {
+    "text": "AV1(互換性△)"
+  },
+  "codec.vp9": {
+    "text": "VP9(互換性△)"
+  },
+  "encoder.auto": {
+    "text": "自動(使えるものを選ぶ)"
+  },
+  "encoder.software": {
+    "text": "ソフトウェア(CPU)"
+  },
+  "encoder.nvidia": {
+    "text": "NVIDIA NVENC"
+  },
+  "encoder.intel": {
+    "text": "Intel QSV"
+  },
+  "encoder.amd": {
+    "text": "AMD AMF"
+  },
+  "audio.default": {
+    "text": "既定のデバイス"
+  },
+  "audio.no_soundcard": {
+    "text": "音声の取り込みが使えないため、無音になります"
+  },
+  "output.rtmp": {
+    "text": "RTMP サーバー"
+  },
+  "output.file": {
+    "text": "ファイルに書き出す(確認用)"
+  },
+  "monitor.item": {
+    "text": "画面 {n} ({w}x{h})"
+  },
+  "monitor.primary": {
+    "text": "(主)"
+  },
+  "not_found": {
+    "text": "(見つかりません)"
+  },
+  "word.yes": {
+    "text": "あり"
+  },
+  "word.no": {
+    "text": "なし"
+  },
+  "word.muted": {
+    "text": "ミュート"
+  },
+  "hint.camera_size": {
+    "text": "カメラが出せる組み合わせ(例 1280x720)。出せないときは、カメラが返した大きさで取り込みます"
+  },
+  "hint.file_drop": {
+    "text": "動画・画像をこのページへドラッグ&ドロップしても指せます。"
+  },
+  "label.standby_image": {
+    "text": "画像ファイル"
+  },
+  "hint.standby_image": {
+    "text": "空なら同梱の待機画像を出します。画像をこのページへ落としても指せます。"
+  },
+  "hint.audio_offset": {
+    "text": "プラスで音を遅らせ、マイナスで早めます。ふつうは 0 のままで合います。配信先で見て、まだずれているときだけ使ってください。"
+  },
+  "hint.audio_mute_stream": {
+    "text": "配信ミュート中のため、音もミュートしています"
+  },
+  "hint.audio_mute_standby": {
+    "text": "配信元が待機中のため、音をミュートしています"
+  },
+  "hint.web_restart": {
+    "text": "ハードウェア支援を切り替えると、Edge を開き直します(表示中のページは読み直されます)。"
+  },
+  "hint.web_cookies": {
+    "text": "クッキーとログイン状態はこのツール専用の Edge プロファイルに残り、次に開いたときも続きから使えます。普段の Edge とは別です。消すとクッキーとキャッシュがなくなります。"
+  },
+  "hint.output_key": {
+    "text": "ストリームキーは画面とログでは伏せて表示します。設定ファイルには平文で保存されます。"
+  },
+  "stat.uptime": {
+    "text": "経過"
+  },
+  "stat.fps": {
+    "text": "フレーム率"
+  },
+  "stat.bitrate": {
+    "text": "ビットレート"
+  },
+  "stat.speed": {
+    "text": "処理の速さ"
+  },
+  "stat.sent": {
+    "text": "送出量"
+  },
+  "stat.sent_value": {
+    "text": "{total} MB(直近10秒 {window} MB)"
+  },
+  "hint.st_average": {
+    "text": "直近10秒の平均です。10秒ごとに書き換わります。始めてから10秒たつまでは「-」です。"
+  },
+  "stat.rate_value": {
+    "text": "{rate} /秒(累計 {total})"
+  },
+  "stat.rate_note": {
+    "text": "「/秒」は直近10秒の平均です。10秒ごとに書き換わり、始めてから10秒たつまでは「-」です。"
+  },
+  "button.popup_status": {
+    "text": "別窓で開く"
+  },
+  "hint.popup_status": {
+    "text": "動作状況だけを別の窓で開きます。配信のビューを見ながら数字を確かめられます。開いていれば手前に出します。"
+  },
+  "popup.title": {
+    "text": "動画配信 — 動作状況"
+  },
+  "popup.failed": {
+    "text": "別窓を開けませんでした"
+  },
+  "stat.dropped": {
+    "text": "落ちたフレーム"
+  },
+  "stat.encoder": {
+    "text": "映像の符号化器"
+  },
+  "preview_path.gpu": {
+    "text": "GPU(共有テクスチャ)"
+  },
+  "preview_path.cpu": {
+    "text": "CPU(画像)"
+  },
+  "preview_path.none": {
+    "text": "まだ届いていません"
+  },
+  "preview_refused.no_sharing": {
+    "text": "この GPU は共有テクスチャを扱えません"
+  },
+  "preview_refused.other_gpu": {
+    "text": "取り込みと別の GPU です"
+  },
+  "preview_refused.open_failed": {
+    "text": "共有テクスチャを開けません"
+  },
+  "preview_refused.no_device": {
+    "text": "GPU を使えません"
+  },
+  "preview_overlay.on": {
+    "text": "あり"
+  },
+  "preview_overlay.off": {
+    "text": "なし"
+  },
+  "stat.destination": {
+    "text": "配信先"
+  },
+  "badge.live": {
+    "text": "配信中"
+  },
+  "state.idle": {
+    "text": "停止中"
+  },
+  "state.starting": {
+    "text": "準備中"
+  },
+  "state.running": {
+    "text": "配信中"
+  },
+  "state.retrying": {
+    "text": "入り直しています"
+  },
+  "state.error": {
+    "text": "エラー"
+  },
+  "state.stopping": {
+    "text": "停止しています"
+  },
+  "note.muted": {
+    "text": "配信ミュート中(待機画面と無音を配信しています)"
+  },
+  "note.muted_audio": {
+    "text": "音ミュート中(無音を配信しています)"
+  },
+  "note.standby_fallback": {
+    "text": "取り込めないため、待機画面を配信しています"
+  },
+  "note.standby_image_missing": {
+    "text": "待機画面の画像が見つかりません"
+  },
+  "note.standby_image_failed": {
+    "text": "待機画面の画像を読めません"
+  },
+  "note.settings_pending": {
+    "text": "変えた設定は、次に配信を始めたときから効きます"
+  },
+  "note.encoder_software": {
+    "text": "符号化をソフトウェアへ落としました"
+  },
+  "note.encoder_missing": {
+    "text": "指定の符号化器がありません"
+  },
+  "note.rtmp_video_codec": {
+    "text": "RTMP で H.264 以外を受け取れるのは、Enhanced RTMP に対応したサーバーだけです"
+  },
+  "warn.rtmp_codec": {
+    "text": "H.265 / AV1 / VP9 は Enhanced RTMP に対応した RTMP サーバーでしか受け取れません。映らないときは H.264 に戻してください。"
+  },
+  "state.preview": {
+    "text": "プレビュー中"
+  },
+  "preview.frame": {
+    "text": "プレビューはここに出ます"
+  },
+  "preview.waiting": {
+    "text": "準備中"
+  },
+  "preview.shown": {
+    "text": "表示中"
+  },
+  "preview.status": {
+    "text": "プレビュー: {state}"
+  },
+  "preview.mute_badge": {
+    "text": "MUTE"
+  },
+  "error.player_window_missing": {
+    "text": "プレビューの窓を作れません"
+  },
+  "error.player_gpu_failed": {
+    "text": "プレビューを描けません(Direct3D 11 を使えません)"
+  },
+  "error.player_dll_missing": {
+    "text": "プレビューの部品(vs_preview.dll)を読み込めません"
+  },
+  "log.empty": {
+    "text": "まだ何も出ていません。"
+  },
+  "log.standby": {
+    "text": "{reason}。待機中へ移りました"
+  },
+  "window.none": {
+    "text": "(ウィンドウがありません)"
+  },
+  "window.loading": {
+    "text": "ウィンドウの絵を取得しています…"
+  },
+  "window.minimized": {
+    "text": "最小化中"
+  },
+  "play.playing": {
+    "text": "再生しています"
+  },
+  "play.paused": {
+    "text": "一時停止しています"
+  },
+  "play.stopped": {
+    "text": "止まっています"
+  },
+  "play.still": {
+    "text": "静止画です(再生位置は動かせません)"
+  },
+  "play.no_file": {
+    "text": "動画ファイルを指していません"
+  },
+  "browser.running": {
+    "text": "ブラウザを開いています"
+  },
+  "browser.opening": {
+    "text": "ブラウザを準備しています"
+  },
+  "browser.stopped": {
+    "text": "ブラウザを開いていません"
+  },
+  "browser.edge_missing": {
+    "text": "Microsoft Edge が見つかりません"
+  },
+  "browser.websocket_missing": {
+    "text": "websocket-client が入っていないため、Edge を操作できません"
+  },
+  "browser.cdp_failed": {
+    "text": "Edge を操作できませんでした"
+  },
+  "browser.browser_exited": {
+    "text": "ブラウザが終了しました"
+  },
+  "browser.browser_timeout": {
+    "text": "ブラウザの起動が終わりません"
+  },
+  "info.ffmpeg": {
+    "text": "FFmpeg {version} / 画面の取り込み: {capture} / カメラ・動画(mpv): {camera}"
+  },
+  "info.no_ffmpeg": {
+    "text": "FFmpeg がありません。起動時に自動で取得します。"
+  },
+  "saved": {
+    "text": "保存しました"
+  },
+  "save_failed": {
+    "text": "保存できませんでした"
+  },
+  "confirm.reset": {
+    "text": "設定を既定値に戻しますか?"
+  },
+  "confirm.clear_data": {
+    "text": "ブラウザのクッキーと保存データを消しますか?"
+  },
+  "status.idle": {
+    "text": "停止中"
+  },
+  "status.running": {
+    "text": "配信中 {dest}"
+  },
+  "status.retrying": {
+    "text": "配信が切れたため入り直しています ({n}回目)"
+  },
+  "status.error": {
+    "text": "配信できません: {reason}"
+  },
+  "status.no_ffmpeg": {
+    "text": "FFmpeg がありません"
+  },
+  "activity.live": {
+    "text": "配信中"
+  },
+  "error.ffmpeg_missing": {
+    "text": "FFmpeg が見つかりません"
+  },
+  "error.ffmpeg_broken": {
+    "text": "FFmpeg を実行できません"
+  },
+  "error.encoder_missing": {
+    "text": "選んだ圧縮方法が使えません"
+  },
+  "error.destination_missing": {
+    "text": "配信先が空です"
+  },
+  "error.window_not_found": {
+    "text": "そのウィンドウがありません"
+  },
+  "error.browser_not_running": {
+    "text": "ブラウザを開いていません"
+  },
+  "error.browser_not_ready": {
+    "text": "ブラウザの準備ができていません"
+  },
+  "error.camera_missing": {
+    "text": "カメラを選んでいません"
+  },
+  "error.camera_not_found": {
+    "text": "そのカメラがありません"
+  },
+  "error.camera_failed": {
+    "text": "カメラを開けません(他のアプリが使っていないか確かめてください)"
+  },
+  "error.capture_unavailable": {
+    "text": "この PC では画面・ウィンドウの取り込みが使えません(Windows.Graphics.Capture)"
+  },
+  "error.capture_failed": {
+    "text": "取り込みを始められませんでした"
+  },
+  "error.monitor_not_found": {
+    "text": "画面が見つかりません"
+  },
+  "error.file_missing": {
+    "text": "動画ファイルがありません"
+  },
+  "error.folder_missing": {
+    "text": "フォルダが見つかりません"
+  },
+  "error.standby_failed": {
+    "text": "待機画面を作れません"
+  },
+  "error.exited": {
+    "text": "FFmpeg が終了しました"
+  },
+  "error.exited_fast": {
+    "text": "FFmpeg がすぐに終了しました(設定を確かめてください)"
+  },
+  "error.spawn_failed": {
+    "text": "FFmpeg を起動できませんでした"
+  },
+  "error.no_plan": {
+    "text": "配信の設定を組み立てられませんでした"
+  },
+  "help.head_usage": {
+    "text": "使い方"
+  },
+  "help.head_version": {
+    "text": "バージョン情報"
+  },
+  "help.head_oss": {
+    "text": "OSSのライセンス表示"
+  },
+  "info.name": {
+    "text": "名前"
+  },
+  "info.id": {
+    "text": "ID"
+  },
+  "info.version": {
+    "text": "バージョン"
+  },
+  "info.licence_note": {
+    "text": "このプラグインは GNU General Public License v2.0 以降で配布します。画面の取り込み(native\\wgc_pipe.dll)に OBS Studio(libobs)のコードを含むためです。原本は native\\ に同梱しています。FFmpeg は外部プログラムとして取得し、別のプロセスとして実行します(同梱していません)。配信用ブラウザは PC に入っている Microsoft Edge を使います。WebView2 で埋め込むときは、同梱の native\\WebView2Loader.dll(WebView2 SDK 1.0.3485.44・Microsoft が再配布を認めているもの)と、PC に入っている WebView2 ランタイムを使います。"
+  },
+  "usage.1.title": {
+    "text": "できること"
+  },
+  "usage.1.body": {
+    "text": "画面・ウィンドウ・カメラ・動画ファイル・専用ブラウザの映像を、FFmpeg で RTMP サーバーへ送ります。試作なので、動作状況と設定を細かく出しています。\n・画面・ウィンドウ・Web 画面・カメラ・動画は、縮小と色変換まで GPU の中で済ませてから渡します(カメラと動画は、見えない所に置いた mpv の窓を取り込みます)\n・符号化も使えるときは GPU(NVENC / QSV / AMF)で、使えなければソフトウェアへ落とします\n・配信中に配信元を切り替えても、映像は途切れません\n・確かめたいだけのときは、プロファイルの配信先を「カスタム」にして「ファイルに書き出す」を選べます\n前提: FFmpeg と mpv は初回の起動時に本体が自動で取得します(同意を1回ずつ求められます)。"
+  },
+  "usage.2.title": {
+    "text": "基本の手順"
+  },
+  "usage.2.body": {
+    "text": "1. 「プロファイル」で「新規作成」を押し、配信先のプリセットを選んでストリームキーを入れます。\n・プロファイルは配信先・映像・音声ビットレートの組です。いくつでも作れ、名前を押して選んだものが配信に使われます\n・プロファイルが無いまま「配信開始」を押すと、作成を促す案内が出ます\n2. 「配信」で配信元を選びます。起動した直後はいつも「待機中」で、待機画面が流れます。\n3. いちばん上の枠のプレビューに映っていることを確かめます。\n4. 「配信開始」を押し、確認で「配信開始」を押します。左ペインに「配信中」のしるしが出ます。\n5. 止めるときは同じボタン(配信中は「配信停止」)を押し、確認で「配信停止」を押します。\n・配信は始めてから1時間で自動で止まります。ボタンに残り時間が出ます。「+30分」で30分ずつ延ばせます(残り3時間まで)\n・「URLコピー」で、選んでいるプロファイルの再生用URLをコピーします。2つあるときは、どちらを写すかを選びます\n・「配信ミュート」は、配信に出る絵を待機画面へ、音を無音へ差し替えます。席を外すときに使います\n・配信元を切り替えたとき(待機中へ切り替えたときを除く)と、画面・ウィンドウ・カメラ・動画ファイルを選び直したときは、配信ミュートが入ります。プレビューで映像を確かめてから「配信ミュート」を押して解除します\n・「音ミュート」は絵をそのままに、音だけを無音にします\n・配信ミュート中と、配信元が「待機中」のときは音がいつも無音なので、「音ミュート」は押せません\n・配信ミュート中は、プレビューが少し暗くなり「MUTE」と出ます。プレビューには取り込んでいる映像がそのまま出るので、戻す前に何が映るか確かめられます\n・状態・理由・注記と、フレーム率・ビットレート・落としたフレームなどの数字は「動作状況」のタブに出ます"
+  },
+  "usage.3.title": {
+    "text": "配信元の選び方"
+  },
+  "usage.3.body": {
+    "text": "・全画面: 画面を選びます。GPU の取り込みが使えるときはいちばん軽い方法です\n・ウィンドウ: [ウィンドウ] を押すと、ウィンドウごとの絵と題名が横3つずつ並ぶので、配信するものを押します。選ぶと一覧は消えます。[再取得] か [ウィンドウ] を押すと、今の絵で一覧を出し直します(絵は並べたときの1枚です)。絵を取れないウィンドウと、中身が 160x90 より小さいウィンドウは並びません。最小化中のウィンドウは絵の代わりに「最小化中」と出ます(選ぶと、元に戻すまで待機画面が流れます)。「Windows.Graphics.Capture」は隠れていても、GPU で描いているウィンドウ(ブラウザなど)でも取れ、窓を動かしても追いかけます\n・カメラ: 一覧から選びます。まだ選んでいないときは、一覧の先頭のカメラを開きます。取り込みサイズは、カメラが出せないときは返ってきた大きさで取り込みます。暗い部屋ではカメラがフレーム率を下げることがあります(明るくすると戻ります)\n・配信元のボタンを押すと、その下の枠に、選んだものの操作だけが出ます\n・配信中でも配信元を切り替えられます。黒い画面は挟まらず、配信も切れません。切り替えたり選び直したりすると配信ミュートが入るので、新しい映像がいきなり配信に出ることはありません(待機中へ切り替えたときは入りません)\n・待機中: 待機画面を流します。待機画面にする画像は、その下の枠の「画像ファイル」で指します(空なら同梱の待機画像)。カメラが抜かれた・ウィンドウが消えた・動画ファイルが無くなったときは、自動で待機中へ移ります"
+  },
+  "usage.4.title": {
+    "text": "動画ファイルを流す"
+  },
+  "usage.4.body": {
+    "text": "「配信」で「動画ファイル」を押すと、その下の枠にファイルと再生位置の操作が出ます。\n・ファイルを指すか、動画をこのページへドラッグ&ドロップします\n・「再生」で流れ始めます\n・位置のバーと [-60秒] [-10秒] [+10秒] [+60秒] [先頭へ] で位置を動かします\n・位置はその場で変わります(0.1秒ほど)。配信は切れません\n・「一時停止」は絵を止めます。配信は続き、止めた1枚が流れ続けます\n・一時停止したまま位置を動かしても、絵は「再生」を押すまで変わりません\n・静止画(png・jpg など)では位置を動かせません\n・動画の音をスピーカーから鳴らしたくないときは、この枠の[音の出力先]で聞かない出口を選びます\n・終わったら先頭から繰り返すかどうかは、この枠の「繰り返す」で選びます"
+  },
+  "usage.5.title": {
+    "text": "Web 画面配信"
+  },
+  "usage.5.body": {
+    "text": "「配信」で「Web 画面」を押すと、その下の枠に配信用ブラウザの操作が出ます。[ブラウザを開く]で、このツール専用のブラウザの窓が開きます。窓の上はツールバーで、その下のページの部分だけが配信に乗ります。\n・ページの操作は配信用ブラウザの窓で行います。アドレス・戻る・進む・再読込・ホーム・お気に入り・拡大率は、窓のツールバーにあります\n・開くときはいつもホームのページから始まります。移動したページは覚えません\n・ページの大きさは「ブラウザの枠」の大きさ(実ピクセル)ちょうどで、窓の大きさは変えられません\n・お気に入りはツールバーの[☆登録]で足し、[☆]で一覧を出します。題名の付け替えと削除は、この枠の[お気に入りの編集]で行います。ツールバーと一覧は配信に乗りません\n・ブラウザを開いていない間は、枠に「ブラウザを開いていません」と出ます。配信中なら、そのあいだは待機画面が流れ、開いたところで映像に戻ります(配信元を押し直さなくてよい)\n・ページが全画面を要求したときは、その枠の中だけで全画面になります(配信する範囲は変わりません)\n・クッキーは専用のプロファイルに残るので、次に開いたときもログインしたままです。普段使っている Microsoft Edge とはログイン状態が混ざりません\n・DRM で保護された動画(Hulu など)は、取り込むと黒く写ります\n・ブラウザの枠と音の出力先はこの枠にあります。ブラウザの作り方・ホームのアドレス・ハードウェア支援・クッキーは「設定」の[配信用ブラウザ]です"
+  },
+  "usage.6.title": {
+    "text": "ハードウェア支援"
+  },
+  "usage.6.body": {
+    "text": "・取り込み: 画面・ウィンドウ・Web 画面・カメラ・動画は、縮小・はめ込み・色変換まで GPU の中で済ませ、配信サイズになってから1回だけメインメモリへ降ろします\n・縮め方は面積平均で固定です(折り返しが出ません)\n・符号化: 「自動」は NVIDIA → Intel → AMD → ソフトウェアの順に、使えるものを選びます\n・配信が始まらず切れるときは、符号化を自動でソフトウェアへ落として入り直します"
+  },
+  "usage.7.title": {
+    "text": "音声"
+  },
+  "usage.7.body": {
+    "text": "配信に載せる音は、「配信」の配信元ごとの欄にある[音]で選びます。\n・待機中: 無音です\n・全画面・カメラ: PC の音と入力の音を、それぞれ入れるか選びます(はじめはどちらも入れず、無音です)\n・ウィンドウ: アプリの音 / カスタム から選びます(はじめはアプリの音)。アプリの音は、そのウィンドウのアプリの音だけを取り込みます(他のアプリの音は混じりません)。カスタムでは、全画面・カメラと同じく PC の音と入力の音を選びます\n・動画ファイル: いつも動画の音です(動画を再生している mpv の音だけを取り込みます)\n・Web 画面: いつもページの音です(配信用ブラウザの音だけを取り込みます)\n・PC の音はミキサーなどが出力している音、入力の音はミキサーなどに入ってくる音・マイクで、それぞれデバイスを指せます。両方入れると足し合わせます。この2つは全画面・ウィンドウ・カメラで共通です\n・無音で配信したいときは、PC の音と入力の音のチェックを両方外すか、音ミュートを使います\n・音声形式は AAC で固定です。選べるのはビットレート(128 / 160 / 192 kbps)だけで、プロファイルごとに決めます\n・プレビューの下の細い帯が、配信に乗る音のレベルです。ミュート中は灰色になります\n・音が映像より遅れて聞こえるときは、「設定」の[音声]の「音のずれ」で直せます(ふつうは 0 のままで合います)\n取り込みながらスピーカーからは鳴らしたくないときは、そのアプリの音の出力先を変えます。\n・ウィンドウ配信: 「配信」のウィンドウの欄にある[音の出力先]\n・Web 画面配信: 「配信」の Web 画面の欄にある[音の出力先]\n・動画ファイル: 「配信」の動画ファイルの欄にある[音の出力先]\n・聞かない出口(使っていない HDMI 出力や、VB-CABLE などの仮想オーディオデバイス)を選びます。アプリ自体をミュートすると取り込む音も無音になるので、ミュートではなく出力先を分けます\n・出力先の指定は Windows に実行ファイル単位で残ります。このツールを終えると既定に戻します"
+  },
+  "usage.8.title": {
+    "text": "他のツールとの連携・困ったとき"
+  },
+  "usage.8.body": {
+    "text": "配信中かどうかを他のツールへ出し、他のツールから開始・停止できます。\n> button.out.stream.live   配信中は 1、停止中は 0\n> state.out.stream.status  配信の状態(フレーム率・ビットレートなど)\n> cmd.in.stream.control    {\"op\": \"start\"} / {\"op\": \"stop\"}\n困ったとき:\n・映像が止まっている: 取り込む対象の中身が変わらない間は絵が来ません(動かすと届きます)\n・映像が真っ黒: DRM で保護された動画か、ブラウザの「GPU で描画する」を切ってみてください\n・「処理の速さ」が 1.00x を大きく下回る: フレーム率・配信サイズ・ビットレートを下げます\n・「落とした」「渡せなかった」枚数が増え続ける: プレビューの大きさを 1/3 以下にします\n・つながらない: 配信アドレスとストリームキーを確かめます。FFmpeg の出力に理由が出ます"
+  },
+  "audio_kind.app_window": {
+    "text": "配信しているウィンドウのアプリの音"
+  },
+  "audio_kind.app_web": {
+    "text": "配信用ブラウザの音"
+  },
+  "audio_kind.file": {
+    "text": "動画ファイルの音声"
+  },
+  "audio_kind.none": {
+    "text": "無音"
+  },
+  "label.source_audio": {
+    "text": "音"
+  },
+  "source_audio.app": {
+    "text": "アプリの音"
+  },
+  "source_audio.file": {
+    "text": "動画の音"
+  },
+  "source_audio.web": {
+    "text": "ページの音"
+  },
+  "source_audio.custom": {
+    "text": "カスタム"
+  },
+  "label.audio_pc": {
+    "text": "PC の音"
+  },
+  "label.audio_input": {
+    "text": "入力の音"
+  },
+  "audio_kind.custom": {
+    "text": "カスタム"
+  },
+  "audio_kind.app_file": {
+    "text": "動画を再生している mpv の音"
+  },
+  "error.custom_empty": {
+    "text": "PC の音も入力の音も選んでいないため、無音です"
+  },
+  "label.app_output": {
+    "text": "音の出力先"
+  },
+  "output_device.default": {
+    "text": "既定のデバイス(振り分けません)"
+  },
+  "hint.level": {
+    "text": "配信に乗る音のレベル"
+  },
+  "hint.level_muted": {
+    "text": "ミュート中です(レベルは取り込んでいる音のものです)"
+  },
+  "hint.level_off": {
+    "text": "音を取り込んでいません"
+  },
+  "hint.audio_mute_silent": {
+    "text": "この配信元の音は無音なので、切り替えられません"
+  },
+  "error.app_audio_waiting": {
+    "text": "アプリの音を待っています"
+  },
+  "error.app_audio_no_window": {
+    "text": "音を取り込むウィンドウがありません"
+  },
+  "error.app_audio_failed": {
+    "text": "アプリの音を取り込めません"
+  },
+  "error.app_audio_platform": {
+    "text": "アプリの音の取り込みは Windows でだけ使えます"
+  },
+  "error.app_audio_old_windows": {
+    "text": "アプリの音の取り込みには Windows 10 2004(ビルド 19041)以降が要ります"
+  },
+  "error.app_audio_comtypes_missing": {
+    "text": "アプリの音の取り込みに要る comtypes がありません"
+  },
+  "error.file_no_audio": {
+    "text": "このファイルには音声がありません"
+  },
+  "error.device_not_found": {
+    "text": "選んだオーディオデバイスがありません"
+  },
+  "error.device_failed": {
+    "text": "オーディオデバイスを開けません"
+  },
+  "error.soundcard_missing": {
+    "text": "音声の取り込み(SoundCard)がありません"
+  },
+  "error.numpy_missing": {
+    "text": "音声の取り込みに要る NumPy がありません"
+  },
+  "error.route_unavailable": {
+    "text": "この Windows では音の出力先を変えられません"
+  },
+  "error.route_comtypes_missing": {
+    "text": "出力先の切り替えに要る comtypes がありません"
+  },
+  "error.route_no_process": {
+    "text": "出力先を変える相手のアプリが動いていません"
+  },
+  "error.route_failed": {
+    "text": "音の出力先を変えられていません(試し直しています)"
+  },
+  "frame.title": {
+    "text": "配信用ブラウザ"
+  },
+  "frame.back": {
+    "text": "←"
+  },
+  "frame.forward": {
+    "text": "→"
+  },
+  "frame.reload": {
+    "text": "↻"
+  },
+  "frame.home": {
+    "text": "⌂"
+  },
+  "frame.zoom_out": {
+    "text": "−"
+  },
+  "frame.zoom_in": {
+    "text": "+"
+  },
+  "frame.fav_add": {
+    "text": "☆登録"
+  },
+  "frame.fav_list": {
+    "text": "☆"
+  },
+  "browser.frame_failed": {
+    "text": "ブラウザの窓を作れませんでした"
+  },
+  "browser.window_missing": {
+    "text": "ブラウザの窓が見つかりませんでした"
+  },
+  "head.web_favourites": {
+    "text": "お気に入り"
+  },
+  "button.fav_delete": {
+    "text": "削除"
+  },
+  "placeholder.fav_url": {
+    "text": "https://… (書くと1件増えます)"
+  },
+  "hint.web_favourites": {
+    "text": "今見ているページを足すには、ブラウザの窓のツールバーの[☆登録]を押します。ここでは題名の付け替えと削除ができます。いちばん下の空の行にアドレスを書くと1件増えます。"
+  },
+  "label.web_home": {
+    "text": "ホームのアドレス"
+  },
+  "button.fav_edit": {
+    "text": "お気に入りの編集"
+  },
+  "button.close": {
+    "text": "閉じる"
+  },
+  "note.same_as_video": {
+    "text": "(配信設定と同じ)"
+  },
+  "label.web_engine": {
+    "text": "ブラウザの作り方"
+  },
+  "engine.edge": {
+    "text": "Microsoft Edge を借りる"
+  },
+  "engine.webview2": {
+    "text": "WebView2 を埋め込む"
+  },
+  "error.comtypes_missing": {
+    "text": "comtypes が入っていないため、WebView2 を使えません"
+  },
+  "error.webview2_loader_missing": {
+    "text": "WebView2Loader.dll が見つかりません"
+  },
+  "error.webview2_runtime_missing": {
+    "text": "WebView2 ランタイムが入っていません"
+  },
+  "browser.webview2_env_failed": {
+    "text": "WebView2 を用意できませんでした"
+  },
+  "browser.webview2_view_failed": {
+    "text": "WebView2 を窓に載せられませんでした"
+  },
+  "browser.webview2_timeout": {
+    "text": "WebView2 の用意が終わりませんでした"
+  },
+  "browser.webview2_missing": {
+    "text": "WebView2 を使えません"
+  },
+  "hint.web_engine": {
+    "text": "「Microsoft Edge を借りる」は PC の Edge の窓をこの窓にはめ込みます。「WebView2 を埋め込む」は Edge を部品として載せるので、音の出力先の振り分けが普段の Edge に影響しません。切り替えるとログイン状態は引き継がれません。"
+  },
+  "head.st_encoder": {
+    "text": "配信(符号化役)"
+  },
+  "head.st_mpv": {
+    "text": "カメラ・動画の窓(mpv)"
+  },
+  "stat.mpv_state": {
+    "text": "状態"
+  },
+  "mpv_state.idle": {
+    "text": "起動していません"
+  },
+  "mpv_state.starting": {
+    "text": "起動しています"
+  },
+  "mpv_state.running": {
+    "text": "動いています"
+  },
+  "mpv_state.stopped": {
+    "text": "閉じました"
+  },
+  "mpv_state.error": {
+    "text": "開けませんでした"
+  },
+  "stat.mpv_video": {
+    "text": "映像の大きさ"
+  },
+  "stat.mpv_window": {
+    "text": "窓の大きさ"
+  },
+  "hint.st_mpv_window": {
+    "text": "mpv に描かせている窓の大きさで、取り込みの土台はこれを取り込みます。映像の大きさを、配信サイズと画面に収まるように縮めたものです。拡大はしません。"
+  },
+  "stat.mpv_hwdec": {
+    "text": "復号"
+  },
+  "hint.st_mpv_hwdec": {
+    "text": "mpv が実際に使っている復号の手段と、設定の「動画の復号」です。「ソフトウェア(CPU)」なら GPU で復号できていません。"
+  },
+  "head.st_capture": {
+    "text": "取り込みの土台"
+  },
+  "head.st_feed": {
+    "text": "渡し役"
+  },
+  "head.st_preview": {
+    "text": "プレビュー(表示役)"
+  },
+  "head.st_audio": {
+    "text": "音声"
+  },
+  "button.reset_counts": {
+    "text": "リセット"
+  },
+  "button.reset_counts_all": {
+    "text": "カウンターをすべてリセット"
+  },
+  "hint.reset_counts": {
+    "text": "枚数・回数・送出量と、待ちの平均・最大を0から数え直します。今の値(フレーム率・未読など)と経過時間は戻りません。配信には影響しません。"
+  },
+  "stat.encoder_state": {
+    "text": "符号化役の状態"
+  },
+  "stat.attempt_value": {
+    "text": "入り直し {n} 回目"
+  },
+  "stat.size": {
+    "text": "配信サイズ"
+  },
+  "stat.vs_want": {
+    "text": "{now} / 設定 {want}"
+  },
+  "stat.lag": {
+    "text": "出力時刻の遅れ"
+  },
+  "hint.st_lag": {
+    "text": "動かし始めてからの時間と、FFmpeg が出力した時刻の差です。起動にかかった分だけ初めから少しあります。増え続けるなら、符号化が配信フレーム率に追いついていません。"
+  },
+  "stat.seconds_value": {
+    "text": "{n} 秒"
+  },
+  "stat.frames": {
+    "text": "符号化したフレーム"
+  },
+  "stat.dup": {
+    "text": "複製したフレーム"
+  },
+  "stat.capture_source": {
+    "text": "配信元"
+  },
+  "stat.src_size": {
+    "text": "元の大きさ"
+  },
+  "stat.capture_adapter": {
+    "text": "取り込みの GPU"
+  },
+  "stat.cap_arrived": {
+    "text": "届いた枚数"
+  },
+  "stat.cap_rendered": {
+    "text": "NV12 にした枚数"
+  },
+  "stat.feed_source": {
+    "text": "絵を入れているもの"
+  },
+  "feed_source.wgc": {
+    "text": "取り込みの土台(GPU で縮小)"
+  },
+  "feed_source.standby": {
+    "text": "待機画面"
+  },
+  "stat.feed_format": {
+    "text": "大きさとフレーム率"
+  },
+  "stat.feed_arrived": {
+    "text": "受け取った枚数"
+  },
+  "stat.feed_written": {
+    "text": "渡した枚数"
+  },
+  "stat.feed_dup": {
+    "text": "複製"
+  },
+  "hint.st_feed_dup": {
+    "text": "前と同じ絵をもう一度書いた枚数です。間隔調整の「繰り返し」と、画像を書き続けた分を合わせたものです。増えること自体は問題ではありません。"
+  },
+  "stat.feed_behind": {
+    "text": "遅れて数え直した回数"
+  },
+  "hint.st_feed_behind": {
+    "text": "取り返せないほど遅れて、時刻を数え直した回数です。増え続けるなら、符号化が追いついていません。"
+  },
+  "stat.feed_unread": {
+    "text": "FFmpeg の未読"
+  },
+  "hint.st_feed_unread": {
+    "text": "FFmpeg がまだ読んでいない量です。1枚を超えて増え続けるときだけ、符号化が追いついていません。"
+  },
+  "stat.frames_value": {
+    "text": "{n} 枚"
+  },
+  "stat.ms_value": {
+    "text": "{n} ms"
+  },
+  "stat.pv_path": {
+    "text": "最後に描いた絵の入口"
+  },
+  "hint.st_pv_path": {
+    "text": "最後に描いた絵がどちらの入口から来たかです。入口が変わっても、次の絵を描くまでは前のままです。"
+  },
+  "stat.pv_adapter": {
+    "text": "表示役の GPU"
+  },
+  "stat.pv_mode": {
+    "text": "取り込みの土台からの渡し方"
+  },
+  "preview_mode.gpu": {
+    "text": "共有テクスチャ"
+  },
+  "preview_mode.none": {
+    "text": "渡せません"
+  },
+  "stat.pv_frame": {
+    "text": "受け取っている絵"
+  },
+  "stat.pv_window": {
+    "text": "窓の大きさ"
+  },
+  "stat.pv_gpu_frames": {
+    "text": "届いた枚数(GPU)"
+  },
+  "stat.pv_cpu_frames": {
+    "text": "届いた枚数(CPU・画像)"
+  },
+  "stat.pv_presents": {
+    "text": "描いた回数"
+  },
+  "stat.pv_fresh": {
+    "text": "そのうち新しい絵"
+  },
+  "stat.pv_drop_stale": {
+    "text": "捨てた(描く前に次が来た)"
+  },
+  "hint.st_pv_drop_stale": {
+    "text": "描き終わらないうちに次の絵が来た枚数です。増えても映る絵は正しいです。"
+  },
+  "stat.pv_drop_limit": {
+    "text": "捨てた(1秒に 60枚を超えた)"
+  },
+  "stat.pv_drop_busy": {
+    "text": "捨てた(2組ともふさがり)"
+  },
+  "hint.st_pv_drop_busy": {
+    "text": "表示役がまだ読んでいて、取り込みの土台が共有テクスチャを2組とも取れず、渡せなかった枚数です。取り込みの土台が数えて表示役へ知らせています。"
+  },
+  "stat.pv_timeouts": {
+    "text": "鍵の待ちの打ち切り"
+  },
+  "hint.st_pv_lock": {
+    "text": "表示役が共有テクスチャの鍵(キー付きミューテックス)を取るまでの待ちです。GPU の入口だけで数えます。2ms で打ち切り、打ち切った絵は描きません。"
+  },
+  "stat.pv_wait": {
+    "text": "鍵の待ち(平均 / 最大)"
+  },
+  "stat.pv_present": {
+    "text": "Present(最大)"
+  },
+  "stat.pv_overlay": {
+    "text": "状態表示"
+  },
+  "stat.pv_overlay_value": {
+    "text": "{on}(上げ直し {n} 回)"
+  },
+  "stat.pv_resets": {
+    "text": "作り直し(デバイス / 絵)"
+  },
+  "stat.audio_source": {
+    "text": "音源"
+  },
+  "stat.audio_state": {
+    "text": "様子"
+  },
+  "stat.audio_capturing": {
+    "text": "取り込んでいます"
+  },
+  "stat.audio_peak": {
+    "text": "直近1秒のピーク"
+  },
+  "stat.dbfs_value": {
+    "text": "{n} dBFS"
+  },
+  "stat.silent": {
+    "text": "無音"
+  },
+  "stat.audio_encoder": {
+    "text": "音声の符号化器"
+  },
+  "stat.audio_written": {
+    "text": "渡したブロック"
+  },
+  "stat.audio_dropped": {
+    "text": "捨てたブロック"
+  },
+  "hint.st_audio_dropped": {
+    "text": "増え続けるなら、符号化役が音を読めていません(遅れを増やさないために捨てています)。"
+  },
+  "stat.audio_unread": {
+    "text": "FFmpeg の未読"
+  },
+  "hint.st_audio_unread": {
+    "text": "居座るなら、その分だけ音が映像より遅れています。"
+  },
+  "error.mpv_missing": {
+    "text": "mpv がありません(カメラと動画ファイルの再生に使います)"
+  },
+  "error.mpv_failed": {
+    "text": "mpv を起動できません"
+  },
+  "error.file_failed": {
+    "text": "動画ファイルを開けません(壊れているか、対応していない形式です)"
+  },
+  "error.camera_busy": {
+    "text": "カメラの映像が来ません(OBS など、他のアプリがカメラを使っていないか確かめてください)"
+  },
+  "view.profiles": {
+    "text": "プロファイル"
+  },
+  "button.profile_new": {
+    "text": "新規作成"
+  },
+  "button.profile_edit": {
+    "text": "編集"
+  },
+  "button.profile_duplicate": {
+    "text": "複製"
+  },
+  "button.profile_delete": {
+    "text": "削除"
+  },
+  "button.profile_delete_ok": {
+    "text": "削除する"
+  },
+  "button.go_profiles": {
+    "text": "プロファイルのタブへ"
+  },
+  "button.copy": {
+    "text": "コピー"
+  },
+  "confirm.profile_delete": {
+    "text": "「{name}」を削除しますか?"
+  },
+  "profile.new_name": {
+    "text": "プロファイル {n}"
+  },
+  "profile.copy_name": {
+    "text": "{name} のコピー"
+  },
+  "label.profile_name": {
+    "text": "プロファイル名"
+  },
+  "label.preset": {
+    "text": "配信先のプリセット"
+  },
+  "preset.youtube": {
+    "text": "YouTube"
+  },
+  "preset.topaz": {
+    "text": "TopazChat"
+  },
+  "preset.custom": {
+    "text": "カスタム"
+  },
+  "label.play_url": {
+    "text": "再生用URL"
+  },
+  "label.play_url_2": {
+    "text": "再生用URL 2"
+  },
+  "label.channel_id": {
+    "text": "チャンネルID"
+  },
+  "hint.youtube_channel": {
+    "text": "YouTube には、チャンネルごとに決まっていて配信のたびに変わらないライブのURLがあります。\nhttps://www.youtube.com/channel/<チャンネルID>/live\nチャンネルIDを入れると、再生用URLをこの形で自動で作ります。動画プレイヤーに一度貼っておけば、次の配信でもそのまま使えます。チャンネルIDは「UC」で始まる文字列で、YouTube の詳細設定(https://www.youtube.com/account_advanced)で確認できます。"
+  },
+  "hint.profiles": {
+    "text": "配信には選んだプロファイルを使います。名前を押すと選びます。配信中はプロファイルを切り替えられず、配信に使っているプロファイルは編集できません。"
+  },
+  "hint.profiles_empty": {
+    "text": "プロファイルがありません。「新規作成」で作ります。"
+  },
+  "hint.preset_youtube": {
+    "text": "配信アドレスは YouTube のものに固定です。ストリームキーは YouTube Studio からコピーします。動画ビットレートには、配信解像度とフレームレートに合った YouTube の推奨値が入ります(書き換えられます)。"
+  },
+  "hint.preset_topaz": {
+    "text": "配信アドレスは rtmp://topaz.chat/live に固定です。ストリームキーは最初に自動で入り、書き換えられます。再生用URLはストリームキーから作ります。動画ビットレートは最初に 1000 kbps が入ります(2000 kbps まで)。"
+  },
+  "hint.preset_custom": {
+    "text": "配信アドレス・ストリームキー・再生用URL(2つまで)を自分で入れます。"
+  },
+  "hint.play_url": {
+    "text": "動画プレイヤーに貼る URL です。入れると「配信」の「URLコピー」で写せます。"
+  },
+  "hint.bitrate_max": {
+    "text": "{n} kbps まで(TopazChat)"
+  },
+  "dialog.profile_missing": {
+    "text": "プロファイルがありません。「プロファイル」のタブでプロファイルを作成してください。"
+  },
+  "error.profile_missing": {
+    "text": "プロファイルがありません"
+  },
+  "copied": {
+    "text": "コピーしました"
+  },
+  "button.profile_up": {
+    "text": "上へ移動"
+  },
+  "button.profile_down": {
+    "text": "下へ移動"
+  },
+  "profile.editing": {
+    "text": "「{name}」を編集中"
+  },
+  "copy_failed": {
+    "text": "コピーできませんでした"
+  },
+  "stat.cap_ceiling": {
+    "text": "取り込みの上限"
+  },
+  "hint.st_cap_ceiling": {
+    "text": "取り込むフレーム率の上限です。配信フレーム率と 60 の大きいほうの 1.5倍にしています。これより速く来る絵は取り込みません(最低ではなく最大です)。"
+  },
+  "stat.cap_ceiling_value": {
+    "text": "{n} fps({how})"
+  },
+  "cap_ceiling.session": {
+    "text": "MinUpdateInterval"
+  },
+  "cap_ceiling.self": {
+    "text": "ここで間引く"
+  },
+  "stat.cap_capped": {
+    "text": "上限で捨てた枚数"
+  },
+  "hint.st_cap_capped": {
+    "text": "MinUpdateInterval を使えない Windows で、上限より速く来た絵をここで捨てた枚数です。使える Windows では 0 のままです。"
+  },
+  "stat.cap_readback": {
+    "text": "読み戻しで GPU を待った / あきらめた"
+  },
+  "stat.cap_readback_value": {
+    "text": "{waits} / {failed}"
+  },
+  "feed_source.still": {
+    "text": "静止画"
+  },
+  "stat.pace_delay": {
+    "text": "遅らせ量"
+  },
+  "hint.st_pace_delay": {
+    "text": "目盛りの何 ms 前までの WGC の時刻の絵を出すかです。届く揺れと目盛りの境目を避けるように、自動で決めます。"
+  },
+  "stat.pace_latency": {
+    "text": "WGC の時刻から変換まで"
+  },
+  "hint.st_pace_latency": {
+    "text": "WGC の時刻(その絵が画面に出る vsync)から、NV12 にし終えるまでの幅です(直近の 32枚)。負の値は、時刻より先に届いたことを表します。時刻を直したフレームは、直した時刻から数えます。"
+  },
+  "stat.pace_forced": {
+    "text": "保留の上限で出した"
+  },
+  "hint.st_pace_forced": {
+    "text": "確実に届いてから1目盛り経っても選ばれなかったため、そのまま出した枚数です。ふだんは 0 です。"
+  },
+  "stat.pace_moves": {
+    "text": "遅らせ量の選び直し(空きの中 / またいだ)"
+  },
+  "hint.st_pace_moves": {
+    "text": "「空きの中」は出す絵が変わらない動かし方です。「またいだ」はその1回で複製か破棄が1枚出ます。"
+  },
+  "stat.pace_moves_value": {
+    "text": "{free} / {jump}"
+  },
+  "stat.pace_read": {
+    "text": "読み戻しの最大"
+  },
+  "stat.ms_range_value": {
+    "text": "{lo}〜{hi} ms"
+  },
+  "error.preview_no_sharing": {
+    "text": "この PC では取り込みをプレビューに出せません(GPU の間でテクスチャを共有できません)"
+  },
+  "head.st_pacing": {
+    "text": "間隔調整"
+  },
+  "head.st_image": {
+    "text": "画像"
+  },
+  "stat.pace_state": {
+    "text": "目盛りの求め"
+  },
+  "hint.st_pace_state": {
+    "text": "渡し役が配信の目盛りごとに1枚を求めているかです。配信していない間と、画像を置いている間は求めないので、下の値は増えません。"
+  },
+  "pace_state.asking": {
+    "text": "配信中。目盛りごとに求めています"
+  },
+  "pace_state.idle": {
+    "text": "配信していないので求めていません"
+  },
+  "pace_state.image": {
+    "text": "画像を置いているので求めていません"
+  },
+  "stat.pace_sent": {
+    "text": "新しい絵を出した"
+  },
+  "stat.pace_repeats": {
+    "text": "繰り返し"
+  },
+  "hint.st_pace_repeats": {
+    "text": "新しい絵が無く、直前の1枚をもう一度出した目盛りの数です。取り込みが配信より遅い・画面が止まっているときに増えます。"
+  },
+  "stat.pace_skipped": {
+    "text": "破棄"
+  },
+  "hint.st_pace_skipped": {
+    "text": "変換したが選ばなかった取り込みの絵の枚数です。取り込みのほうが配信より速いと必ず増えます(60Hz の画面を 30fps で配信するなら半分)。取り込みと配信が同じ速さなのに「繰り返し」と両方増え続けるなら、目盛りの境目で揺れています。"
+  },
+  "stat.img_stream": {
+    "text": "配信に置いている画像"
+  },
+  "hint.st_img_stream": {
+    "text": "取り込みの代わりに配信へ出している画像です。配信ミュートの画面 → 待機画面 → 静止画の順に決まります。「なし」のときは取り込みの絵を出しています。"
+  },
+  "stat.img_file": {
+    "text": "その画像のファイル"
+  },
+  "stat.img_preview": {
+    "text": "プレビューに渡している画像"
+  },
+  "hint.st_img_preview": {
+    "text": "配信ミュートの画面はプレビューに出しません(プレビューには配信元の絵に印を重ねます)。「なし」のときは取り込みの絵を出しています。"
+  },
+  "stat.img_role_standby": {
+    "text": "待機画面"
+  },
+  "stat.img_role_mute": {
+    "text": "配信ミュートの画面"
+  },
+  "stat.img_role_switching": {
+    "text": "切り替え中の画面"
+  },
+  "hint.st_img_role_switching": {
+    "text": "予約です。いまは出していません。"
+  },
+  "image_role.standby": {
+    "text": "待機画面"
+  },
+  "image_role.mute": {
+    "text": "配信ミュートの画面"
+  },
+  "image_role.switching": {
+    "text": "切り替え中の画面"
+  },
+  "image_role.still": {
+    "text": "静止画"
+  },
+  "image_role.none": {
+    "text": "なし(取り込みの絵)"
+  },
+  "image_file.flat": {
+    "text": "一色の画面"
+  },
+  "stat.pace_restamped": {
+    "text": "時刻を次の vsync に直した"
+  },
+  "hint.st_pace_restamped": {
+    "text": "前のフレームと同じ vsync の時刻が付いていたので、次の vsync の時刻に直した枚数です。画面全体を取り込むと起きます。直したあとは時刻が1 vsync 先にずれたままになることがあり、そのときは「遅らせ量」と「WGC の時刻から変換まで」がそのぶん小さく(負に)出ますが、選び方には影響しません。"
+  },
+  "stat.pace_smoothed": {
+    "text": "一定の間隔へ寄せた / 元の間隔"
+  },
+  "hint.st_pace_smoothed": {
+    "text": "動画のように一定の速さで描かれる元で、描いた瞬間の揺れ(vsync の前後へのずれ)を打ち消すために、時刻を一定の間隔へ寄せた枚数と、推し量った元の間隔です。一定でない元(ゲーム・デスクトップ)や画面と同じ速さの元では寄せません。"
+  },
+  "stat.pace_step_value": {
+    "text": "{ms} ms({fps} fps)"
+  },
+  "stat.pace_step_none": {
+    "text": "寄せていません"
+  },
+  "stat.audio_filled": {
+    "text": "無音で埋めたブロック"
+  },
+  "hint.st_audio_filled": {
+    "text": "40ms の目盛りが来たのに音源に音が無かったので、無音を渡したブロックです。音源が無音・入れ替え中・取り込めていないときに増えます。遅れたぶんを取り返したときもここに入ります。音の時刻はこれで実時間に保たれます。"
+  },
+  "button.extend": {
+    "text": "+30分"
+  },
+  "hint.extend": {
+    "text": "配信を止めるまでの時間を30分延ばします(残り3時間まで)"
+  },
+  "button.copy_url": {
+    "text": "URLコピー"
+  },
+  "hint.copy_url": {
+    "text": "選んでいるプロファイルの再生用URLをコピーします"
+  },
+  "hint.copy_url_none": {
+    "text": "選んでいるプロファイルに再生用URLがありません"
+  },
+  "timer.remaining": {
+    "text": "残り {time}"
+  },
+  "dialog.start_confirm": {
+    "text": "「{name}」で配信を開始しますか?"
+  },
+  "dialog.stop_confirm": {
+    "text": "配信を停止しますか?"
+  },
+  "dialog.timer_max": {
+    "text": "残り時間は最大3時間です。これ以上は延長できません。"
+  },
+  "dialog.url_pick": {
+    "text": "コピーする再生用URLを選んでください(プロファイル: {name})"
+  }
+}

@@ -1,0 +1,23 @@
+# domain の推奨リスト(doc_v2/plugin/05_topic_naming/README.md §1.3, 12_topic_registry.md §4)
+# 1行1つ。ここに無い domain を宣言したプラグインは、読み込み時に1回だけ WARN が出る(拒否はしない)。
+pedal
+wheel
+stick
+tracker
+hmd
+controller
+body
+avatar
+world
+xinput
+key
+audio
+app
+vrc
+mixer
+key_output
+vrc_pedal
+slimevr
+stream
+dummy
+recenter_guard

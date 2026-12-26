@@ -1,0 +1,18 @@
+# 同梱するものの取得元(doc_v2/build/01_packaging.md §6)。上げるときは url と sha256 を一緒に書き換える。
+
+# python-build-standalone。版は開発機の Python と 2 桁目までそろえる
+[python]
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+sha256 = "2f672c11688b2da2978d8cdad544ae6b8260e015a913f0890b57855da0d7a69d"
+
+# ViGEmBus を勝手に入れようとする setup.py を通さず、build.py が wheel を組み立てる
+[vgamepad]
+version = "0.1.0"
+url = "https://files.pythonhosted.org/packages/8a/54/0eaddc33f84247963af078f364b37153d09fcd6cdc398f243ec3e8842c56/vgamepad-0.1.0.tar.gz"
+sha256 = "57f6bd01aec0c172947517fb782d150ef9b285f7f4d524c317374fa5c24a89de"
+
+# インストーラーを作る道具。PC には入れず、dist\cache\ に置いて使う。同梱しない
+[innosetup]
+version = "6.7.3"
+url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe"
+sha256 = "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"

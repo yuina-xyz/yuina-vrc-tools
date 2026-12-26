@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Key Output</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  #slots td { height: auto; padding-top: 0.25rem; padding-bottom: 0.25rem; }
+  #slots .c-key { width: 9rem; }
+  #slots .c-mode { width: 11rem; }
+  #slots .c-ms { width: 16rem; }
+  #slots .c-state { width: 7rem; }
+  #slots .c-op { width: 6rem; text-align: right; }
+  #slots input[type="text"] { width: 100%; }
+  #slots select { width: 100%; }
+  .capture { border: 2px dashed var(--accent); }
+  .ms { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .ms .stepper input { width: 4.5rem; }
+  #windows { max-height: 16rem; overflow-y: auto; margin-top: var(--gap); }
+  #windows button { width: 100%; text-align: left; margin-bottom: 0.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+  <div class="card">
+    <h2 data-t="head.target"></h2>
+    <div class="row" style="margin-top: var(--gap)">
+      <span class="state"><span id="target-dot" class="dot"></span><span id="target-state"></span></span>
+    </div>
+    <div class="grid" style="margin-top: var(--gap)">
+      <span data-t="label.process"></span><input id="process" type="text" placeholder="VRChat.exe">
+      <span data-t="label.title"></span><input id="title" type="text">
+      <span data-t="label.when_inactive"></span>
+      <select id="when-inactive">
+        <option value="activate" data-t="inactive.activate"></option>
+        <option value="skip" data-t="inactive.skip"></option>
+        <option value="always" data-t="inactive.always"></option>
+      </select>
+    </div>
+    <p class="small muted" data-t="note.when_inactive"></p>
+    <div class="row" style="margin-top: var(--gap)">
+      <button id="pick-window" data-t="button.pick_window"></button>
+    </div>
+    <div id="windows" hidden></div>
+  </div>
+  <div class="row">
+    <button id="defaults" data-t="button.defaults"></button>
+    <span id="target-msg" class="small muted"></span>
+  </div>
+</section>
+
+<section id="view-basic">
+  <div class="card">
+    <div class="row">
+      <h2 data-t="head.slots"></h2>
+      <span class="spacer"></span>
+      <button id="add" data-t="button.add_slot"></button>
+    </div>
+    <p id="capture" class="card capture small" hidden></p>
+    <table id="slots" style="margin-top: var(--gap)">
+      <thead><tr><th class="c-key" data-t="col.key"></th><th data-t="col.label"></th><th class="c-mode" data-t="col.mode"></th>
+        <th class="c-ms" data-t="col.timing"></th><th class="c-state" data-t="col.state"></th><th class="c-op"></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="slots-empty" class="muted small" data-t="empty.slots"></p>
+  </div>
+
+  <div class="row">
+    <span id="warning" class="small msg-warn"></span>
+    <span class="spacer"></span>
+    <button id="release" class="danger" data-t="button.release_all"></button>
+  </div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>psutil</td><td>BSD-3-Clause</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, slots = null, capturing = false, targetLoaded = false;
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== "") e.textContent = text; return e; };
+
+function showView(name) {
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  renderUsage($("usage"), strings);
+  if (slots) renderSlots();
+}
+
+// ---- 送り先ウィンドウ(変更した時点で保存する。plugin/09_webview_ui/views.md §1.1) ----
+function fillTarget(target) {
+  $("process").value = target.process; $("title").value = target.title; $("when-inactive").value = target.when_inactive;
+}
+const saver = autoSaver(async () => {
+  const r = await post("/api/target",
+                       {target: {process: $("process").value, title: $("title").value,
+                                 when_inactive: $("when-inactive").value}});
+  flashSaved($("target-msg"), r.ok ? t("saved") : "");
+});
+$("process").oninput = () => saver.later();          // 入力が止まってから保存する
+$("title").oninput = () => saver.later();
+$("when-inactive").onchange = () => saver.now();
+$("defaults").onclick = () => confirmInline($("defaults"), t("confirm.defaults"), t("button.confirm_defaults"), t("button.cancel"), async () => {
+  const r = await post("/api/target", {target: lastState.target_defaults});                // キースロットは残す
+  if (r.ok) fillTarget(r.target);
+  $("target-msg").textContent = r.ok ? t("defaults_restored") : "";
+});
+$("pick-window").onclick = async () => {
+  const box = $("windows");
+  if (!box.hidden) { box.hidden = true; return; }
+  const r = await post("/api/windows");
+  box.replaceChildren(...r.windows.map((w) => {
+    const b = el("button", "", `${w.process} — ${w.title}`);
+    b.title = b.textContent;
+    b.onclick = () => { $("process").value = w.process; $("title").value = ""; box.hidden = true; saver.now(); };
+    return b;
+  }));
+  box.hidden = false;
+};
+
+// ---- キースロット(変更のたびに保存する) ----
+async function saveSlots() {
+  const r = await post("/api/slots", {slots});
+  if (r.ok) { slots = r.slots; renderSlots(); }
+}
+
+// 数値の増減。作るのは1回で、値の書き換えは setStepper() で行う
+function stepper(step, min, max, onchange) {
+  const wrap = el("span", "stepper");
+  const input = wrap._input = el("input");
+  input.type = "number"; input.min = min; input.max = max; input.step = step;
+  const set = (v) => { v = Math.min(max, Math.max(min, Math.round(v))); input.value = v; onchange(v); };
+  const minus = el("button", "", "-"); minus.onclick = () => set(Number(input.value) - step); minus.setAttribute("aria-label", t("button.decrease"));
+  const plus = el("button", "", "+"); plus.onclick = () => set(Number(input.value) + step); plus.setAttribute("aria-label", t("button.increase"));
+  input.onchange = () => { const v = Number(input.value); if (!Number.isNaN(v)) set(v); };
+  wrap.append(minus, input, plus);
+  return wrap;
+}
+const setStepper = (wrap, value) => setValue(wrap._input, String(value));
+
+// 一覧は毎秒4回描き直されるので、行を使い回して変わった文字だけ書く(plugin/09_webview_ui/rendering.md §1)。
+// 押した行の位置は closure ではなく dataset から読む(行が別のスロットに使い回されるため)。
+const slotIndex = (tr) => Number(tr.dataset.i);
+
+function makeSlotRow() {
+  const tr = el("tr");
+  const keyCell = el("td", "c-key mono");
+  tr._key = el("div");
+  tr._topic = el("div", "small muted");
+  keyCell.append(tr._key, tr._topic);
+
+  const labelCell = el("td");
+  tr._label = el("input"); tr._label.type = "text";
+  tr._label.onchange = () => { slots[slotIndex(tr)].label = tr._label.value; saveSlots(); };
+  labelCell.appendChild(tr._label);
+
+  const modeCell = el("td", "c-mode");
+  tr._mode = el("select");
+  for (const m of ["follow", "pulse", "toggle"]) { const o = el("option"); o.value = m; tr._mode.appendChild(o); }
+  tr._mode.onchange = () => { slots[slotIndex(tr)].mode = tr._mode.value; saveSlots(); };
+  modeCell.appendChild(tr._mode);
+
+  const timing = el("td", "c-ms");
+  tr._pulseLabel = el("span", "small");
+  tr._pulse = stepper(10, 10, 5000, (v) => { slots[slotIndex(tr)].pulse_ms = v; saveSlots(); });
+  tr._pulseWrap = el("span", "ms"); tr._pulseWrap.append(tr._pulseLabel, tr._pulse);
+  tr._repeatLabel = el("span", "small");
+  tr._repeat = stepper(50, 0, 5000, (v) => { slots[slotIndex(tr)].repeat_ms = v; saveSlots(); });
+  tr._repeatWrap = el("span", "ms"); tr._repeatWrap.append(tr._repeatLabel, tr._repeat);
+  timing.append(tr._pulseWrap, tr._repeatWrap);
+
+  const state = el("td", "c-state");
+  const stateWrap = el("span", "state");
+  tr._dot = el("span", "dot");
+  tr._pressed = el("span", "small");
+  stateWrap.append(tr._dot, tr._pressed);
+  tr._linked = el("div", "small muted");
+  state.append(stateWrap, tr._linked);
+
+  const op = el("td", "c-op");
+  tr._del = el("button", "danger");
+  tr._del.onclick = () => { slots.splice(slotIndex(tr), 1); saveSlots(); };
+  op.appendChild(tr._del);
+
+  tr.append(keyCell, labelCell, modeCell, timing, state, op);
+  return tr;
+}
+
+function fillSlotRow(tr, s, i, live) {
+  setData(tr, "i", String(i));
+  setText(tr._key, s.key);
+  setText(tr._topic, `button.in.key.${s.slot}`);
+  setValue(tr._label, s.label);
+  for (const o of tr._mode.options) setText(o, t("mode." + o.value));
+  setValue(tr._mode, s.mode);
+  const pulse = s.mode === "pulse";
+  setHidden(tr._pulseWrap, !pulse);
+  setHidden(tr._repeatWrap, !pulse);
+  if (pulse) {
+    setText(tr._pulseLabel, t("label.pulse"));
+    setStepper(tr._pulse, s.pulse_ms);
+    setText(tr._repeatLabel, t("label.repeat"));
+    setStepper(tr._repeat, s.repeat_ms);
+  }
+  const st = live[s.slot] || {};
+  setClass(tr._dot, "dot" + (st.pressed ? " ok" : ""));
+  setText(tr._pressed, t(st.pressed ? "state.pressed" : "state.released"));
+  setText(tr._linked, t(st.peers ? "state.linked" : "state.unlinked"));
+  setText(tr._del, t("button.delete"));
+}
+
+function renderSlots(live = {}) {
+  setHidden($("slots-empty"), slots.length > 0);
+  syncRows($("slots").querySelector("tbody"), slots, makeSlotRow,
+           (tr, s, i) => fillSlotRow(tr, s, i, live));
+}
+
+// ---- キーのキャプチャ: 押されたキーを1つ取り込む。常時のフックはしない ----
+const CODE_NAMES = {Space: "SPACE", Enter: "ENTER", Tab: "TAB", Escape: "ESC", Backspace: "BACKSPACE",
+  ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Insert: "INSERT", Delete: "DELETE",
+  Home: "HOME", End: "END", PageUp: "PAGEUP", PageDown: "PAGEDOWN", CapsLock: "CAPSLOCK", Pause: "PAUSE",
+  NumpadMultiply: "NUMMULTIPLY", NumpadAdd: "NUMADD", NumpadSubtract: "NUMSUBTRACT", NumpadDecimal: "NUMDECIMAL",
+  NumpadDivide: "NUMDIVIDE", NumpadEnter: "ENTER", Minus: "MINUS", Equal: "EQUALS", Comma: "COMMA", Period: "PERIOD",
+  Slash: "SLASH", Semicolon: "SEMICOLON", Quote: "QUOTE", Backquote: "BACKQUOTE", BracketLeft: "LBRACKET",
+  BracketRight: "RBRACKET", Backslash: "BACKSLASH",
+  ShiftLeft: "SHIFT", ShiftRight: "SHIFT", ControlLeft: "CTRL", ControlRight: "CTRL", AltLeft: "ALT", AltRight: "ALT"};
+const MODS = ["CTRL", "SHIFT", "ALT"];
+function codeName(code) {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^F\d{1,2}$/.test(code)) return code;
+  if (/^Numpad\d$/.test(code)) return "NUM" + code.slice(6);
+  return CODE_NAMES[code] || null;
+}
+let heldMods = new Set(), usedWithMod = false;
+function stopCapture(key) {
+  capturing = false; $("capture").hidden = true; heldMods.clear();
+  if (key) { slots.push({key, label: key, mode: "follow", pulse_ms: 50, repeat_ms: 0}); saveSlots(); }
+}
+$("add").onclick = () => {
+  capturing = true; usedWithMod = false; heldMods.clear();
+  $("capture").textContent = t("capture.prompt"); $("capture").hidden = false;
+  $("add").blur();
+};
+document.addEventListener("keydown", (e) => {
+  if (!capturing) return;
+  e.preventDefault();
+  const name = codeName(e.code);
+  if (!name) { $("capture").textContent = t("capture.unsupported", {code: e.code}); return; }
+  if (MODS.includes(name)) { heldMods.add(name); return; }
+  usedWithMod = heldMods.size > 0;
+  stopCapture([...MODS.filter((m) => heldMods.has(m)), name].join("+"));
+});
+document.addEventListener("keyup", (e) => {
+  if (!capturing) return;
+  const name = codeName(e.code);
+  if (MODS.includes(name) && heldMods.has(name) && !usedWithMod) stopCapture(name);   // 修飾キーだけを登録する
+});
+
+$("release").onclick = () => post("/api/release");
+
+// ---- 状態表示 ----
+let lastState = null;
+// 毎秒4回呼ばれるので、書き込みはすべて set*() を通す(plugin/09_webview_ui/rendering.md §1.2)
+function render(s) {
+  lastState = s;
+  setData(document.documentElement, "theme", s.theme);
+  setText($("version"), s.version);
+  if (!targetLoaded) { targetLoaded = true; fillTarget(s.target); }
+  const noTarget = !s.target.process || s.target.when_inactive === "always";
+  setClass($("target-dot"), "dot" + (noTarget || s.target_ok ? " ok" : " warn"));
+  setText($("target-state"), noTarget ? t("target.any") : t(s.target_ok ? "target.front" : "target.back", {process: s.target.process}));
+  setText($("warning"), s.warning);
+  const live = Object.fromEntries(s.slots.map((x) => [x.slot, x]));
+  const editing = document.activeElement && document.activeElement.closest("#slots");
+  if (!slots) { slots = s.slots.map(({pressed, peers, level, ...rest}) => rest); renderSlots(live); }
+  else if (!editing) renderSlots(live);
+}
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s);
+  } catch (e) {}
+}
+
+showView("basic");
+initToolSettings();
+loadStrings().then(poll);
+pollWhileVisible(poll, 250);
+</script>
+</body>
+</html>

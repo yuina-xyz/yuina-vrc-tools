@@ -1,0 +1,73 @@
+[plugin]
+id          = "vrc_pedal"
+name        = "VRC Pedal Controller"
+name_i18n   = { ja = "VRCペダルコントローラー" }
+version     = "0.1.0"
+api_version = 1
+description = "Turns the pedal gimmick's OSC into controller axes and meter values, and copies preset text on request from the avatar."
+description_i18n = { ja = "アバターのペダルギミックのOSCをコントローラー用の軸とメーター値へ変換し、アバターからの合図で定型文をコピーする" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.subscribe]]
+topic       = "osc.out.vrc/avatar/parameters/*"
+kind        = "osc"
+dynamic     = true
+expect_peer = "warn"
+reason      = "To receive the pedal gimmick's parameters; only the configured parameter names are actually subscribed."
+reason_i18n = { ja = "ペダルギミックのパラメーターを受け取るため。実際に購読するのは設定したパラメーター名のみ" }
+
+[[links.publish]]
+topic       = "osc.in.vrc"
+kind        = "osc"
+label       = "Meter values and sensitivity to VRChat"
+label_i18n  = { ja = "VRChatへのメーター値・感度" }
+expect_peer = "warn"
+reason      = "To send the pedal meter values back to the avatar and to resync the sensitivity."
+reason_i18n = { ja = "ペダルのメーター値をアバターへ返し、感度を同期し直すため" }
+
+[[links.publish]]
+topic       = "axis.out.vrc_pedal.accelerator"
+kind        = "axis"
+label       = "Accelerator"
+label_i18n  = { ja = "アクセル" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "warn"
+
+[[links.publish]]
+topic       = "axis.out.vrc_pedal.brake"
+kind        = "axis"
+label       = "Brake"
+label_i18n  = { ja = "ブレーキ" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "warn"
+
+[[links.publish]]
+topic       = "button.out.vrc_pedal.run"
+kind        = "button"
+label       = "Pedal gimmick running"
+label_i18n  = { ja = "ペダルギミック稼働中" }
+expect_peer = "none"
+description = "1 while the run heartbeat keeps arriving. Repeated every second; wire it to XInput Emulator's connect slot."
+description_i18n = { ja = "Runのハートビートが届いている間は1。1秒ごとに再送する。XInputエミュレータの接続信号へ結線する" }
+
+[[links.publish]]
+topic       = "state.out.vrc_pedal.status"
+kind        = "state"
+label       = "Pedal status"
+label_i18n  = { ja = "ペダルの状態" }
+rate_hz     = 1
+expect_peer = "none"

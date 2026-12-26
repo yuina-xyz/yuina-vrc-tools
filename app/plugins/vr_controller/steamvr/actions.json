@@ -1,0 +1,117 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings_oculus_touch.json"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/main",
+      "usage": "leftright"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/main/in/left_trigger",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/left_grip",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/left_stick",
+      "type": "vector2",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/left_stick_click",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/left_x",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/left_y",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/left_menu",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/right_trigger",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/right_grip",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/right_stick",
+      "type": "vector2",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/right_stick_click",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/right_a",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/right_b",
+      "type": "boolean",
+      "requirement": "optional"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/main": "Yuina VRC tools",
+      "/actions/main/in/left_trigger": "Left trigger",
+      "/actions/main/in/left_grip": "Left grip",
+      "/actions/main/in/left_stick": "Left stick",
+      "/actions/main/in/left_stick_click": "Left stick click",
+      "/actions/main/in/left_x": "X button",
+      "/actions/main/in/left_y": "Y button",
+      "/actions/main/in/left_menu": "Menu button (left)",
+      "/actions/main/in/right_trigger": "Right trigger",
+      "/actions/main/in/right_grip": "Right grip",
+      "/actions/main/in/right_stick": "Right stick",
+      "/actions/main/in/right_stick_click": "Right stick click",
+      "/actions/main/in/right_a": "A button",
+      "/actions/main/in/right_b": "B button"
+    },
+    {
+      "language_tag": "ja_JP",
+      "/actions/main": "Yuina VRC tools",
+      "/actions/main/in/left_trigger": "左トリガー",
+      "/actions/main/in/left_grip": "左グリップ",
+      "/actions/main/in/left_stick": "左スティック",
+      "/actions/main/in/left_stick_click": "左スティック押し込み",
+      "/actions/main/in/left_x": "Xボタン",
+      "/actions/main/in/left_y": "Yボタン",
+      "/actions/main/in/left_menu": "メニューボタン(左)",
+      "/actions/main/in/right_trigger": "右トリガー",
+      "/actions/main/in/right_grip": "右グリップ",
+      "/actions/main/in/right_stick": "右スティック",
+      "/actions/main/in/right_stick_click": "右スティック押し込み",
+      "/actions/main/in/right_a": "Aボタン",
+      "/actions/main/in/right_b": "Bボタン"
+    }
+  ]
+}

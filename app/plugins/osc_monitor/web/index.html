@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>OSC Monitor</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 受信/送信の一覧は --font-micro の例外(plugin/09_webview_ui/README.md §3.2)。
+     OSC のアドレス・パラメーター名は途中を省略すると別のものと区別できず、8列を右ペイン幅に並べる必要があるため。
+     文字は小さくするが、行の高さ(--row-height)とボタンの当たり判定(--hit-min)は縮めない */
+  table.book td, table.book th { font-size: var(--font-micro); }
+  table.book td.fav, table.book th.fav { width: 2.75rem; padding: 0; text-align: center; }
+  table.book td.fav button { min-width: var(--hit-min); min-height: var(--hit-min); padding: 0; border: 0; background: transparent; font-size: var(--font-head); }
+  table.book .c-type { width: 4.75rem; }
+  table.book .c-value { width: 7.5rem; text-align: right; }
+  table.book .c-rate { width: 4.5rem; text-align: right; }
+  table.book .c-sender { width: 8.5rem; }
+  table.book tr.fresh td { color: var(--status-ok); }
+  table.book tr.stale td { color: var(--status-warn); }
+  table.book .glyph { width: 1.75rem; padding: 0; text-align: center; }
+  .legend { display: inline-flex; gap: var(--pad); }
+  .legend .fresh { color: var(--status-ok); }
+  .legend .stale { color: var(--status-warn); }
+  #presets td:nth-child(2) { width: 5rem; }
+  #presets td:nth-child(3) { width: 7rem; text-align: right; }
+  #presets td:nth-child(4) { width: 11rem; text-align: right; }
+  #presets td button { min-height: var(--hit-min); }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="rx" data-t="view.rx"></button>
+  <button data-view="tx" data-t="view.tx"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<!-- 共通: OSCブリッジの状況(1行) -->
+<div id="bridge-line" class="row small" style="margin-bottom: var(--gap)">
+  <span class="state"><span id="dot" class="dot"></span><span id="bridge"></span></span>
+</div>
+
+<section id="view-rx">
+  <div class="card">
+    <div class="row">
+      <span class="field"><span data-t="label.search"></span><input id="rx-search" type="text" style="width:14rem"></span>
+      <span class="field"><span data-t="label.interval"></span><input id="interval" type="number" min="0.1" max="60" step="0.1" style="width:5rem"></span>
+      <span class="spacer"></span>
+      <button class="pause" data-t="button.pause"></button>
+      <button data-clear="rx" data-t="button.clear"></button>
+    </div>
+    <div class="row">
+      <span class="field"><span data-t="label.filter"></span><input id="filter" type="text" style="width:14rem" placeholder="/avatar/parameters/"></span>
+      <span class="small muted"><span data-t="label.pattern"></span> <span id="pattern" class="mono"></span></span>
+    </div>
+    <p id="interval-msg" class="small msg-error"></p>
+  </div>
+  <div class="row small" style="margin-bottom: var(--gap)">
+    <span id="rx-head"></span>
+    <span class="spacer"></span>
+    <span class="legend"><span class="fresh" data-t="legend.fresh"></span><span class="stale" data-t="legend.stale"></span></span>
+  </div>
+  <table id="rx" class="book">
+    <thead><tr><th class="fav">★</th><th class="glyph"></th><th data-t="col.address"></th><th class="c-type" data-t="col.type"></th>
+      <th class="c-value" data-t="col.value"></th><th class="c-rate" data-t="col.per_min"></th><th class="c-rate" data-t="col.per_sec"></th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p id="rx-empty" class="muted small" data-t="empty.rx"></p>
+</section>
+
+<section id="view-tx" hidden>
+  <div class="card">
+    <h2 data-t="head.send"></h2>
+    <div class="row" style="margin-top: var(--gap)">
+      <input id="address" type="text" style="flex:1; min-width: 14rem" value="/avatar/parameters/Test">
+      <select id="type">
+        <option>Float</option><option>Int</option><option>Bool</option><option>String</option>
+      </select>
+      <input id="value" type="text" style="width:7rem" value="0.5">
+      <button id="send" class="primary" data-t="button.send"></button>
+      <button id="add-preset" data-t="button.add_preset"></button>
+    </div>
+    <p id="send-msg" class="small"></p>
+  </div>
+
+  <div class="card">
+    <h2 data-t="head.presets"></h2>
+    <table id="presets" style="margin-top: var(--gap)"><tbody></tbody></table>
+    <p id="presets-empty" class="muted small" data-t="empty.presets"></p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="field"><span data-t="label.search"></span><input id="tx-search" type="text" style="width:14rem"></span>
+      <span class="spacer"></span>
+      <button class="pause" data-t="button.pause"></button>
+      <button data-clear="tx" data-t="button.clear"></button>
+    </div>
+  </div>
+  <div class="row small" style="margin-bottom: var(--gap)">
+    <span id="tx-head"></span>
+    <span class="spacer"></span>
+    <span class="legend"><span class="fresh" data-t="legend.fresh"></span><span class="stale" data-t="legend.stale"></span></span>
+  </div>
+  <table id="tx" class="book">
+    <thead><tr><th class="fav">★</th><th class="glyph"></th><th data-t="col.address"></th><th class="c-type" data-t="col.type"></th>
+      <th class="c-value" data-t="col.value"></th><th class="c-sender" data-t="col.sender"></th>
+      <th class="c-rate" data-t="col.per_min"></th><th class="c-rate" data-t="col.per_sec"></th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p id="tx-empty" class="muted small" data-t="empty.tx"></p>
+</section>
+
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>python-osc</td><td>Unlicense</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, loaded = false, view = "rx", paused = false, timer = null, interval = 1.0, presets = [];
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const td = (text, cls = "") => { const e = document.createElement("td"); e.textContent = text; e.className = cls; e.title = text; return e; };
+
+function showView(name) {
+  view = name;
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+  $("bridge-line").hidden = name === "help" || name === "settings";
+  poll();
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  renderUsage($("usage"), strings);
+  renderPause();
+}
+
+function renderBridge(s) {
+  const b = s.bridge || {};
+  setClass($("dot"), "dot" + (b.receiving ? " ok" : ""));
+  setText($("bridge"), b.recv_port
+    ? t("state.bridge", {send: b.send_port, recv: b.recv_port, rx: b.recv_rate, tx: b.send_rate ?? 0})
+    : t("state.no_bridge"));
+}
+
+// 回/分は最初の1分が終わるまで確定しないので「—」を出す
+const perMin = (r) => (r.per_min === null ? "—" : String(r.per_min));
+
+// 一覧の行は**作り直さず、いまある行を使い回す**。毎回すべての行と升目を作り直すと、
+// 作り直した分だけ描画プロセスのメモリが増え続ける(500行 × 7升 × 毎秒で 1時間に数GB)。
+// 変わった文字だけを書き換える(../../doc_v2/plugin/09_webview_ui/rendering.md §1)。
+const setCell = (el, text) => {
+  if (el.textContent !== text) { el.textContent = text; el.title = text; }
+};   // setText と違い、切り詰められた文字を読めるように title も合わせる
+
+// 列の定義: [値の取り出し方, class]
+const RX_COLS = [
+  [(r) => (r.fresh ? "●" : "○"), "glyph"],
+  [(r) => r.address, "mono"],
+  [(r) => r.type, "mono c-type"],
+  [(r) => r.value, "mono c-value"],
+  [(r) => perMin(r), "mono c-rate"],
+  [(r) => String(r.per_sec), "mono c-rate"],
+];
+const TX_COLS = [
+  [(r) => (r.fresh ? "●" : "○"), "glyph"],
+  [(r) => r.address, "mono"],
+  [(r) => r.type, "mono c-type"],
+  [(r) => r.value, "mono c-value"],
+  [(r) => r.sender, "mono c-sender"],
+  [(r) => perMin(r), "mono c-rate"],
+  [(r) => String(r.per_sec), "mono c-rate"],
+];
+
+function syncBook(table, rows, cols, bookView) {
+  const tbody = table.querySelector("tbody");
+  while (tbody.rows.length > rows.length) tbody.deleteRow(tbody.rows.length - 1);
+  while (tbody.rows.length < rows.length) {
+    const tr = tbody.insertRow();
+    const fav = tr.insertCell();
+    fav.className = "fav";
+    const b = document.createElement("button");
+    // アドレスは行の使い回しで変わるので、押したときに読む(closure に閉じ込めない)
+    b.onclick = async () => {
+      await post("/api/favorite", {view: bookView, address: b.dataset.address});
+      poll();
+    };
+    fav.appendChild(b);
+    for (const [, cls] of cols) tr.insertCell().className = cls;
+  }
+  rows.forEach((r, i) => {
+    const tr = tbody.rows[i];
+    setClass(tr, r.fresh ? "fresh" : "stale");
+    const b = tr.cells[0].firstChild;
+    setData(b, "address", r.address);
+    setText(b, r.fav ? "★" : "☆");
+    setAttr(b, "aria-label", t(r.fav ? "button.unfavourite" : "button.favourite", {address: r.address}));
+    cols.forEach(([value], j) => setCell(tr.cells[j + 1], value(r)));
+  });
+}
+
+function renderRx(s) {
+  setText($("rx-head"), t("head.rx", {count: s.count, shown: s.shown, total: s.total}));
+  setHidden($("rx-empty"), s.rows.length > 0);
+  syncBook($("rx"), s.rows, RX_COLS, "rx");
+}
+
+function renderTx(s) {
+  setText($("tx-head"), t("head.tx", {count: s.count, shown: s.shown, total: s.total}));
+  setHidden($("tx-empty"), s.rows.length > 0);
+  syncBook($("tx"), s.rows, TX_COLS, "tx");
+  const sendWarn = s.send_peer && s.send_peer !== "connected";
+  if (sendWarn && !$("send-msg").textContent) {
+    setText($("send-msg"), t("state.no_send_peer"));
+    setClass($("send-msg"), "small msg-warn");
+  }
+}
+
+function renderPresets() {
+  $("presets-empty").hidden = presets.length > 0;
+  $("presets").querySelector("tbody").replaceChildren(...presets.map((p, i) => {
+    const tr = document.createElement("tr");
+    const ops = document.createElement("td");
+    const send = document.createElement("button"); send.textContent = t("button.send"); send.className = "primary";
+    send.onclick = () => sendMessage(p);
+    const del = document.createElement("button"); del.textContent = t("button.delete"); del.className = "danger";
+    del.onclick = async () => { presets.splice(i, 1); await post("/api/presets", {presets}); renderPresets(); };
+    ops.append(send, " ", del);
+    tr.append(td(p.address, "mono"), td(p.type, "mono"), td(p.value, "mono"), ops);
+    return tr;
+  }));
+}
+
+function render(s) {
+  setData(document.documentElement, "theme", s.theme);
+  renderBridge(s);
+  if (!loaded) {
+    loaded = true;
+    $("filter").value = s.filter; $("interval").value = s.interval;
+    presets = s.presets; renderPresets();
+    restartTimer(s.interval);
+  }
+  setText($("pattern"), s.pattern);
+  setText($("version"), s.version);
+  if (view === "rx") renderRx(s); else if (view === "tx") renderTx(s);
+}
+
+async function poll() {
+  if (paused && loaded) return;
+  try {
+    const q = view === "tx" ? $("tx-search").value : $("rx-search").value;
+    const s = await (await fetch(`/api/state?view=${view === "tx" ? "tx" : "rx"}&q=${encodeURIComponent(q)}`)).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s);
+  } catch (e) {}
+}
+
+function restartTimer(sec) {
+  interval = sec;
+  const ms = Math.max(100, sec * 1000);
+  if (timer) timer.every(ms);
+  else timer = pollWhileVisible(poll, ms);
+}
+
+function renderPause() {
+  for (const b of document.querySelectorAll("button.pause")) {
+    b.textContent = t(paused ? "button.resume" : "button.pause");
+    b.classList.toggle("on", paused);
+  }
+}
+for (const b of document.querySelectorAll("button.pause")) b.onclick = () => { paused = !paused; renderPause(); poll(); };
+for (const b of document.querySelectorAll("button[data-clear]")) b.onclick = async () => { await post("/api/clear", {view: b.dataset.clear}); poll(); };
+$("rx-search").oninput = () => poll();
+$("tx-search").oninput = () => poll();
+
+$("interval").onchange = async () => {
+  const r = await post("/api/interval", {interval: $("interval").value});
+  $("interval-msg").textContent = r.ok ? "" : r.error;
+  if (r.ok) restartTimer(parseFloat($("interval").value));
+};
+// 絞り込みは入力が止まった時点で保存・反映する(plugin/09_webview_ui/views.md §1.1)
+const filterSaver = autoSaver(async () => { await post("/api/filter", {filter: $("filter").value}); poll(); });
+$("filter").oninput = () => filterSaver.later();
+
+async function sendMessage(p) {
+  const r = await post("/api/send", p);
+  $("send-msg").textContent = r.ok ? t("sent", {address: p.address, value: p.value}) : r.error;
+  $("send-msg").className = "small " + (r.ok ? "muted" : "msg-error");
+  poll();
+}
+const formValue = () => ({address: $("address").value.trim(), type: $("type").value, value: $("value").value.trim()});
+$("send").onclick = () => sendMessage(formValue());
+$("add-preset").onclick = async () => { presets.push(formValue()); await post("/api/presets", {presets}); renderPresets(); };
+
+showView("rx");
+initToolSettings();
+loadStrings().then(poll);
+</script>
+</body>
+</html>

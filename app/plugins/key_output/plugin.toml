@@ -1,0 +1,46 @@
+[plugin]
+id          = "key_output"
+name        = "Key Output"
+name_i18n   = { ja = "キー出力", "en-GB-x-owo" = "Key Outpuwt" }
+version     = "0.1.0"
+api_version = 1
+description = "Sends key presses for the registered key slots to the target window (VRChat by default)."
+description_i18n = { ja = "登録したキースロットへの入力を、送り先ウィンドウ(既定はVRChat)へのキー入力として送る" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.subscribe]]
+topic       = "button.in.key.*"
+kind        = "button"
+label       = "Key slots"
+label_i18n  = { ja = "キースロット" }
+dynamic     = true
+expect_peer = "none"
+reason      = "To receive input for the registered key slots and send the actual key presses. Only registered slots are declared."
+reason_i18n = { ja = "登録したキースロットへの入力を受け取り、実際のキー送信を行うため。宣言するのは登録したスロットだけ" }
+
+[[links.subscribe]]
+topic       = "cmd.in.key_output.slots"
+kind        = "cmd"
+label       = "Key Output commands"
+label_i18n  = { ja = "キー出力への操作" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "state.out.key_output.slots"
+kind        = "state"
+label       = "Key slot current values"
+label_i18n  = { ja = "キースロットの現在値" }
+rate_hz     = 1
+expect_peer = "none"

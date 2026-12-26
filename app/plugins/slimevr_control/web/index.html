@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>SlimeVR Control</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .head-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap); }
+  /* 操作ビューのプロファイルは1個1行に出す(§8.1) */
+  .stack { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap); }
+  .stack button { text-align: left; }
+  /* VR内からコントローラのスティックで押すボタン。文字も当たり判定も既定の1.5倍にする(§8.1)。
+     文字サイズは --font-head の倍数で表す(plugin/09_webview_ui/README.md §3.1) */
+  .big { min-height: calc(var(--hit-min) * 1.5); padding: 0 1.25rem;
+    font-size: calc(var(--font-head) * 1.25); font-weight: 700; }
+  /* リセットは「項目名 | ボタン」の2行(§8.1)。カードの見出しは置かない。
+     ボタンは横3つで幅を等分し、右ペインの余りをそのまま当たり判定にする(§8.1) */
+  .reset-grid { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap) var(--pad);
+    align-items: center; }
+  /* 幅が足りるあいだは横3つに等分され、足りなくなると2つずつに折り返す。
+     プリセット(675/900/1125px)を見た分岐は書かない(plugin/09_webview_ui/README.md §3) */
+  .reset-grid .row { display: grid; gap: var(--gap);
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+  /* 待機中は、押した種類のボタンがあった位置に残り秒数を出す(§8.1)。
+     ボタンと同じ高さ・同じ文字の大きさにして、そこが押せなくなったことを見て分かるようにする */
+  .reset-wait { display: flex; align-items: center; justify-content: center;
+    min-height: calc(var(--hit-min) * 1.5); border: 1px dashed var(--status-warn);
+    border-radius: var(--radius); font-size: calc(var(--font-head) * 1.25); font-weight: 700; }
+  /* 「全身・足のみ」と「ボディ・足のみ」は2枠ぶんなので、残り秒数も2枠にまたがる。
+     隣の [リセット削除] が横へずれない */
+  #rw-full, #rw-mounting { grid-column: span 2; }
+  .tracker-row { display: grid; grid-template-columns: 1fr max-content max-content max-content; gap: var(--gap);
+    align-items: center; min-height: var(--row-height); border-bottom: 1px solid var(--border); }
+  .tracker-row:last-child { border-bottom: 0; }
+  .tracker-row .sub { color: var(--text-muted); font-size: var(--font-small); }
+  .list-row { display: grid; grid-template-columns: max-content max-content 1fr max-content; gap: var(--gap);
+    align-items: center; padding: 0.25rem 0; border-bottom: 1px solid var(--border); }
+  .list-row:last-child { border-bottom: 0; }
+  /* 適用中のプロファイルは、行の色は変えずに太字と「= 適用中 =」で示す(§8.2) */
+  .list-row .bold { font-weight: 700; }
+  /* 編集中の行は「編集」ボタンを選択状態にする(§8.2) */
+  .list-row button.on { background: var(--bg); color: var(--accent); border-color: var(--accent); font-weight: 700; }
+  .num { display: inline-block; min-width: 2rem; text-align: center; font-weight: 700; }
+  .slot { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--pad); margin-bottom: var(--gap); }
+  .slot.off { opacity: 0.55; }
+  /* 編集: 名前の行と最初のトラッカーの間を空ける(§8.2) */
+  .editor-head { margin-bottom: calc(var(--pad) * 2); }
+  /* 向きを選ぶところは、トラッカー名の行と同じ高さから始めて上まで使う(§8.2) */
+  .slot-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--pad); }
+  .slot-main { flex: 1 1 16rem; min-width: 0; max-width: 26rem; }
+  .editor-head input { flex: 1 1 12rem; max-width: 24rem; }
+  /* 向きを選ぶところは枠で囲ってスロットの右側に置き、左に何を選ぶのかを添える(§8.2) */
+  .mount-area { flex: 0 0 auto; display: flex; align-items: center; gap: var(--gap);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: var(--gap); }
+  .steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--gap); }
+  .steps button { min-width: var(--hit-min); padding: 0; }
+  /* 角度のダイヤル(調整ビュー)。8方向を横に3つ並べるので小さめに作る。
+     当たり判定は36px以上を確保し、ドラッグでは操作させない(core/10_ui_layout.md §6)。
+     数字は幅の決まった短い文字列なので --font-micro を使ってよい(plugin/09_webview_ui/README.md §3.2) */
+  .dial-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--gap); }
+  /* 軸ごとに枠を分けて横に3つ並べる(§8.3)。幅は3等分して右ペインを使い切り、
+     円はその中いっぱいに描く(右ペイン幅のプリセットが変わっても同じ見え方になる) */
+  .dial-cell { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center;
+    gap: var(--gap); padding: var(--gap); background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); }
+  .dial { position: relative; width: 100%; max-width: 18rem; aspect-ratio: 1 / 1; }
+  .dial .seg { position: absolute; transform: translate(-50%, -50%); width: 2.75rem; height: 2.75rem; padding: 0;
+    border-radius: 50%; font-size: var(--font-small); }
+  .dial .seg.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 700; }
+  /* 中心から外へ伸びる指針。内側は中央の円が覆うので、中央の円と当たり判定の間だけが線として見える。
+     長さ(32%)は当たり判定の内側(42% - 半径9.4%)の手前で止める */
+  .dial .needle { position: absolute; left: 50%; top: 50%; width: 0.5rem; height: 32%;
+    transform-origin: 50% 100%; background: var(--accent); border-radius: 0.25rem; }
+  .dial .centre { position: absolute; inset: 26%; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 0.25rem; border: 1px solid var(--border); border-radius: 50%; background: var(--bg); }
+  .dial .centre .big { font-size: var(--font-head); font-weight: 700; }
+  /* 向きを選ぶ扇(プロファイル編集)。8方向を円の周りに置き、中央に選んだ方向の名前を出す(§8.2) */
+  .fan { position: relative; width: 11rem; height: 11rem; }
+  .fan .sector { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; background: var(--surface-alt); }
+  .fan .sector:hover { background: var(--surface-hover); }
+  .fan .sector.on { background: var(--accent); color: var(--accent-text); font-weight: 700; }
+  .fan .sector span { position: absolute; transform: translate(-50%, -50%);
+    font-size: var(--font-small); white-space: nowrap; }
+  .fan .centre { position: absolute; inset: 2.75rem; display: flex; align-items: center; justify-content: center;
+    padding: 0 0.25rem; text-align: center; font-size: var(--font-small);
+    border: 1px solid var(--border); border-radius: 50%; background: var(--bg); }
+  .rules-table td, .rules-table th { white-space: normal; }
+  .rules-table td.act { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; padding: 0.25rem 0.5rem; }
+  .rules-table input[type="text"] { width: 100%; min-width: 8rem; }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="profiles" data-t="view.profiles"></button>
+  <button data-view="adjust" data-t="view.adjust"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<!-- ============================ 操作 ============================ -->
+<!-- 並び順は リセット → プロファイル → 接続状況 → その他 → トラッカー(§8.1)。
+     VRから最も多く押すものを上に置く -->
+<section id="view-basic">
+  <div class="card">
+    <!-- リセット / マウントリセットの2行。項目名が何のリセットかを言うので、カードの見出しは置かない(§8.1) -->
+    <div class="reset-grid">
+      <span data-t="reset.row.reset"></span>
+      <!-- 残り秒数は、待っている種類のボタンがあった位置に出す(§8.1)。
+           そのためヨーとフルで span を分け、それぞれのボタンの直後に置く -->
+      <span class="row">
+        <button id="rb-yaw-all" class="big" data-t="reset.button.yaw"></button>
+        <span id="rw-yaw" class="msg-warn reset-wait" hidden></span>
+        <button id="rb-full-all" class="big" data-t="reset.button.all"></button>
+        <button id="rb-full-feet" class="big" data-t="reset.button.feet"></button>
+        <span id="rw-full" class="msg-warn reset-wait" hidden></span>
+      </span>
+      <span data-t="reset.row.mounting"></span>
+      <span class="row">
+        <button id="rb-mounting-body" class="big" data-t="reset.button.body"></button>
+        <button id="rb-mounting-feet" class="big" data-t="reset.button.feet"></button>
+        <span id="rw-mounting" class="msg-warn reset-wait" hidden></span>
+        <button id="clear-mounting" class="big" data-t="button.clear_mounting"></button>
+      </span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 data-t="head.profiles"></h3>
+    <div id="quick" class="stack" style="margin-top: var(--gap)"></div>
+  </div>
+
+  <div class="card">
+    <div class="head-line">
+      <span class="state"><span id="dot" class="dot"></span><span id="conn"></span></span>
+      <span id="server" class="small muted"></span>
+    </div>
+    <p id="osc-line" class="small muted" style="margin: var(--gap) 0 0" hidden></p>
+    <p id="warn" class="small msg-warn" style="margin: var(--gap) 0 0" hidden></p>
+    <p id="paused-line" class="small msg-warn" style="margin: var(--gap) 0 0" data-t="label.paused" hidden></p>
+    <p id="action" class="small muted" style="margin: var(--gap) 0 0"></p>
+  </div>
+
+  <div class="card">
+    <h3 data-t="head.other"></h3>
+    <div class="row" style="margin-top: var(--gap)">
+      <button id="pause"></button>
+      <button id="clear-drift" data-t="button.clear_drift"></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span data-t="head.trackers"></span> <span id="tracker-count" class="muted"></span></h3>
+    <div id="trackers" style="margin-top: var(--gap)"></div>
+  </div>
+</section>
+
+<!-- ========================== プロファイル ========================== -->
+<section id="view-profiles" hidden>
+  <div class="card">
+    <div id="profile-list"></div>
+    <div class="row" style="margin-top: var(--gap)">
+      <button id="save-current" class="primary" data-t="button.save_current"></button>
+      <span id="profile-msg" class="small"></span>
+    </div>
+  </div>
+  <div id="editor"></div>
+</section>
+
+<!-- ============================== 調整 ============================== -->
+<section id="view-adjust" hidden>
+  <!-- 調整できるのは適用中のプロファイルに載っているトラッカーだけ。保存先もそのプロファイルに限る(§8.3) -->
+  <div class="card" id="adjust-head">
+    <div class="row">
+      <span data-t="label.tracker"></span><select id="adjust-tracker"></select>
+      <span id="adjust-base" class="small muted"></span>
+      <span id="adjust-msg" class="small msg-ok"></span>
+    </div>
+  </div>
+  <p class="card small muted" id="adjust-empty" data-t="adjust.need_profile" hidden></p>
+  <div id="adjust-body" class="dial-row"></div>
+</section>
+
+<!-- ============================ 設定 ============================ -->
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+  <div class="card">
+    <h3 data-t="head.connection"></h3>
+    <div class="grid" id="set-connection" style="margin-top: var(--gap)"></div>
+    <label class="check"><input id="set-verify" type="checkbox"><span data-t="label.verify"></span></label>
+  </div>
+  <div class="card">
+    <h3 data-t="head.reset"></h3>
+    <div class="grid" id="set-reset" style="margin-top: var(--gap)"></div>
+  </div>
+  <div class="card">
+    <h3 data-t="head.osc"></h3>
+    <p id="osc-state" class="small" style="margin: var(--gap) 0"></p>
+    <label class="check"><input id="set-osc" type="checkbox"><span data-t="label.osc_enabled"></span></label>
+    <div class="grid" id="set-osc-times" style="margin-top: var(--gap)"></div>
+    <table class="rules-table" style="margin-top: var(--gap)">
+      <thead><tr>
+        <th data-t="col.param"></th><th style="width: 5rem" data-t="col.type"></th>
+        <th style="width: 7rem" data-t="col.trigger"></th><th data-t="col.action"></th>
+        <th style="width: 5rem" data-t="col.seen"></th>
+        <th style="width: 5rem" data-t="col.last"></th><th style="width: 3rem"></th>
+      </tr></thead>
+      <tbody id="rules"></tbody>
+    </table>
+    <div class="row" style="margin-top: var(--gap)"><button id="add-rule" data-t="button.add_rule"></button></div>
+    <p class="small muted" data-t="note.osc_apply_only"></p>
+  </div>
+  <div class="row">
+    <button id="defaults" data-t="button.defaults"></button>
+    <span id="save-msg" class="small muted"></span>
+  </div>
+</section>
+
+<!-- ========================= 使い方・情報 ========================= -->
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>websocket-client</td><td>Apache-2.0</td></tr>
+      <tr><td>flatbuffers</td><td>Apache-2.0</td></tr>
+      <tr><td>SolarXR Protocol</td><td>Apache-2.0 / MIT</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+"use strict";
+let strings = {}, lang = null, last = null, form = null;
+let edit = null;                 // プロファイル編集中の状態 {index, profile}
+let adjust = null;               // 調整中の状態 {key, mount, original}
+
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const bp = (name) => strings["bp." + name] ? t("bp." + name) : name;
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== "") e.textContent = text; return e; };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const deg = (n) => (n > 0 ? "+" : "") + (Math.round(n * 10) / 10) + "°";
+const clock = (epoch) => new Date(epoch * 1000).toTimeString().slice(0, 5);
+
+// mount_math.py と同じ向き付け(後ろ=0°, 前=180°, 左=90°, 右=-90°)
+const PRESET_YAW = {BACK: 0, BACK_LEFT: 45, LEFT: 90, FRONT_LEFT: 135, FRONT: 180,
+                    FRONT_RIGHT: -135, RIGHT: -90, BACK_RIGHT: -45};
+const PRESET_ORDER = ["BACK", "BACK_LEFT", "LEFT", "FRONT_LEFT", "FRONT", "FRONT_RIGHT", "RIGHT", "BACK_RIGHT"];
+const AXES = ["yaw", "pitch", "roll"];
+const DIAL_STEP = 45;                     // ダイヤルは8方向(§5.6)
+const CIRCLED = "①②③④⑤⑥⑦⑧";        // OSC の番号 = 一覧の並び順(§5.8)
+const oscNumber = (i) => (i < CIRCLED.length ? i + 1 : null);
+const norm180 = (d) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d; };
+const nearestPreset = (yaw) => PRESET_ORDER.reduce((a, b) =>
+  Math.abs(norm180(yaw - PRESET_YAW[a])) <= Math.abs(norm180(yaw - PRESET_YAW[b])) ? a : b);
+// 8方向ちょうどではない = 調整ビューで動かした状態(§5.5)
+const hasOffset = (m) => AXES.some((a) => Math.abs(m.offset_deg[a]) > 1e-6);
+const totalYaw = (m) => norm180(PRESET_YAW[m.preset] + m.offset_deg.yaw);
+const setTotalYaw = (m, yaw) => { const p = nearestPreset(yaw);
+  return {preset: p, offset_deg: {...m.offset_deg, yaw: norm180(yaw - PRESET_YAW[p])}}; };
+
+function showView(name) {
+  for (const b of document.querySelectorAll("nav.views > button[data-view]")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== "view-" + name;
+  if (name === "settings" && last) { form = clone(last.config); buildSettings(); }
+  if (name === "profiles") { edit = null; renderProfiles(); }
+  if (name === "adjust") renderAdjust();
+}
+for (const b of document.querySelectorAll("nav.views > button[data-view]")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  renderUsage($("usage"), strings);
+  if (last) render(last);
+}
+
+// ---------------------------------------------------------------- 操作
+function trackerName(tr) { return tr.custom_name || tr.auto_name || tr.key; }
+
+// 1秒ごとに呼ばれる描画は、要素を使い回して変わった文字だけ書く(plugin/09_webview_ui/rendering.md §1)。
+// 押したときの値は closure ではなく dataset から読む(行が別のデータに使い回されるため)。
+function renderQuick(s) {
+  syncList($("quick"), s.profiles, t("empty.profiles"),
+    () => {
+      const b = el("button", "big");
+      b.onclick = () => post("/api/command", {op: "apply_profile", args: {name: b.dataset.name}});
+      return b;
+    },
+    (b, p, i) => {
+      setData(b, "name", p.name);
+      setText(b, (oscNumber(i) ? CIRCLED[i] + " " : "") + p.name);
+      setClass(b, "big" + (s.profile && s.profile.index === i ? " on" : ""));
+      setDisabled(b, !s.connected);
+    });
+}
+
+// リセットの行(§8.1)。「ボディ」は足を除いた全部位、「全身」はサーバーに任せる(§5.7)
+const RESET_KINDS = ["full", "yaw", "mounting"];
+const RESET_BUTTONS = [["yaw", "all"], ["full", "all"], ["full", "feet"],
+                       ["mounting", "body"], ["mounting", "feet"]];
+for (const [kind, where] of RESET_BUTTONS) {
+  $("rb-" + kind + "-" + where).onclick =
+    () => post("/api/command", {op: "reset", args: {type: kind, target: where}});
+}
+
+// 行は作り置きなので、ここでは文字と出し隠しだけを書き換える(plugin/09_webview_ui/rendering.md §1)。
+// 遅延はサーバーが数えている(VR内でも合図が出る)ので、残り秒数を出すだけにする。
+// 待っている種類のボタンだけを残り秒数に差し替えるので、どれを待っているかは位置で分かる。
+// 同じ行の他のボタンは出したまま押せなくする(§8.1)
+function renderResetControls(s) {
+  for (const kind of RESET_KINDS) {
+    const waiting = !!(s.wait && s.wait.kind === kind);
+    setHidden($("rw-" + kind), !waiting);
+    setText($("rw-" + kind), waiting ? t("label.counting", {sec: s.wait.left}) : "");
+  }
+  for (const [kind, where] of RESET_BUTTONS) {
+    const b = $("rb-" + kind + "-" + where);
+    setHidden(b, !!(s.wait && s.wait.kind === kind));
+    setDisabled(b, !s.connected || !!s.wait);
+  }
+}
+
+function renderTrackers(s) {
+  const list = s.trackers.filter((x) => x.is_imu);
+  setText($("tracker-count"), list.length ? "(" + list.length + ")" : "");
+  syncList($("trackers"), list, t("empty.trackers"),
+    () => {
+      const row = el("div", "tracker-row");
+      const name = el("div");
+      row._name = el("span");
+      row._part = el("div", "sub");
+      name.append(row._name, row._part);
+      row._mount = el("span", "small");
+      row._battery = el("span", "small muted");
+      row._dot = el("span", "dot");
+      row.append(name, row._mount, row._battery, row._dot);
+      return row;
+    },
+    (row, x) => {
+      setText(row._name, trackerName(x));
+      setText(row._part, bp(x.body_part));
+      setText(row._mount, t("preset." + x.mount.preset) + " " + deg(x.yaw) +
+        (x.custom ? " (" + t("label.custom_mount") + ")" : ""));
+      setText(row._battery, x.battery === null ? "—" : Math.round(x.battery * 100) + "%");
+      setClass(row._dot, "dot" + (x.status === "OK" ? " ok" : ""));
+      setAttr(row._dot, "title", x.status === "OK" ? "" : t("label.disconnected"));
+    });
+}
+
+// ------------------------------------------------------------ プロファイル
+// プロファイルの一覧は、この画面を出している間 毎秒描き直される。行は使い回し、
+// 押した行の位置は dataset から読む(plugin/09_webview_ui/rendering.md §1)。
+const profileIndex = (row) => Number(row.dataset.i);
+
+function makeProfileRow() {
+  const row = el("div", "list-row");
+  const move = el("span", "row");
+  row._up = el("button", "", "▲");
+  row._up.onclick = () => profileAction({action: "move", index: profileIndex(row), by: -1});
+  row._down = el("button", "", "▼");
+  row._down.onclick = () => profileAction({action: "move", index: profileIndex(row), by: 1});
+  move.append(row._up, row._down);
+  row._num = el("span", "num");
+  const name = el("span");
+  row._name = el("span");
+  row._count = el("span", "small muted");
+  row._active = el("span", "small");
+  name.append(row._name, row._count, row._active);
+  const buttons = el("span", "row");
+  row._edit = el("button");
+  // 編集ボタンは押すたびに開く/閉じるを切り替える。開いている行は選択状態にする(§8.2)
+  row._edit.onclick = () => {
+    const i = profileIndex(row);
+    edit = (edit && edit.index === i) ? null : {index: i, profile: clone(last.profiles[i])};
+    renderProfiles();
+  };
+  row._copy = el("button");
+  row._copy.onclick = () => profileAction({action: "duplicate", index: profileIndex(row)});
+  row._del = el("button", "danger");
+  // 行の中に確認を差し込むと桁割りが崩れるので、画面全体を覆って確認する(plugin/09_webview_ui/views.md §1.1.2)。
+  // 行は使い回されるため、押した時点の位置と名前を控えてから開く。
+  row._del.onclick = () => {
+    const index = profileIndex(row), name = row.dataset.name;
+    confirmOverlay(t("confirm.delete", {name}), t("confirm.ok"), t("button.cancel"),
+                   () => profileAction({action: "delete", index}));
+  };
+  buttons.append(row._edit, row._copy, row._del);
+  row.append(move, row._num, name, buttons);
+  return row;
+}
+
+function fillProfileRow(row, p, i) {
+  const active = !!(last.profile && last.profile.index === i);
+  setData(row, "i", String(i));
+  setData(row, "name", p.name);
+  setAttr(row._up, "aria-label", t("button.up"));
+  setAttr(row._down, "aria-label", t("button.down"));
+  setText(row._num, oscNumber(i) ? String(oscNumber(i)) : "—");
+  setText(row._name, p.name);
+  setClass(row._name, active ? "bold" : "");
+  setText(row._count, "  " + t("label.count", {n: Object.keys(p.slots).length}));
+  // 適用中は行の色を変えず、太字と文字で示す(§8.2)
+  setText(row._active, active ? "  " + t("label.applied") : "");
+  setClass(row._active, "small" + (active ? " bold" : ""));
+  setClass(row._edit, edit && edit.index === i ? "on" : "");
+  setText(row._edit, t("button.edit"));
+  setText(row._copy, t("button.duplicate"));
+  setText(row._del, t("button.delete"));
+}
+
+function renderProfiles() {
+  if (!last) return;
+  const s = last;
+  syncList($("profile-list"), s.profiles, t("empty.profiles"), makeProfileRow, fillProfileRow);
+  renderEditor();
+}
+
+async function profileAction(body) {
+  const r = await post("/api/profiles", body);
+  const failed = strings["error." + r.error] ? t("error." + r.error) : String(r.error || "");
+  $("profile-msg").textContent = r.ok ? t("saved") : failed;
+  $("profile-msg").className = "small " + (r.ok ? "muted" : "msg-error");
+  if (r.ok) { edit = null; await poll(); renderProfiles(); }
+}
+
+// 編集した内容は設定ビューと同じように自動保存する(保存・取り消しボタンを置かない。§8.2)。
+// 一覧と違って編集画面は毎秒描き直さないので、入力中に組み直されることはない
+const profileSaver = autoSaver(async () => {
+  if (!edit) return;
+  const r = await post("/api/profiles", {action: "update", index: edit.index, profile: edit.profile});
+  setClass($("profile-msg"), "small " + (r.ok ? "muted" : "msg-error"));
+  flashSaved($("profile-msg"), r.ok ? t("saved") : t("error.not_connected"));
+});
+
+function renderEditor() {
+  const box = $("editor");
+  if (!edit) { box.replaceChildren(); return; }
+  const p = edit.profile;
+  const card = el("div", "card");
+  // 名前の行の右端に閉じるボタンを置く。一覧の編集ボタンでも閉じられる(§8.2)
+  const head = el("div", "editor-head");
+  const name = el("input"); name.type = "text"; name.value = p.name;
+  name.oninput = () => { p.name = name.value; profileSaver.later(); };
+  const close = el("button", "", "×");
+  setAttr(close, "aria-label", t("button.close"));
+  close.onclick = () => { edit = null; renderProfiles(); };
+  const nameRow = el("div", "row");
+  nameRow.append(el("span", "", t("label.name")), name, el("span", "spacer"), close);
+  head.append(nameRow);
+  card.append(head);
+
+  const connected = new Map((last.trackers || []).map((x) => [x.key, x]));
+  for (const [key, slot] of Object.entries(p.slots)) {
+    const live = connected.get(key);
+    const slotBox = el("div", "slot" + (live ? "" : " off"));
+    const title = el("div", "row");
+    title.append(el("strong", "", slot.custom_name || slot.auto_name || key),
+                 el("span", "small muted", key + (live ? "" : "  " + t("label.disconnected"))));
+
+    // 部位 → カスタム名 の順。取り付け角度は項目名の下にまとめて出す(§8.2)
+    const fields = el("div");
+    const line1 = el("div", "row");
+    const part = el("select");
+    for (const name2 of ["NONE", ...last.body_parts]) {
+      const o = el("option", "", name2 === "NONE" ? t("label.unassigned") : bp(name2));
+      o.value = name2; part.appendChild(o);
+    }
+    part.value = slot.body_part;
+    part.onchange = () => { slot.body_part = part.value; profileSaver.now(); };
+    line1.append(el("span", "", t("label.body_part")), part);
+
+    const line2 = el("div", "row");
+    const cname = el("input"); cname.type = "text"; cname.value = slot.custom_name;
+    cname.oninput = () => { slot.custom_name = cname.value; profileSaver.later(); };
+    line2.append(el("span", "", t("label.custom_name")), cname);
+
+    const line3 = el("div", "row");
+    const mountValue = el("span", "mono");
+    line3.append(el("span", "", t("label.mount")), mountValue);
+    fields.append(line1, line2, line3);
+
+    // 向きは円の周りの8方向の扇で選ぶ。中央には選んだ方向を出し、
+    // 調整ビューで付けたずれが残っているときは「カスタム」にする(§8.2)
+    const mountBox = el("div", "mount-area");
+    const fanBox = el("div");
+    mountBox.append(el("span", "small muted", t("label.mount_select")), fanBox);
+    const paintMount = () => {
+      const custom = hasOffset(slot.mount);
+      const fan = el("div", "fan");
+      for (const preset of PRESET_ORDER) {
+        const b = el("button", "sector" + (!custom && slot.mount.preset === preset ? " on" : ""));
+        b.style.clipPath = sectorShape(PRESET_YAW[preset]);
+        setAttr(b, "aria-label", t("preset." + preset));
+        const label = el("span", "", t("preset.short." + preset));
+        placeOnDial(label, PRESET_YAW[preset], 34);
+        b.append(label);
+        // 方向を選び直したら、調整ビューで付けたずれは捨てて8方向ちょうどにする
+        b.onclick = () => {
+          slot.mount = {preset, offset_deg: {yaw: 0, pitch: 0, roll: 0}};
+          paintMount();
+          profileSaver.now();
+        };
+        fan.append(b);
+      }
+      fan.append(el("div", "centre", custom ? t("label.custom_mount") : t("preset." + slot.mount.preset)));
+      fanBox.replaceChildren(fan);
+      setText(mountValue, mountText(slot.mount));
+    };
+    paintMount();
+
+    // 向きを選ぶ枠は、トラッカー名の行と並べて上から使う(§8.2)
+    const main = el("div", "slot-main");
+    main.append(title, fields);
+    const body = el("div", "slot-body");
+    body.append(main, mountBox);
+    slotBox.append(body);
+    card.append(slotBox);
+  }
+
+  box.replaceChildren(card);
+}
+
+// ---------------------------------------------------------------- 調整
+// 上を前向き(180°)、下を後ろ向き(0°)にした、自分を後ろから見た配置。左向き(90°)が画面の左に来る
+function placeOnDial(e, angle, radius = 42) {
+  const phi = (angle - 180) * Math.PI / 180;
+  e.style.left = (50 + radius * Math.sin(phi)) + "%";
+  e.style.top = (50 - radius * Math.cos(phi)) + "%";
+}
+// 中心から外へ広がる扇1枚の形。両端を少し削って、隣の扇との境目を見えるようにする
+function sectorShape(angle) {
+  const points = ["50% 50%"];
+  for (let a = angle - 21; a <= angle + 21.01; a += 3.5) {
+    const phi = (a - 180) * Math.PI / 180;
+    points.push((50 + 50 * Math.sin(phi)).toFixed(2) + "% " + (50 - 50 * Math.cos(phi)).toFixed(2) + "%");
+  }
+  return "polygon(" + points.join(", ") + ")";
+}
+// 角度は取り付け位置からの相対ではなく絶対値で出す。ヨーはプリセットを含めた向き(§5.5)
+const axisAngle = (m, axis) => (axis === "yaw" ? totalYaw(m) : m.offset_deg[axis]);
+const mountText = (m) => AXES.map((a) => t("axis." + a) + " " + deg(axisAngle(m, a))).join("   ");
+
+// 適用中のプロファイル(無ければ null)。調整できる相手も保存先もこれに限る(§8.3)
+function activeProfile(s) {
+  if (!s.profile || !(s.profile.index >= 0)) return null;
+  const profile = s.profiles[s.profile.index];
+  return profile ? {index: s.profile.index, profile} : null;
+}
+
+function setAdjustTarget(key) {
+  const tr = (last.trackers || []).find((x) => x.key === key);
+  adjust = tr ? {key, mount: clone(tr.mount)} : null;
+}
+
+// 押すたびにサーバーへ即時反映し、適用中のプロファイルへも保存する(保存ボタンを置かない。§8.3)
+async function applyMount() {
+  const r = await post("/api/mount", {key: adjust.key, mount: adjust.mount});
+  setClass($("adjust-msg"), "small " + (r.ok ? "msg-ok" : "msg-error"));
+  flashSaved($("adjust-msg"), r.ok ? (r.saved ? t("saved") : "") : t("error.not_connected"));
+  renderAdjust();
+}
+
+function renderAdjust() {
+  if (!last) return;
+  const s = last;
+  const body = $("adjust-body");
+  const active = activeProfile(s);
+  setHidden($("adjust-head"), !active);
+  setHidden($("adjust-empty"), !!active);
+  if (!active) {
+    adjust = null;
+    body.replaceChildren();
+    return;
+  }
+
+  const trackers = s.trackers.filter((x) => x.is_imu && active.profile.slots[x.key]);
+  if (adjust && !trackers.some((x) => x.key === adjust.key)) adjust = null;
+  if (!adjust && trackers.length) setAdjustTarget(trackers[0].key);
+
+  const select = $("adjust-tracker");
+  select.replaceChildren(...trackers.map((x) => {
+    const o = el("option", "", trackerName(x) + " / " + bp(x.body_part));
+    o.value = x.key;
+    return o;
+  }));
+  if (adjust) select.value = adjust.key;
+  select.onchange = () => { setAdjustTarget(select.value); renderAdjust(); };
+
+  if (!adjust) {
+    $("adjust-base").textContent = "";
+    body.replaceChildren(el("span", "small muted", t("empty.trackers")));
+    return;
+  }
+  $("adjust-base").textContent = t("label.base") + ": " + t("preset." + adjust.mount.preset);
+
+  // 軸ごとに枠を分けた3つのダイヤルを横に並べる(§8.3)
+  body.replaceChildren(dialCell("yaw"), dialCell("pitch"), dialCell("roll"));
+}
+
+// 1軸ぶんのダイヤル。8方向の区切りを押すとその向きへ一度で飛ぶ。下に細かい調整のボタンを置く
+function dialCell(axis) {
+  const cell = el("div", "dial-cell");
+  const dial = el("div", "dial");
+  const value = axisAngle(adjust.mount, axis);
+  // norm180() は -180 を 180 にするので、区切りも -135〜180 で持つ。
+  // 光らせるのはちょうどその角度のときだけ。途中の角度は指針が指す
+  for (let a = -180 + DIAL_STEP; a <= 180; a += DIAL_STEP) {
+    const b = el("button", "seg" + (Math.abs(norm180(a - value)) < 0.05 ? " on" : ""), String(a));
+    placeOnDial(b, a);
+    b.onclick = () => {
+      if (axis === "yaw") adjust.mount = setTotalYaw(adjust.mount, a);
+      else adjust.mount.offset_deg[axis] = a;
+      applyMount();
+    };
+    dial.append(b);
+  }
+  // 指針は中央の円より先に足す。内側は中央の円が覆い、外周の手前だけが線として見える
+  const needle = el("div", "needle");
+  needle.style.transform = "translate(-50%, -100%) rotate(" + (value - 180) + "deg)";
+  const centre = el("div", "centre");
+  centre.append(el("div", "big", deg(value)), el("div", "small muted", t("axis." + axis)));
+  dial.append(needle, centre);
+
+  const fine = el("div", "steps");
+  fine.append(stepButton(axis, -5, "<<"), stepButton(axis, -1, "<"),
+              stepButton(axis, 1, ">"), stepButton(axis, 5, ">>"));
+  cell.append(dial, fine);
+  return cell;
+}
+// > で1度、>> で5度動かす(§5.6)
+function stepButton(axis, delta, text) {
+  const b = el("button", "", text);
+  setAttr(b, "aria-label", t(delta > 0 ? "button.nudge_plus" : "button.nudge_minus", {deg: Math.abs(delta)}));
+  b.onclick = () => { adjust.mount.offset_deg[axis] = norm180(adjust.mount.offset_deg[axis] + delta); applyMount(); };
+  return b;
+}
+
+// ---------------------------------------------------------------- 設定
+// 設定は変更した時点で保存する(セーブボタンを置かない。plugin/09_webview_ui/views.md §1.1)
+const saver = autoSaver(async () => {
+  const r = await post("/api/config", {config: form});
+  flashSaved($("save-msg"), r.ok ? t("saved") : "");
+});
+
+function stepper(obj, key, step, min, max) {
+  const wrap = el("span", "stepper");
+  const i = el("input"); i.type = "number"; i.step = step; i.min = min; i.max = max; i.value = obj[key];
+  const set = (v) => { v = Math.min(max, Math.max(min, Math.round(v * 10) / 10)); i.value = v; obj[key] = v; saver.now(); };
+  const minus = el("button", "", "-"); minus.onclick = () => set(Number(i.value) - step);
+  minus.setAttribute("aria-label", t("button.decrease"));
+  const plus = el("button", "", "+"); plus.onclick = () => set(Number(i.value) + step);
+  plus.setAttribute("aria-label", t("button.increase"));
+  i.onchange = () => { const v = parseFloat(i.value); if (!Number.isNaN(v)) set(v); };
+  wrap.append(minus, i, plus);
+  return wrap;
+}
+function rows(container, pairs) { container.replaceChildren(...pairs.flatMap(([k, c]) => [el("span", "", t(k)), c])); }
+
+function buildSettings() {
+  const url = el("input"); url.type = "text"; url.value = form.server_url; url.style.width = "100%";
+  url.oninput = () => { form.server_url = url.value; saver.later(); };   // 入力が止まってから保存する
+  rows($("set-connection"), [["label.server_url", url]]);
+  $("set-verify").checked = form.verify_after_apply;
+  $("set-verify").onchange = () => { form.verify_after_apply = $("set-verify").checked; saver.now(); };
+
+  const delays = el("span", "row");
+  for (const kind of ["yaw", "full", "mounting"]) {
+    delays.append(el("span", "", t("reset." + kind)), stepper(form.reset_delay_s, kind, 1, 0, 10));
+  }
+  rows($("set-reset"), [["label.reset_delay", delays],
+                        ["label.reset_timeout", stepper(form, "reset_response_timeout_s", 1, 3, 60)]]);
+
+  $("set-osc").checked = form.osc.enabled;
+  $("set-osc").onchange = () => { form.osc.enabled = $("set-osc").checked; saver.now(); };
+  rows($("set-osc-times"), [["label.cooldown", stepper(form.osc, "cooldown_s", 0.5, 0, 10)],
+                            ["label.startup_ignore", stepper(form.osc, "startup_ignore_s", 0.5, 0, 10)]]);
+  buildRules();
+}
+
+function buildRules() {
+  const body = $("rules");
+  body.replaceChildren(...form.osc.rules.map((rule, i) => {
+    const tr = el("tr");
+    const tdParam = el("td");
+    const param = el("input"); param.type = "text"; param.value = "/avatar/parameters/" + rule.param;
+    param.oninput = () => {
+      rule.param = param.value.replace(/^\/?avatar\/parameters\//, "").replace(/^\//, "");
+      saver.later();
+    };
+    tdParam.append(param);
+
+    const tdType = el("td");
+    const type = el("select");
+    for (const k of ["bool", "int", "float"]) { const o = el("option", "", k); o.value = k; type.append(o); }
+    type.value = rule.type; type.onchange = () => { rule.type = type.value; saver.now(); };
+    tdType.append(type);
+
+    const tdTrigger = el("td");
+    const trig = el("select");
+    for (const k of ["rise", "changed", "value"]) { const o = el("option", "", t("trigger." + k)); o.value = k; trig.append(o); }
+    trig.value = rule.trigger; trig.onchange = () => { rule.trigger = trig.value; saver.now(); };
+    tdTrigger.append(trig);
+
+    const tdAct = el("td", "act");
+    const op = el("select");
+    for (const k of ["apply_profile", "reset", "clear_mounting", "pause_tracking", "clear_drift", "reload"]) {
+      const o = el("option", "", t("op." + k)); o.value = k; op.append(o);
+    }
+    op.value = rule.op;
+    op.onchange = () => {
+      rule.op = op.value;
+      rule.args = rule.op === "apply_profile" ? {number: "$value"}
+                : rule.op === "reset" ? {type: "yaw", target: "all"}
+                : rule.op === "pause_tracking" ? {paused: "$value"} : {};
+      buildRules();
+      saver.now();
+    };
+    tdAct.append(op);
+    if (rule.op === "apply_profile") {
+      const useValue = el("label", "check");
+      const box = el("input"); box.type = "checkbox"; box.checked = rule.args.number === "$value";
+      box.onchange = () => { rule.args = {number: box.checked ? "$value" : 1}; buildRules(); saver.now(); };
+      useValue.append(box, el("span", "small", t("args.value")));
+      tdAct.append(useValue);
+      if (rule.args.number !== "$value") {
+        const num = el("input"); num.type = "number"; num.min = 1; num.max = 8; num.style.width = "4.5rem";
+        num.value = rule.args.number || 1;
+        num.onchange = () => { rule.args = {number: parseInt(num.value, 10) || 1}; saver.now(); };
+        tdAct.append(num);
+      }
+    } else if (rule.op === "reset") {
+      const kind = el("select");
+      for (const k of ["yaw", "full", "mounting"]) { const o = el("option", "", t("reset." + k)); o.value = k; kind.append(o); }
+      kind.value = rule.args.type || "yaw";
+      kind.onchange = () => { rule.args = {...rule.args, type: kind.value}; saver.now(); };
+      const where = el("select");
+      for (const k of ["all", "feet", "body", "lower", "upper"]) { const o = el("option", "", t("target." + k)); o.value = k; where.append(o); }
+      where.value = rule.args.target || "all";
+      where.onchange = () => { rule.args = {...rule.args, target: where.value}; saver.now(); };
+      tdAct.append(kind, where);
+    }
+
+    const seen = last.osc.params[rule.param];
+    const tdSeen = el("td", "small " + (seen ? "msg-ok" : "muted"), seen ? t("osc.seen") : "—");
+    tdSeen.title = seen ? "" : t("osc.not_seen");
+    const tdLast = el("td", "small muted", last.osc_last[rule.param] ? clock(last.osc_last[rule.param]) : "—");
+    const tdDel = el("td");
+    const del = el("button", "danger", "×");
+    del.setAttribute("aria-label", t("button.delete"));
+    del.onclick = () => { form.osc.rules.splice(i, 1); buildRules(); saver.now(); };
+    tdDel.append(del);
+
+    tr.append(tdParam, tdType, tdTrigger, tdAct, tdSeen, tdLast, tdDel);
+    return tr;
+  }));
+}
+
+$("add-rule").onclick = () => {
+  form.osc.rules.push({enabled: true, param: "SlimeVR/NewParam", type: "bool", trigger: "rise",
+                       op: "reset", args: {type: "yaw", target: "all"}});
+  buildRules();
+  saver.now();
+};
+$("defaults").onclick = () => confirmInline($("defaults"), t("confirm.defaults"), t("confirm.ok"), t("button.cancel"),
+  async () => { await post("/api/config", {config: last.defaults}); await poll(); form = clone(last.config); buildSettings(); });
+$("save-current").onclick = () => profileAction({action: "save_current"});
+$("clear-mounting").onclick = () => post("/api/command", {op: "clear_mounting"});
+$("clear-drift").onclick = () => post("/api/command", {op: "clear_drift"});
+$("pause").onclick = () => post("/api/command", {op: "pause_tracking", args: {toggle: true}});
+
+// ---------------------------------------------------------------- 表示
+function oscText(osc) {
+  const bridge = t("osc.bridge." + osc.bridge);
+  return osc.bridge === "connected" ? bridge + " / " + t(osc.receiving ? "osc.receiving" : "osc.not_receiving") : bridge;
+}
+
+function renderOsc(s) {
+  setHidden($("osc-line"), !s.config.osc.enabled || s.osc.bridge === "unknown");
+  setText($("osc-line"), t("label.osc") + ": " + oscText(s.osc));
+  setText($("osc-state"), s.osc.bridge === "unknown" ? "" : oscText(s.osc));
+  setClass($("osc-state"), "small " + (s.osc.bridge !== "connected" ? "msg-warn" : s.osc.receiving ? "msg-ok" : "muted"));
+}
+
+function render(s) {
+  last = s;
+  setData(document.documentElement, "theme", s.theme === "light" ? "light" : "dark");
+  setText($("version"), s.version);
+  setClass($("dot"), "dot" + (!s.connected ? "" : s.warn ? " warn" : " ok"));
+  setText($("conn"), s.connected ? t("status.connected") : t("status.waiting"));
+  setText($("server"), s.connected && s.local_ip ? t("label.server") + " " + s.local_ip : "");
+  setHidden($("warn"), !s.warn);
+  setText($("warn"), s.warn || "");
+  setHidden($("paused-line"), !(s.connected && s.paused));
+  setText($("action"), s.last_action ? clock(s.last_action.at) + "  " + s.last_action.text : "");
+  setClass($("action"), "small " + (s.last_action && !s.last_action.ok ? "msg-error" : "muted"));
+  setText($("pause"), t(s.paused ? "button.resume" : "button.pause"));
+  setDisabled($("pause"), !s.connected);
+  setDisabled($("clear-drift"), !s.connected);
+  setDisabled($("clear-mounting"), !s.connected);
+
+  renderOsc(s);
+  renderQuick(s);
+  renderResetControls(s);
+  renderTrackers(s);
+  // 編集中・調整中に毎秒作り直すと入力欄からフォーカスが外れるので、中身が変わったときだけ描き直す
+  if (!$("view-profiles").hidden && !edit) renderProfiles();
+  if (!$("view-adjust").hidden) {
+    const sig = s.trackers.filter((x) => x.is_imu).map((x) => x.key + x.status).join("|") +
+                "/" + (s.profile ? s.profile.index + ":" + s.profile.name : "-");
+    if (sig !== adjustSig) { adjustSig = sig; renderAdjust(); }
+  }
+}
+let adjustSig = "";
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s);
+  } catch (e) {}
+}
+
+showView("basic");
+initToolSettings();
+loadStrings().then(poll);
+pollWhileVisible(poll, 1000);
+</script>
+</body>
+</html>

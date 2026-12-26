@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Video Streaming</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 16:9 の枠。配信サイズが変わっても枠の形は変えない(中身を contain で収める) */
+  .frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--bg);
+           border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+           display: flex; align-items: center; justify-content: center; }
+  .frame .placeholder { position: absolute; padding: 0 var(--pad); text-align: center; color: var(--text-muted); }
+  .frame .placeholder.msg-error { color: var(--status-error); }
+  .frame .live { position: absolute; top: var(--gap); left: var(--gap); padding: 0.125rem 0.5rem;
+                 border-radius: 999px; background: var(--notify-live); color: var(--accent-text);
+                 font-size: var(--font-small); font-weight: 700; }
+  /* プレビューと同じ枠に入れる配信の操作。開始と停止は1つのボタンで、色で見分ける(ui.md §1) */
+  #live-buttons { flex-wrap: nowrap; }
+  #live-buttons button { flex: 1 1 0; min-width: 4.5rem; min-height: 2.75rem; font-weight: 700;
+                         display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+                         white-space: nowrap; }
+  /* 幅の比は 配信開始・停止 2.5 / +30分 0.5 / 他 1。#live-buttons button より強くするため id を重ねる */
+  #live-buttons #btn-live { flex-grow: 2.5; min-width: max-content; color: var(--accent-text); }
+  #live-buttons #btn-extend { flex-grow: 0.5; min-width: 3.5rem; padding-left: 0.375rem; padding-right: 0.375rem; }
+  #btn-live[data-state="start"] { background: var(--status-ok); border-color: var(--status-ok); }
+  #btn-live[data-state="stop"] { background: var(--status-error); border-color: var(--status-error); }
+  #btn-live[data-state="start"] [data-when="stop"], #btn-live[data-state="stop"] [data-when="start"] { display: none; }
+  #live-timer { font-variant-numeric: tabular-nums; font-weight: 400; }
+  #btn-extend:disabled, #btn-copy-url:disabled { color: var(--text-disabled); }
+  /* 再生用URLを選ぶポップアップ(ui.md §1.4)。URL は折り返して全文を出す */
+  #url-pick-rows .row { flex-wrap: nowrap; margin-bottom: var(--gap); }
+  #url-pick-rows .mono { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  /* コピーしたことの知らせ。数秒で消える(ui.md §1.4) */
+  #toast { position: fixed; left: 50%; bottom: var(--pad); z-index: 20; transform: translateX(-50%);
+           padding: 0.375rem 0.875rem; border-radius: 999px; background: var(--surface); color: var(--text);
+           border: 1px solid var(--status-ok); font-size: var(--font-small); pointer-events: none; }
+  #toast.msg-error { border-color: var(--status-error); color: var(--status-error); }
+  /* ミュートは文字ではなくマークで示す。押している間は塗らず、枠とマークを太く赤くし、マークに斜線を重ねる(ui.md §1.1)。
+     枠は inset の影で太らせ、ボタンの大きさを変えない。切り替えられないときは赤いまま押せなくする */
+  #live-buttons #btn-mute, #live-buttons #btn-mute-audio { gap: 0.125rem; padding-left: 0.375rem; padding-right: 0.375rem; }
+  /* 幅の比は 配信ミュート 1.3 / 音ミュート 0.7(2つの合計は他の2つぶんのまま) */
+  #live-buttons #btn-mute { flex-grow: 1.3; min-width: max-content; }
+  #live-buttons #btn-mute-audio { flex-grow: 0.7; min-width: var(--hit-min); }
+  .mute-icon { width: 1.75rem; height: 1.75rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+               stroke-linecap: round; stroke-linejoin: round; }
+  .mute-icon .slash { display: none; }
+  /* 共有の common.css の button.on は背景を塗るので、背景はふだんのボタンと同じに戻す */
+  #btn-mute.on, #btn-mute-audio.on { background: var(--surface); color: var(--status-error); border-color: var(--status-error);
+                                     box-shadow: inset 0 0 0 2px var(--status-error); }
+  #btn-mute.on:hover, #btn-mute-audio.on:hover { background: var(--surface-hover); }
+  #btn-mute.on .mute-icon, #btn-mute-audio.on .mute-icon { stroke-width: 2.75; }
+  #btn-mute.on .slash, #btn-mute-audio.on .slash { display: inline; }
+  #btn-mute-audio.on:disabled { color: var(--status-error); opacity: 0.6; }
+  /* 配信ミュート中は音も無音なので、音ミュートのボタンを見せない。場所は空けたまま */
+  #live-buttons[data-muted="1"] #btn-mute-audio { visibility: hidden; }
+  /* 配信元が待機中の間は、どちらのミュートも効かないのでボタンを見せない。場所は空けたまま、他のボタンを動かさない */
+  #live-buttons[data-standby="1"] #btn-mute, #live-buttons[data-standby="1"] #btn-mute-audio { visibility: hidden; }
+  /* 音のレベルゲージ。動かすのは幅と色だけにする(09_webview_ui/rendering.md §1.3) */
+  #level { position: relative; height: 0.375rem; margin-top: var(--gap); overflow: hidden;
+           background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+  #level-fill { height: 100%; width: 0; background: var(--status-ok); transition: width 90ms linear; }
+  #level.loud #level-fill { background: var(--status-warn); }
+  #level.muted #level-fill { background: var(--text-disabled); }
+  #level.off { opacity: 0.45; }
+  #level.off #level-fill { background: var(--text-disabled); }
+  /* 配信元は縦2・横3。待機中が左上(初期選択) */
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+  .grid3 button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { padding: 0.125rem 0.5rem; border: 1px solid var(--border); border-radius: 999px; }
+  #command { margin: 0; padding: var(--gap); background: var(--bg); border: 1px solid var(--border);
+             border-radius: var(--radius); white-space: pre-wrap; word-break: break-all; max-height: 9rem;
+             overflow-y: auto; }
+  #log .line { display: flex; gap: var(--gap); align-items: baseline; padding: 0.125rem 0; }
+  #log .line .at { color: var(--text-muted); flex: none; }
+  #log .line .text { word-break: break-all; }
+  table.info td:first-child { width: 12rem; }
+  /* 動作状況の表。値は折り返して全文を出す(共通の表は1行で切り詰める)。折り返した行でも項目名は1行目にそろえる */
+  table.stats td { height: auto; padding: 0.3125rem 0.5rem; white-space: normal; overflow-wrap: anywhere;
+                   vertical-align: top; }
+  table.stats td:first-child { width: 40%; }
+  table.stats td:last-child { font-variant-numeric: tabular-nums; }
+  .grid.opts { grid-template-columns: max-content minmax(0, 1fr); }
+  /* 取り込めない理由は、配信元の欄の中で全幅に出す */
+  .grid.opts > .audio-note { grid-column: 1 / -1; margin: 0; }
+  .audio-note:empty { display: none; }
+  #opt-window p, #opt-file p, #opt-web p, #opt-standby p { margin: 0; }
+  /* ウィンドウの一覧。絵と題名のボタンを横3つずつ並べる(ui_source.md §1.1) */
+  #window-pick { margin-bottom: var(--pad); }
+  #window-pick-bar { justify-content: space-between; flex-wrap: nowrap; }
+  #opt-window #window-pick-note { margin-top: var(--gap); }
+  #window-pick-note:empty { display: none; }
+  .win-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); }
+  .win-grid button { display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; min-width: 0;
+                     padding: 0.375rem; text-align: left; }
+  .win-grid .thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000;
+                     border-radius: calc(var(--radius) / 2); }
+  .win-grid .thumb-none { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9;
+                          background: var(--bg); color: var(--text-muted); font-size: var(--font-small);
+                          border-radius: calc(var(--radius) / 2); }
+  .win-grid .title { font-size: var(--font-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* お気に入りの編集。行と行の間をあけて読みやすくする(ui_source.md §3) */
+  #fav-box { margin-top: var(--gap); }
+  #fav-box h4 { margin: 0; }
+  #fav-rows .row + .row { margin-top: 0.5rem; }
+  #fav-rows .row { gap: 0.5rem; }
+  /* 再生位置。押した位置へ飛べるので、ドラッグに頼らない([-60] などのボタンも併せて置く) */
+  #seek { width: 100%; height: var(--hit-min); accent-color: var(--accent); }
+  #play-buttons button { flex: 1 1 0; min-width: 4rem; }
+  /* 再生方法とフォルダの一覧(ui_source.md §2)。一覧は 10行ぶんで止め、はみ出すぶんは枠の中で縦に送る */
+  #play-modes { display: flex; flex-wrap: wrap; gap: var(--gap); }
+  #play-modes button { flex: 1 1 auto; }
+  #folder-bar { flex-wrap: nowrap; }
+  /* 長いパスは先頭を … で切る(中の bdi でパスの並びは左から右のまま) */
+  #folder-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  #folder-files { display: flex; flex-direction: column; gap: 2px; max-height: calc(10 * (var(--hit-min) + 2px));
+                  overflow-y: auto; margin-top: var(--gap); }
+  #folder-files button { flex: 0 0 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #folder-files:empty, #folder-note:empty { display: none; }
+  #web-open { display: inline-grid; align-items: center; justify-items: center; }
+  #web-open > span { grid-area: 1 / 1; visibility: hidden; }
+  #web-open[data-state="closed"] > [data-when="closed"],
+  #web-open[data-state="opening"] > [data-when="opening"],
+  #web-open[data-state="open"] > [data-when="open"] { visibility: visible; }
+  .wide { width: 100%; }
+  .num { width: 7rem; text-align: right; }
+  .hint { margin: var(--gap) 0 0; }
+  #youtube-hint { margin: 0; white-space: pre-line; }
+  /* プロファイルの一覧。名前のボタンは選んでいるものを塗る(ui_profile.md §1) */
+  #profile-rows .row { flex-wrap: nowrap; }
+  #profile-rows .row + .row { margin-top: 0.5rem; }
+  #profile-rows .row > button:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                                            white-space: nowrap; text-align: left; }
+  /* 編集中のプロファイルは、その行の[編集]を枠で囲む(ui_profile.md §1) */
+  #profile-rows .row.editing > button:last-child { outline: 2px solid var(--accent); outline-offset: 1px; }
+  /* 編集は大きい枠1つで囲み、上のボタンもその中に置く。中は見出しで区切り、枠は付けない(ui_profile.md §2) */
+  #profile-editor { border-width: 2px; }
+  #profile-editor .section + .section { margin-top: var(--pad); padding-top: var(--pad); border-top: 2px solid var(--border); }
+  #profile-editor-bar { margin-bottom: var(--pad); }
+  #profile-editor-bar button { min-width: 2.75rem; }
+  /* 書き換えられない欄は枠を付けず、文字として出す(ui_profile.md §2・§3) */
+  input[type="text"][readonly] { border-color: transparent; background: transparent; padding-left: 0; }
+  /* 動作状況の別窓(ui_status.md §5)。ビューの切り替えと、別窓を開くボタンは出さない */
+  html[data-popup] .views, html[data-popup] #btn-popup { display: none; }
+  html[data-popup] main { padding-top: var(--pad); }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="stream" data-t="view.stream"></button>
+  <button data-view="profiles" data-t="view.profiles"></button>
+  <button data-view="status" data-t="view.status"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<!-- ============================= 配信 ============================= -->
+<section id="view-stream">
+  <!-- プレビューと配信の操作を1つの枠にまとめる(ui.md §1)。状況の文字はここには出さない -->
+  <div class="card" id="preview-panel">
+    <div id="preview-frame" class="frame">
+      <span id="preview-empty" class="placeholder small"></span>
+      <span id="preview-live" class="live" data-t="badge.live" hidden></span>
+    </div>
+    <!-- 音のレベル。1秒ごとに届く10個のピークを、ページが100msずつ再生する(ui.md §1.2) -->
+    <div id="level"><div id="level-fill"></div></div>
+    <div class="row hint" id="live-buttons">
+      <!-- 開始と停止は1つ。配信中は残り時間を添える(ui.md §1)。文言は両方置いておき、状態で出し分ける -->
+      <button id="btn-live" data-state="start">
+        <span data-when="start" aria-hidden="true">●</span><span data-when="start" data-t="button.start"></span>
+        <span data-when="stop" aria-hidden="true">■</span><span data-when="stop" data-t="button.stop"></span>
+        <span data-when="stop" id="live-timer"></span>
+      </button>
+      <button id="btn-extend" data-t="button.extend" data-tip="hint.extend" disabled></button>
+      <!-- ミュートは文字ではなくマーク。配信ミュートは画面・カメラ・音の3つ、音ミュートは音の1つ。
+           名前は説明(ツールチップ)と読み上げに出す。斜線はミュート中だけ見える(ui.md §1.1) -->
+      <button id="btn-mute" data-tip="button.mute" data-label="button.mute">
+        <svg class="mute-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path class="slash" d="M3 3l18 18"/></svg>
+        <svg class="mute-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="7" width="13" height="10" rx="2"/><path d="M15 11l7-4v10l-7-4z"/><path class="slash" d="M3 3l18 18"/></svg>
+        <svg class="mute-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/><path class="slash" d="M3 3l18 18"/></svg>
+      </button>
+      <button id="btn-mute-audio" data-label="button.mute_audio">
+        <svg class="mute-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/><path class="slash" d="M3 3l18 18"/></svg>
+      </button>
+      <button id="btn-copy-url" data-t="button.copy_url"></button>
+    </div>
+  </div>
+
+  <!-- 配信元。見出しも一覧の取り直しの操作も置かず、ボタン6個だけにする(ui.md §2) -->
+  <div class="card">
+    <div class="grid3" id="source-buttons">
+      <button data-source="standby" data-t="source.standby"></button>
+      <button data-source="screen" data-t="source.screen"></button>
+      <button data-source="window" data-t="source.window"></button>
+      <button data-source="camera" data-t="source.camera"></button>
+      <button data-source="file" data-t="source.file"></button>
+      <button data-source="web" data-t="source.web"></button>
+    </div>
+  </div>
+
+  <!-- 押した配信元の操作。選んだものの欄だけを出す(ui_source.md) -->
+  <div class="card" id="source-options">
+    <p id="standby-moved" class="small muted" hidden></p>
+
+    <div class="grid opts" id="opt-screen" hidden>
+      <span class="small" data-t="label.monitor"></span>
+      <select id="sel-monitor" data-cfg="screen.monitor" data-type="number"></select>
+      <span class="small" data-t="label.cursor"></span>
+      <label class="check"><input type="checkbox" data-cfg="capture.cursor"><span data-t="label.cursor_on"></span></label>
+      <span class="small" data-t="label.source_audio"></span>
+      <span class="row">
+        <label class="check"><input type="checkbox" data-cfg="audio.pc"><span data-t="label.audio_pc"></span></label>
+        <select class="sel-audio-pc" data-cfg="audio.pc_device"></select></span>
+      <span></span>
+      <span class="row">
+        <label class="check"><input type="checkbox" data-cfg="audio.input"><span data-t="label.audio_input"></span></label>
+        <select class="sel-audio-input" data-cfg="audio.input_device"></select></span>
+      <p class="small muted audio-note"></p>
+    </div>
+
+    <!-- ウィンドウは絵と題名を横3つずつ並べて選ぶ。選んだら並びだけを消し、[再取得]は残す(ui_source.md §1.1) -->
+    <div id="opt-window" hidden>
+      <div id="window-pick">
+        <div class="row" id="window-pick-bar">
+          <span class="small" data-t="label.window"></span>
+          <button id="btn-window-refresh" data-t="button.window_refresh"></button>
+        </div>
+        <div id="window-list" hidden>
+          <p class="small muted" id="window-pick-note"></p>
+          <div class="win-grid" id="window-grid"></div>
+        </div>
+      </div>
+      <div class="grid opts hint">
+        <span class="small" data-t="label.source_audio"></span>
+        <select data-cfg="window.audio">
+          <option value="app" data-t="source_audio.app"></option>
+          <option value="custom" data-t="source_audio.custom"></option>
+        </select>
+        <span class="audio-custom"></span>
+        <span class="row audio-custom">
+          <label class="check"><input type="checkbox" data-cfg="audio.pc"><span data-t="label.audio_pc"></span></label>
+          <select class="sel-audio-pc" data-cfg="audio.pc_device"></select></span>
+        <span class="audio-custom"></span>
+        <span class="row audio-custom">
+          <label class="check"><input type="checkbox" data-cfg="audio.input"><span data-t="label.audio_input"></span></label>
+          <select class="sel-audio-input" data-cfg="audio.input_device"></select></span>
+        <span class="small" data-t="label.app_output"></span>
+        <select id="sel-window-output" data-cfg="window.audio_device"></select>
+        <span class="small" data-t="label.cursor"></span>
+        <label class="check"><input type="checkbox" data-cfg="capture.cursor"><span data-t="label.cursor_on"></span></label>
+      </div>
+      <p class="small muted audio-note"></p>
+      <p class="small muted" id="window-output-note"></p>
+    </div>
+
+    <div class="grid opts" id="opt-camera" hidden>
+      <span class="small" data-t="label.camera"></span>
+      <select id="sel-camera" data-cfg="camera.name"></select>
+      <span class="small" data-t="label.camera_size"></span>
+      <span><input class="num" type="text" data-cfg="camera.size">
+        <span class="small muted" data-t="hint.camera_size"></span></span>
+      <span class="small" data-t="label.camera_fps"></span>
+      <span class="stepper"><button data-for="cam-fps" data-step="-5">-</button>
+        <input id="cam-fps" class="num" type="number" min="1" max="240" step="1" data-cfg="camera.fps" data-type="number">
+        <button data-for="cam-fps" data-step="5">+</button></span>
+      <span class="small" data-t="label.camera_format"></span>
+      <select data-cfg="camera.input_format">
+        <option value="auto" data-t="camera.auto"></option>
+        <option value="mjpeg">MJPEG</option>
+        <option value="yuyv422">YUYV</option>
+        <option value="nv12">NV12</option>
+      </select>
+      <span class="small" data-t="label.source_audio"></span>
+      <span class="row">
+        <label class="check"><input type="checkbox" data-cfg="audio.pc"><span data-t="label.audio_pc"></span></label>
+        <select class="sel-audio-pc" data-cfg="audio.pc_device"></select></span>
+      <span></span>
+      <span class="row">
+        <label class="check"><input type="checkbox" data-cfg="audio.input"><span data-t="label.audio_input"></span></label>
+        <select class="sel-audio-input" data-cfg="audio.input_device"></select></span>
+      <p class="small muted audio-note"></p>
+    </div>
+
+    <!-- 動画ファイル: 指す先・再生位置・再生方法・フォルダの一覧 -->
+    <div id="opt-file" hidden>
+      <div class="grid opts">
+        <span class="small" data-t="label.file_path"></span>
+        <input class="wide" type="text" data-cfg="file.path">
+      </div>
+      <div class="row hint">
+        <button id="btn-open-file" data-t="button.open_file"></button>
+        <button id="btn-open-folder" data-t="button.open_folder"></button>
+      </div>
+      <p class="small muted hint" data-t="hint.file_drop"></p>
+      <div class="grid opts hint">
+        <span class="small" data-t="label.source_audio"></span>
+        <span class="small" data-t="source_audio.file"></span>
+        <span class="small" data-t="label.app_output"></span>
+        <select id="sel-file-output" data-cfg="file.audio_device"></select>
+      </div>
+      <p class="small muted audio-note"></p>
+      <p class="small muted" id="file-output-note"></p>
+      <input id="seek" class="hint" type="range" min="0" max="1000" step="1" value="0" disabled>
+      <div class="row">
+        <span id="play-time" class="mono"></span>
+        <span class="spacer"></span>
+        <span id="play-state" class="small muted"></span>
+      </div>
+      <div class="row hint" id="play-buttons">
+        <button id="btn-home" data-t="button.play_home"></button>
+        <button data-seek="-60" data-t="button.back_60"></button>
+        <button data-seek="-10" data-t="button.back_10"></button>
+        <button id="btn-play" class="primary"></button>
+        <button data-seek="10" data-t="button.fwd_10"></button>
+        <button data-seek="60" data-t="button.fwd_60"></button>
+      </div>
+      <div class="grid opts hint">
+        <span class="small" data-t="label.play_mode"></span>
+        <div id="play-modes">
+          <button data-mode="once" data-t="play_mode.once" data-tip="hint.play_once"></button>
+          <button data-mode="repeat" data-t="play_mode.repeat" data-tip="hint.play_repeat"></button>
+          <button data-mode="order" data-t="play_mode.order" data-tip="hint.play_order"></button>
+          <button data-mode="random" data-t="play_mode.random" data-tip="hint.play_random"></button>
+          <button data-mode="shuffle" data-t="play_mode.shuffle" data-tip="hint.play_shuffle"></button>
+        </div>
+      </div>
+      <div class="row hint" id="folder-bar">
+        <span class="small" data-t="label.folder"></span>
+        <span class="small mono" id="folder-path"><bdi dir="ltr" id="folder-path-text"></bdi></span>
+      </div>
+      <div id="folder-files"></div>
+      <p class="small muted hint" id="folder-note"></p>
+    </div>
+
+    <!-- Web 画面: 映すページを決める操作。ブラウザの設定は「設定」のタブ -->
+    <div id="opt-web" hidden>
+      <div class="row">
+        <span class="state"><span id="web-dot" class="dot"></span><span id="web-state" class="small"></span></span>
+        <span class="spacer"></span>
+        <span id="web-title" class="small muted"></span>
+      </div>
+      <div class="grid opts hint">
+        <span class="small" data-t="label.web_size"></span>
+        <span class="row">
+          <select id="sel-web-size"></select>
+          <!-- 開く・起動中・前面に出すは1つのボタン。開いていなければ開き、開いていれば前へ出す。
+               3つの文言を重ねて置き、いちばん長いものの幅を常に取る(状態で並びを動かさない) -->
+          <button id="web-open" class="primary" data-state="closed">
+            <span data-when="closed" data-t="button.browser_open"></span>
+            <span data-when="opening" data-t="button.browser_opening"></span>
+            <span data-when="open" data-t="button.browser_show"></span>
+          </button>
+          <button id="web-close" data-t="button.browser_close"></button>
+        </span>
+        <span class="small" data-t="label.source_audio"></span>
+        <span class="small" data-t="source_audio.web"></span>
+        <span class="small" data-t="label.app_output"></span>
+        <select id="sel-web-output" data-cfg="web.audio_device"></select>
+        <span class="small" data-t="label.cursor"></span>
+        <label class="check"><input type="checkbox" data-cfg="capture.cursor"><span data-t="label.cursor_on"></span></label>
+      </div>
+      <p class="small muted audio-note"></p>
+      <p class="small muted" id="web-output-note"></p>
+      <div class="row hint">
+        <button id="fav-edit" data-t="button.fav_edit"></button>
+      </div>
+      <!-- お気に入りの編集。[お気に入りの編集]を押している間だけ出す(ui_source.md §3) -->
+      <div id="fav-box" class="card" hidden>
+        <div class="row">
+          <h4 class="small" data-t="head.web_favourites"></h4>
+          <span class="spacer"></span>
+          <button id="fav-close" class="small" data-t="button.close"></button>
+        </div>
+        <div id="fav-rows"></div>
+        <p class="small muted" data-t="hint.web_favourites"></p>
+      </div>
+    </div>
+
+    <!-- 待機中: 待機画面にする画像(ui_source.md §5) -->
+    <div id="opt-standby" hidden>
+      <div class="grid opts">
+        <span class="small" data-t="label.standby_image"></span>
+        <span><input class="wide" type="text" data-cfg="standby.path">
+          <span class="small muted" data-t="hint.standby_image"></span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================== プロファイル ========================== -->
+<section id="view-profiles" hidden>
+  <!-- 一覧。名前のボタンで選び、[編集]で一覧の下に編集を出す(ui_profile.md §1) -->
+  <div class="card" id="profile-list">
+    <p class="small muted" data-t="hint.profiles"></p>
+    <div id="profile-rows" class="hint"></div>
+    <p id="profile-empty" class="small muted hint" data-t="hint.profiles_empty"></p>
+    <div class="row hint">
+      <button id="profile-new" class="primary" data-t="button.profile_new"></button>
+    </div>
+  </div>
+
+  <!-- 編集。一覧の下に出し、変更した時点で保存する(ui_profile.md §2) -->
+  <div id="profile-editor" class="card" hidden>
+    <div class="row" id="profile-editor-bar">
+      <span id="profile-editing" class="small muted"></span>
+      <span id="profile-saved" class="small msg-ok"></span>
+      <span class="spacer"></span>
+      <button id="profile-duplicate" data-t="button.profile_duplicate"></button>
+      <button id="profile-delete" class="danger" data-t="button.profile_delete"></button>
+      <button id="profile-up" data-tip="button.profile_up">▲</button>
+      <button id="profile-down" data-tip="button.profile_down">▼</button>
+      <button id="profile-close" data-t="button.close"></button>
+    </div>
+    <div class="section">
+      <div class="grid opts">
+        <span class="small" data-t="label.profile_name"></span>
+        <input class="wide" type="text" data-prof="name">
+      </div>
+    </div>
+
+    <div class="section">
+      <h3 data-t="head.output"></h3>
+      <div class="grid opts hint">
+        <span class="small" data-t="label.preset"></span>
+        <select data-prof="preset">
+          <option value="youtube" data-t="preset.youtube"></option>
+          <option value="topaz" data-t="preset.topaz"></option>
+          <option value="custom" data-t="preset.custom"></option>
+        </select>
+        <span class="small" id="prof-kind-label" data-t="label.output_kind"></span>
+        <select id="prof-kind" data-prof="output.kind">
+          <option value="rtmp" data-t="output.rtmp"></option>
+          <option value="file" data-t="output.file"></option>
+        </select>
+        <span class="small" id="prof-url-label" data-t="label.output_url"></span>
+        <input id="prof-url" class="wide" type="text" data-prof="output.url">
+        <span class="small" id="prof-key-label" data-t="label.output_key"></span>
+        <input id="prof-key" class="wide" type="password" data-prof="output.key">
+        <span class="small" id="prof-channel-label" data-t="label.channel_id"></span>
+        <input id="prof-channel" class="wide" type="text" data-prof="channel_id">
+        <span class="small" id="prof-play0-label" data-t="label.play_url"></span>
+        <input id="prof-play0" class="wide" type="text" data-prof="play_urls.0">
+        <span id="youtube-hint-pad"></span>
+        <p class="small muted" id="youtube-hint" data-t="hint.youtube_channel"></p>
+        <span class="small" id="prof-play1-label" data-t="label.play_url_2"></span>
+        <input id="prof-play1" class="wide" type="text" data-prof="play_urls.1">
+        <span class="small" id="prof-file-label" data-t="label.output_file"></span>
+        <input id="prof-file" class="wide" type="text" data-prof="output.file_path">
+        <span class="small" data-t="label.reconnect"></span>
+        <span class="row">
+          <label class="check"><input type="checkbox" data-prof="output.reconnect"><span data-t="label.reconnect_on"></span></label>
+          <span class="stepper"><button data-for="o-retry" data-step="-1">-</button>
+            <input id="o-retry" class="num" type="number" min="0" max="100" step="1" data-prof="output.reconnect_max" data-type="number">
+            <button data-for="o-retry" data-step="1">+</button></span>
+          <span class="small muted" data-t="label.times"></span>
+        </span>
+      </div>
+      <p class="small muted hint" id="preset-hint"></p>
+      <p class="small muted" id="play-hint" data-t="hint.play_url"></p>
+      <p class="small muted" data-t="hint.output_key"></p>
+    </div>
+
+    <div class="section">
+      <h3 data-t="head.video"></h3>
+      <div class="grid opts hint">
+        <span class="small" data-t="label.size"></span>
+        <select id="sel-size"></select>
+        <span class="small" data-t="label.fps"></span>
+        <select id="sel-fps" data-prof="video.fps" data-type="number"></select>
+        <span class="small" data-t="label.video_codec"></span>
+        <select id="sel-codec" data-prof="video.codec"></select>
+        <span class="small" data-t="label.encoder"></span>
+        <select id="sel-encoder" data-prof="video.encoder"></select>
+        <span class="small" data-t="label.quality"></span>
+        <select data-prof="video.quality">
+          <option value="speed" data-t="quality.speed"></option>
+          <option value="balanced" data-t="quality.balanced"></option>
+          <option value="quality" data-t="quality.quality"></option>
+        </select>
+        <span class="small" data-t="label.video_bitrate"></span>
+        <span class="row"><span class="stepper"><button data-for="v-bitrate" data-step="-500">-</button>
+          <input id="v-bitrate" class="num" type="number" min="100" max="80000" step="500" data-prof="video.bitrate_kbps" data-type="number">
+          <button data-for="v-bitrate" data-step="500">+</button></span>
+          <span id="bitrate-max" class="small muted"></span></span>
+        <span class="small" data-t="label.rate_control"></span>
+        <select data-prof="video.rate_control">
+          <option value="cbr" data-t="rc.cbr"></option>
+          <option value="vbr" data-t="rc.vbr"></option>
+          <option value="quality" data-t="rc.quality"></option>
+        </select>
+        <span class="small" data-t="label.keyframe"></span>
+        <span class="row">
+          <select data-prof="video.keyframe_mode">
+            <option value="low_latency" data-t="keyframe.low_latency"></option>
+            <option value="standard" data-t="keyframe.standard"></option>
+            <option value="quality" data-t="keyframe.quality"></option>
+            <option value="custom" data-t="keyframe.custom"></option>
+          </select>
+          <span id="keyframe-note" class="small muted"></span>
+        </span>
+        <!-- カスタムを選んだときだけ出す。単位を選び、選んだほうの欄だけを出す -->
+        <span class="small" id="key-custom-label" data-t="label.keyframe_custom" hidden></span>
+        <span class="row" id="key-custom" hidden>
+          <select data-prof="video.keyframe_unit">
+            <option value="seconds" data-t="keyframe.seconds"></option>
+            <option value="frames" data-t="keyframe.frames"></option>
+          </select>
+          <span class="stepper" id="key-seconds"><button data-for="v-key" data-step="-0.5">-</button>
+            <input id="v-key" class="num" type="number" min="0.5" max="10" step="0.5" data-prof="video.keyframe_s" data-type="number">
+            <button data-for="v-key" data-step="0.5">+</button></span>
+          <span class="stepper" id="key-frames" hidden><button data-for="v-keyf" data-step="-10">-</button>
+            <input id="v-keyf" class="num" type="number" min="1" max="1200" step="10" data-prof="video.keyframe_frames" data-type="number">
+            <button data-for="v-keyf" data-step="10">+</button></span>
+        </span>
+      </div>
+      <p id="codec-warn" class="small msg-warn hint" hidden></p>
+    </div>
+
+    <div class="section">
+      <h3 data-t="head.audio"></h3>
+      <div class="grid opts hint">
+        <span class="small" data-t="label.audio_bitrate"></span>
+        <select id="sel-audio-bitrate" data-prof="audio_bitrate_kbps" data-type="number"></select>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- プロファイルが無いまま「配信開始」を押したときの案内(ui_profile.md §3) -->
+<div id="profile-need" class="overlay" hidden>
+  <div class="overlay-box" role="alertdialog" aria-modal="true">
+    <p data-t="dialog.profile_missing"></p>
+    <div class="row">
+      <button id="profile-need-go" class="primary" data-t="button.go_profiles"></button>
+      <button id="profile-need-close" data-t="button.close"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 配信開始・停止の確認(ui.md §1)。文言とボタンの色は開始か停止かで出し分ける -->
+<div id="live-confirm" class="overlay" hidden>
+  <div class="overlay-box" role="alertdialog" aria-modal="true">
+    <p id="live-confirm-text"></p>
+    <div class="row">
+      <button id="live-confirm-ok"></button>
+      <button id="live-confirm-cancel" data-t="button.cancel"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 延長で残り時間が3時間を超えるときの知らせ(ui.md §1.3) -->
+<div id="timer-max" class="overlay" hidden>
+  <div class="overlay-box" role="alertdialog" aria-modal="true">
+    <p data-t="dialog.timer_max"></p>
+    <div class="row">
+      <button id="timer-max-close" data-t="button.close"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 再生用URLが2つあるときに、どれを写すかを選ぶ(ui.md §1.4) -->
+<div id="url-pick" class="overlay" hidden>
+  <div class="overlay-box" role="dialog" aria-modal="true">
+    <p id="url-pick-head"></p>
+    <div id="url-pick-rows">
+      <div class="row"><span id="url-pick-0" class="mono small"></span>
+        <button data-copy-index="0" data-t="button.copy"></button></div>
+      <div class="row"><span id="url-pick-1" class="mono small"></span>
+        <button data-copy-index="1" data-t="button.copy"></button></div>
+    </div>
+    <div class="row">
+      <button id="url-pick-close" data-t="button.close"></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" hidden></div>
+
+<!-- =========================== 動作状況 =========================== -->
+<section id="view-status" hidden>
+  <!-- 状態・理由・注記はここに集める。操作するビューには数字も状況も置かない -->
+  <div class="card">
+    <div class="row">
+      <span class="state"><span id="dot" class="dot"></span><span id="state-text"></span></span>
+      <span class="spacer"></span>
+      <span id="preview-state" class="small muted"></span>
+      <button id="btn-popup" data-t="button.popup_status" data-tip="hint.popup_status"></button>
+      <button id="btn-reset-counts" data-section="all" data-t="button.reset_counts_all" data-tip="hint.reset_counts"></button>
+    </div>
+    <p id="popup-error" class="small msg-error hint" hidden></p>
+    <p id="reason" class="small msg-error hint" hidden></p>
+    <div id="notes" class="row small muted hint"></div>
+    <p class="small muted hint" data-t="stat.rate_note"></p>
+  </div>
+
+  <!-- 区分は中の流れの順(カメラ・動画の窓 → 取り込みの土台 → 間隔調整 → 画像 → 渡し役 → 配信 → プレビュー → 音声・
+       ui_status.md §2)。区分ごとに「項目 | 値」の表。1行に値を1つだけ置き、長くても折り返して全文を出す(ui_status.md §1) -->
+  <div class="card">
+    <h3 data-t="head.st_mpv"></h3>
+    <table class="info stats hint">
+      <tr><td data-t="stat.mpv_state"></td><td id="st-mpv-state"></td></tr>
+      <tr><td data-t="stat.mpv_video"></td><td id="st-mpv-video"></td></tr>
+      <tr><td data-t="stat.mpv_window" data-tip="hint.st_mpv_window"></td><td id="st-mpv-window"></td></tr>
+      <tr><td data-t="stat.mpv_hwdec" data-tip="hint.st_mpv_hwdec"></td><td id="st-mpv-hwdec"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.st_capture"></h3>
+      <span class="spacer"></span>
+      <button class="reset-counts" data-section="capture" data-t="button.reset_counts" data-tip="hint.reset_counts"></button>
+    </div>
+    <table class="info stats hint">
+      <tr><td data-t="stat.capture_source"></td><td id="st-capture"></td></tr>
+      <tr><td data-t="stat.src_size"></td><td id="st-src-size"></td></tr>
+      <tr><td data-t="stat.capture_adapter"></td><td id="st-capture-adapter"></td></tr>
+      <tr><td data-t="stat.cap_ceiling" data-tip="hint.st_cap_ceiling"></td><td id="st-cap-ceiling"></td></tr>
+      <tr><td data-t="stat.cap_arrived"></td><td id="st-cap-arrived"></td></tr>
+      <tr><td data-t="stat.cap_rendered"></td><td id="st-cap-rendered"></td></tr>
+      <tr><td data-t="stat.cap_capped" data-tip="hint.st_cap_capped"></td><td id="st-cap-capped"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.st_pacing"></h3>
+      <span class="spacer"></span>
+      <button class="reset-counts" data-section="pacing" data-t="button.reset_counts" data-tip="hint.reset_counts"></button>
+    </div>
+    <table class="info stats hint">
+      <tr><td data-t="stat.pace_state" data-tip="hint.st_pace_state"></td><td id="st-pace-state"></td></tr>
+      <tr><td data-t="stat.pace_sent"></td><td id="st-pace-sent"></td></tr>
+      <tr><td data-t="stat.pace_repeats" data-tip="hint.st_pace_repeats"></td><td id="st-pace-repeats"></td></tr>
+      <tr><td data-t="stat.pace_skipped" data-tip="hint.st_pace_skipped"></td><td id="st-pace-skipped"></td></tr>
+      <tr><td data-t="stat.pace_forced" data-tip="hint.st_pace_forced"></td><td id="st-pace-forced"></td></tr>
+      <tr><td data-t="stat.pace_delay" data-tip="hint.st_pace_delay"></td><td id="st-pace-delay"></td></tr>
+      <tr><td data-t="stat.pace_latency" data-tip="hint.st_pace_latency"></td><td id="st-pace-latency"></td></tr>
+      <tr><td data-t="stat.pace_moves" data-tip="hint.st_pace_moves"></td><td id="st-pace-moves"></td></tr>
+      <tr><td data-t="stat.pace_restamped" data-tip="hint.st_pace_restamped"></td><td id="st-pace-restamped"></td></tr>
+      <tr><td data-t="stat.pace_smoothed" data-tip="hint.st_pace_smoothed"></td><td id="st-pace-smoothed"></td></tr>
+      <tr><td data-t="stat.cap_readback"></td><td id="st-pace-readback"></td></tr>
+      <tr><td data-t="stat.pace_read"></td><td id="st-pace-read"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.st_image"></h3>
+    </div>
+    <table class="info stats hint">
+      <tr><td data-t="stat.img_stream" data-tip="hint.st_img_stream"></td><td id="st-img-stream"></td></tr>
+      <tr><td data-t="stat.img_file"></td><td id="st-img-file"></td></tr>
+      <tr><td data-t="stat.img_preview" data-tip="hint.st_img_preview"></td><td id="st-img-preview"></td></tr>
+      <tr><td data-t="stat.img_role_standby"></td><td id="st-img-role-standby"></td></tr>
+      <tr><td data-t="stat.img_role_mute"></td><td id="st-img-role-mute"></td></tr>
+      <tr><td data-t="stat.img_role_switching" data-tip="hint.st_img_role_switching"></td><td id="st-img-role-switching"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.st_feed"></h3>
+      <span class="spacer"></span>
+      <button class="reset-counts" data-section="feed" data-t="button.reset_counts" data-tip="hint.reset_counts"></button>
+    </div>
+    <table class="info stats hint">
+      <tr><td data-t="stat.feed_source"></td><td id="st-feed-source"></td></tr>
+      <tr><td data-t="stat.feed_format"></td><td id="st-feed-format"></td></tr>
+      <tr><td data-t="stat.feed_arrived"></td><td id="st-feed-arrived"></td></tr>
+      <tr><td data-t="stat.feed_written"></td><td id="st-feed-written"></td></tr>
+      <tr><td data-t="stat.feed_dup" data-tip="hint.st_feed_dup"></td><td id="st-feed-dup"></td></tr>
+      <tr><td data-t="stat.feed_behind" data-tip="hint.st_feed_behind"></td><td id="st-feed-behind"></td></tr>
+      <tr><td data-t="stat.feed_unread" data-tip="hint.st_feed_unread"></td><td id="st-feed-unread"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.st_encoder"></h3>
+      <span class="spacer"></span>
+      <button class="reset-counts" data-section="encoder" data-t="button.reset_counts" data-tip="hint.reset_counts"></button>
+    </div>
+    <table class="info stats hint">
+      <tr><td data-t="stat.encoder_state"></td><td id="st-encoder-state"></td></tr>
+      <tr><td data-t="stat.uptime"></td><td id="st-uptime"></td></tr>
+      <tr><td data-t="stat.encoder"></td><td id="st-encoder"></td></tr>
+      <tr><td data-t="stat.size"></td><td id="st-size"></td></tr>
+      <tr><td data-t="stat.fps" data-tip="hint.st_average"></td><td id="st-fps"></td></tr>
+      <tr><td data-t="stat.bitrate" data-tip="hint.st_average"></td><td id="st-bitrate"></td></tr>
+      <tr><td data-t="stat.speed" data-tip="hint.st_average"></td><td id="st-speed"></td></tr>
+      <tr><td data-t="stat.lag" data-tip="hint.st_lag"></td><td id="st-lag"></td></tr>
+      <tr><td data-t="stat.frames"></td><td id="st-frames"></td></tr>
+      <tr><td data-t="stat.dropped"></td><td id="st-dropped"></td></tr>
+      <tr><td data-t="stat.dup"></td><td id="st-dup"></td></tr>
+      <tr><td data-t="stat.sent" data-tip="hint.st_average"></td><td id="st-sent"></td></tr>
+      <tr><td data-t="stat.destination"></td><td id="st-dest" class="mono"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.st_preview"></h3>
+      <span class="spacer"></span>
+      <button class="reset-counts" data-section="preview" data-t="button.reset_counts" data-tip="hint.reset_counts"></button>
+    </div>
+    <table class="info stats hint">
+      <tr><td data-t="stat.pv_path" data-tip="hint.st_pv_path"></td><td id="st-pv-path"></td></tr>
+      <tr><td data-t="stat.pv_adapter"></td><td id="st-pv-adapter"></td></tr>
+      <tr><td data-t="stat.pv_mode"></td><td id="st-pv-mode"></td></tr>
+      <tr><td data-t="stat.pv_frame"></td><td id="st-pv-frame"></td></tr>
+      <tr><td data-t="stat.pv_window"></td><td id="st-pv-window"></td></tr>
+      <tr><td data-t="stat.pv_gpu_frames"></td><td id="st-pv-gpu"></td></tr>
+      <tr><td data-t="stat.pv_cpu_frames"></td><td id="st-pv-cpu"></td></tr>
+      <tr><td data-t="stat.pv_presents"></td><td id="st-pv-presents"></td></tr>
+      <tr><td data-t="stat.pv_fresh"></td><td id="st-pv-fresh"></td></tr>
+      <tr><td data-t="stat.pv_drop_stale" data-tip="hint.st_pv_drop_stale"></td><td id="st-pv-stale"></td></tr>
+      <tr><td data-t="stat.pv_drop_limit"></td><td id="st-pv-limit"></td></tr>
+      <tr><td data-t="stat.pv_drop_busy" data-tip="hint.st_pv_drop_busy"></td><td id="st-pv-drop-busy"></td></tr>
+      <tr><td data-t="stat.pv_timeouts" data-tip="hint.st_pv_lock"></td><td id="st-pv-timeouts"></td></tr>
+      <tr><td data-t="stat.pv_wait" data-tip="hint.st_pv_lock"></td><td id="st-pv-wait"></td></tr>
+      <tr><td data-t="stat.pv_present"></td><td id="st-pv-present"></td></tr>
+      <tr><td data-t="stat.pv_overlay"></td><td id="st-pv-overlay"></td></tr>
+      <tr><td data-t="stat.pv_resets"></td><td id="st-pv-resets"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.st_audio"></h3>
+      <span class="spacer"></span>
+      <button class="reset-counts" data-section="audio" data-t="button.reset_counts" data-tip="hint.reset_counts"></button>
+    </div>
+    <table class="info stats hint">
+      <tr><td data-t="stat.audio_source"></td><td id="st-audio"></td></tr>
+      <tr><td data-t="stat.audio_state"></td><td id="st-audio-state"></td></tr>
+      <tr><td data-t="stat.audio_peak"></td><td id="st-audio-peak"></td></tr>
+      <tr><td data-t="stat.audio_encoder"></td><td id="st-audio-encoder"></td></tr>
+      <tr><td data-t="stat.audio_written"></td><td id="st-audio-written"></td></tr>
+      <tr><td data-t="stat.audio_filled" data-tip="hint.st_audio_filled"></td><td id="st-audio-filled"></td></tr>
+      <tr><td data-t="stat.audio_dropped" data-tip="hint.st_audio_dropped"></td><td id="st-audio-dropped"></td></tr>
+      <tr><td data-t="stat.audio_unread" data-tip="hint.st_audio_unread"></td><td id="st-audio-unread"></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3 data-t="head.command"></h3>
+    <pre id="command" class="mono micro"></pre>
+    <h3 class="hint" data-t="head.log"></h3>
+    <div id="log" class="mono micro hint"></div>
+  </div>
+</section>
+
+<!-- ============================= 設定 ============================= -->
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+
+  <div class="card">
+    <h3 data-t="head.audio"></h3>
+    <div class="grid opts hint">
+      <span class="small" data-t="label.audio_offset"></span>
+      <span class="stepper"><button data-for="a-offset" data-step="-10">-</button>
+        <input id="a-offset" class="num" type="number" min="-500" max="500" step="10" data-cfg="audio.offset_ms" data-type="number">
+        <button data-for="a-offset" data-step="10">+</button></span>
+    </div>
+    <p class="small muted hint" data-t="hint.audio_offset"></p>
+  </div>
+
+  <!-- 配信用ブラウザの設定。アドレスと開け閉めは「配信」のタブ -->
+  <div class="card">
+    <h3 data-t="head.web_capture"></h3>
+    <div class="grid opts hint">
+      <span class="small" data-t="label.web_engine"></span>
+      <span class="row">
+        <select id="sel-web-engine" data-cfg="web.engine">
+          <option value="edge" data-t="engine.edge"></option>
+          <option value="webview2" data-t="engine.webview2"></option>
+        </select>
+        <span class="small muted" id="web-engine-note"></span>
+      </span>
+      <span class="small" data-t="label.web_home"></span>
+      <input class="wide" type="text" data-cfg="web.home_url">
+    </div>
+    <div class="row hint">
+      <label class="check"><input type="checkbox" data-cfg="web.gpu"><span data-t="label.web_gpu"></span></label>
+      <label class="check"><input type="checkbox" data-cfg="web.video_decode"><span data-t="label.web_video_decode"></span></label>
+    </div>
+    <p class="small muted hint" data-t="hint.web_engine"></p>
+    <p class="small muted hint" data-t="hint.web_restart"></p>
+    <p class="small muted mono micro" id="web-flags"></p>
+    <div class="row hint">
+      <label class="check"><input type="checkbox" data-cfg="web.keep_cookies"><span data-t="label.web_cookies"></span></label>
+      <span class="spacer"></span>
+      <button id="web-clear" class="danger" data-t="button.clear_data"></button>
+    </div>
+    <p class="small muted" data-t="hint.web_cookies"></p>
+  </div>
+
+  <div class="card">
+    <h3 data-t="head.advanced"></h3>
+    <div class="grid opts hint">
+      <span class="small" data-t="label.decode_hw"></span>
+      <select data-cfg="capture.decode_hw">
+        <option value="auto" data-t="capture.auto"></option>
+        <option value="gpu" data-t="capture.gpu"></option>
+        <option value="cpu" data-t="capture.cpu"></option>
+      </select>
+      <span class="small" data-t="label.log_lines"></span>
+      <span class="stepper"><button data-for="log-lines" data-step="-4">-</button>
+        <input id="log-lines" class="num" type="number" min="1" max="200" step="4" data-cfg="log_lines" data-type="number">
+        <button data-for="log-lines" data-step="4">+</button></span>
+      <span class="small" data-t="label.extra_args"></span>
+      <input class="wide mono micro" type="text" data-cfg="extra_args">
+    </div>
+    <p class="small muted hint" id="ffmpeg-info"></p>
+  </div>
+
+  <div class="row">
+    <button id="btn-reset" class="danger" data-t="button.reset"></button>
+    <span id="saved" class="small msg-ok"></span>
+  </div>
+</section>
+
+<!-- ========================= 使い方・情報 ========================= -->
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>FFmpeg</td><td>LGPL-2.1 / GPL-2.0</td></tr>
+      <tr><td>websocket-client</td><td>Apache-2.0</td></tr>
+      <tr><td>OBS Studio (libobs)</td><td>GPL-2.0-or-later</td></tr>
+      <tr><td>WebView2 SDK (WebView2Loader.dll)</td><td>BSD-3-Clause</td></tr>
+      <tr><td>mpv</td><td>GPL-2.0-or-later</td></tr>
+      <tr><td>pywin32</td><td>PSF-2.0</td></tr>
+      <tr><td>SoundCard</td><td>BSD-3-Clause</td></tr>
+      <tr><td>comtypes</td><td>MIT</td></tr>
+      <tr><td>NumPy</td><td>BSD-3-Clause</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script src="stream_ui.js"></script>
+</body>
+</html>

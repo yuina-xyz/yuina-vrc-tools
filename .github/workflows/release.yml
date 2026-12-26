@@ -1,0 +1,49 @@
+# タグを打つと、テスト → ビルド → 下書きのリリースまで行う。公開は人が中身を確かめてから手で行う。
+#   v0.2.0                     本体(インストーラーとコードの zip)
+#   tool-heart_rate-v0.2.1     ツールの zip
+name: release
+on:
+  push:
+    tags: ["v*", "tool-*-v*"]
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  build:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 配るものを作るので、ほかの実行と共有されるキャッシュは使わない
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # タグと版が違えば止まる
+      - run: python installer/build.py --tag "$env:GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files
+          path: files
+      # Pre-release の印があるものは「latest」にならない。ツールは付けたまま、本体は安定版にするときに外す
+      - run: gh release create "$GITHUB_REF_NAME" files/* --draft --prerelease --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -1,0 +1,19 @@
+# どのツールをどう配るか(doc_v2/build/05_distribution.md §4)。ビルド・書き出し・フィード作成はここから読む。
+
+# インストーラーに入れるもの。どの系統でも同じ
+standard = ["osc_bridge", "mixer", "vr_controller", "vrc_pedal", "hmd_battery", "xinput_emulator"]
+
+# 「ツールを追加」から入れるもの。フィードに載せてよい系統を書く
+[additional]
+osc_forward = ["stable", "preview", "dev"]
+osc_monitor = ["stable", "preview", "dev"]
+key_output = ["stable", "preview", "dev"]
+heart_rate = ["stable", "preview", "dev"]
+recenter_guard = ["preview", "dev"]
+slimevr_control = ["preview", "dev"]
+video_stream = ["dev"]
+
+# 配らない。開発用と、まだ配れないもの
+# image_share は、本番のサーバー・共有前の同意・削除がそろうまで外す。そろったら [additional] へ移す
+[excluded]
+tools = ["image_share", "dummy_notify", "dummy_notify_2", "dummy_notify_3", "dummy_notify_4", "design_sample"]

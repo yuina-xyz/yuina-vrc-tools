@@ -1,0 +1,208 @@
+"""`state.json`(doc_v2/core/06_state_json.md)。
+
+本体側の管理情報のみを持つ。GUI スレッドから使う前提で、書き込みは 500ms デバウンスする。
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import threading
+from datetime import datetime
+from pathlib import Path
+
+SCHEMA_VERSION = 2
+DEBOUNCE_SEC = 0.5
+NOTICE_ROTATE_CHOICES = (0, 2, 3, 5, 10)      # 通知の切り替え間隔(秒)。0 は切り替えない
+ACTIVITY_BLINK_CHOICES = (0, 3200, 1600, 800)  # 活動中の印の明暗を切り替える間隔(ms)。0 は点滅させない
+# version 1 の点滅間隔(遅い / 標準 / 速い)を、同じ呼び名の新しい間隔へ読み替える
+_BLINK_V1_TO_V2 = {1200: 3200, 800: 1600, 500: 800}
+
+
+def initial_state() -> dict:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "tools": {},
+        "tools_order": [],
+        "window": {"size_preset": "M", "theme": "dark", "language": "auto", "notice_rotate_sec": 3,
+                   "activity_blink_ms": 1600},
+        "update": {"channel": "stable", "dev_unlocked": False},
+    }
+
+
+def _migrate(data: dict) -> dict:
+    version = data.get("schema_version", 0)
+    if version == 0:
+        # version 0: schema_version を持たない最初期の形。欠けたキーを補うだけで読める
+        data["schema_version"] = version = 1
+    if version == 1:
+        # version 2: 活動表示の点滅を遅くした。選んでいた「遅い / 標準 / 速い」を保つ
+        window = data.get("window")
+        if isinstance(window, dict):
+            ms = window.get("activity_blink_ms")
+            if not isinstance(ms, bool) and ms in _BLINK_V1_TO_V2:
+                window["activity_blink_ms"] = _BLINK_V1_TO_V2[ms]
+        data["schema_version"] = 2
+    return data
+
+
+def _normalise(data: dict) -> dict:
+    base = initial_state()
+    window = data.get("window") if isinstance(data.get("window"), dict) else {}
+    out = {
+        "schema_version": SCHEMA_VERSION,
+        "tools": data.get("tools") if isinstance(data.get("tools"), dict) else {},
+        "tools_order": [x for x in data.get("tools_order", []) if isinstance(x, str)],
+        # 知っているキーだけを採る。設定から外した項目が古いファイルに残り続けないようにする
+        "window": {**base["window"], **{k: v for k, v in window.items() if k in base["window"]}},
+    }
+    if out["window"]["size_preset"] not in ("S", "M", "L"):
+        out["window"]["size_preset"] = "M"
+    if out["window"]["theme"] not in ("light", "dark"):
+        out["window"]["theme"] = "dark"
+    if (out["window"]["notice_rotate_sec"] not in NOTICE_ROTATE_CHOICES
+            or isinstance(out["window"]["notice_rotate_sec"], bool)):
+        out["window"]["notice_rotate_sec"] = base["window"]["notice_rotate_sec"]
+    if (out["window"]["activity_blink_ms"] not in ACTIVITY_BLINK_CHOICES
+            or isinstance(out["window"]["activity_blink_ms"], bool)):
+        out["window"]["activity_blink_ms"] = base["window"]["activity_blink_ms"]
+    update = data.get("update") if isinstance(data.get("update"), dict) else {}
+    unlocked = update.get("dev_unlocked") is True
+    channel = update.get("channel")
+    if channel not in ("stable", "preview", "dev") or (channel == "dev" and not unlocked):
+        channel = "stable"
+    out["update"] = {"channel": channel, "dev_unlocked": unlocked}
+    return out
+
+
+class StateStore:
+    def __init__(self, path: Path, log=None) -> None:
+        self.path = path
+        self.log = log
+        self.data = initial_state()
+        self.reset_notice = False       # 破損して初期化した(app.state_corrupt を出す)
+        self._timer: threading.Timer | None = None
+        self._lock = threading.Lock()
+
+    # ---- 読み込み ----
+    def load(self) -> None:
+        if not self.path.exists():
+            self.data = initial_state()
+            return
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                raise ValueError("root is not an object")
+        except (OSError, ValueError) as e:
+            self._quarantine(f"parse failed: {e}")
+            return
+        version = raw.get("schema_version", 0)
+        if isinstance(version, int) and version > SCHEMA_VERSION and self._restore_backup(version):
+            return
+        if not isinstance(version, int) or version > SCHEMA_VERSION:
+            self._quarantine(f"schema_version {version!r} is newer than supported {SCHEMA_VERSION}")
+            return
+        self.data = _normalise(_migrate(raw))
+
+    def _restore_backup(self, version: int) -> bool:
+        """前の版へ戻したとき、読める中で最も新しい控えを使う(16_updater.md §6.1)。元のファイルは退避する。"""
+        from . import paths
+        for folder in paths.backups():
+            try:
+                raw = json.loads((folder / self.path.name).read_text(encoding="utf-8"))
+                old = raw.get("schema_version", 0)
+                if not isinstance(old, int) or old > SCHEMA_VERSION:
+                    continue
+                data = _normalise(_migrate(raw))
+            except (OSError, ValueError, AttributeError, TypeError):
+                continue
+            self._move_aside()
+            self.data = data
+            self.save_now()
+            if self.log:
+                self.log.core("WARN", "state", f"schema_version {version} is newer than supported {SCHEMA_VERSION}; "
+                                               f"restored the backup {folder.name}")
+            return True
+        return False
+
+    def _move_aside(self) -> Path:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = self.path.with_name(f"{self.path.name}.corrupt-{stamp}")
+        try:
+            os.replace(self.path, backup)
+        except OSError:
+            pass
+        return backup
+
+    def _quarantine(self, reason: str) -> None:
+        backup = self._move_aside()
+        if self.log:
+            self.log.core("WARN", "state", f"{reason}; moved to {backup.name}", "app.state_corrupt")
+        self.data = initial_state()
+        self.reset_notice = True
+        self.save_now()
+
+    # ---- 参照・更新 ----
+    @property
+    def window(self) -> dict:
+        return self.data["window"]
+
+    @property
+    def update(self) -> dict:
+        return self.data["update"]
+
+    def tool(self, pid: str) -> dict:
+        return self.data["tools"].setdefault(pid, {})
+
+    def register_plugin(self, pid: str, autostart_default: bool) -> None:
+        """初めて検出したプラグインだけ autostart_default を書き込む(§3)。"""
+        tools = self.data["tools"]
+        if pid not in tools or "autostart" not in tools[pid]:
+            tools.setdefault(pid, {})["autostart"] = bool(autostart_default)
+            self.changed()
+        if pid not in self.data["tools_order"]:
+            self.data["tools_order"].append(pid)
+            self.changed()
+
+    def ordered_ids(self, known: list[str]) -> list[str]:
+        order = [pid for pid in self.data["tools_order"] if pid in known]
+        return order + [pid for pid in known if pid not in order]
+
+    def swap(self, a: str, b: str, known: list[str]) -> None:
+        """2つのツールの位置を入れ替える。並べ替えは隠したツールも含めて隣と入れ替える
+        ので(11_ui_left_pane/list.md §1)、ここで飛ばす処理は行わない。"""
+        order = self.ordered_ids(known)
+        if a not in order or b not in order:
+            return
+        i, j = order.index(a), order.index(b)
+        order[i], order[j] = order[j], order[i]
+        hidden = [x for x in self.data["tools_order"] if x not in known]
+        self.data["tools_order"] = order + hidden
+        self.changed()
+
+    # ---- 保存 ----
+    def changed(self) -> None:
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
+            self._timer = threading.Timer(DEBOUNCE_SEC, self.save_now)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def save_now(self) -> bool:
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            data = copy.deepcopy(self.data)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, self.path)
+            return True
+        except OSError as e:
+            if self.log:
+                self.log.core("ERROR", "state", f"save failed: {e}", "app.state_save_failed")
+            return False

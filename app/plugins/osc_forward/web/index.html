@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>OSC Forwarder</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .entry { border-top: 1px solid var(--border); padding-top: var(--gap); margin-top: var(--gap); }
+  .entry input[type="text"].name { width: 10rem; }
+  .entry input[type="text"].host { width: 11rem; }
+  .entry input[type="number"] { width: 6rem; }
+  .entry .err { color: var(--status-error); }
+  .flow { font-size: var(--font-small); color: var(--text-muted); margin-top: 0.25rem; }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<div id="bridge-line" class="row small" style="margin-bottom: var(--gap)">
+  <span class="state"><span id="dot" class="dot"></span><span id="bridge"></span></span>
+</div>
+<p id="no-send-peer" class="small msg-warn" data-t="state.no_send_peer" hidden></p>
+
+<section id="view-basic">
+  <div class="card">
+    <div class="row">
+      <h2 data-t="head.inputs"></h2>
+      <span class="spacer"></span>
+      <button id="add-input" data-t="button.add_input"></button>
+    </div>
+    <p class="flow" data-t="flow.inputs"></p>
+    <div id="inputs"></div>
+    <p id="inputs-empty" class="small muted" data-t="empty.inputs"></p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h2 data-t="head.outputs"></h2>
+      <span class="spacer"></span>
+      <button id="add-output" data-t="button.add_output"></button>
+    </div>
+    <p class="flow" data-t="flow.outputs"></p>
+    <div id="outputs"></div>
+    <p id="outputs-empty" class="small muted" data-t="empty.outputs"></p>
+  </div>
+
+  <div class="row">
+    <span id="apply-msg" class="small"></span>
+  </div>
+</section>
+
+<section id="view-settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>python-osc</td><td>Unlicense</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, draft = null, saved = null, rows = {}, view = "basic";
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== "") e.textContent = text; return e; };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const dirty = () => JSON.stringify(draft) !== JSON.stringify(saved);
+
+function showView(name) {
+  view = name;
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+  $("bridge-line").hidden = name !== "basic";
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  renderUsage($("usage"), strings);
+  if (draft) renderEntries();
+}
+
+// 変更した時点で保存して反映する(セーブボタンを置かない。plugin/09_webview_ui/views.md §1.1)
+const saver = autoSaver(async () => {
+  const r = await post("/api/apply", {config: draft});
+  saved = clone(r.config);
+  // 入力中は組み直さない(サーバーが補った id などは、欄から離れた後の描き直しで取り込む)
+  if (!(document.activeElement && document.activeElement.closest(".entry"))) {
+    draft = clone(r.config);
+    renderEntries();
+  }
+  $("apply-msg").className = "small " + (r.ok ? "muted" : "msg-error");
+  if (r.ok) flashSaved($("apply-msg"), t("applied"));
+  else $("apply-msg").textContent = t("applied_with_errors");
+  await poll();
+});
+
+// ---- 入力部品 ----
+// どれも「作るのは1回」。値は set*() で書き換え、押した行の位置は dataset から読む
+// (行は別の受信口・送信先に使い回されるため。plugin/09_webview_ui/rendering.md §1)。
+const entryIndex = (box) => Number(box.dataset.i);
+const entryOf = (box) => (box.dataset.kind === "in" ? draft.inputs : draft.outputs)[entryIndex(box)];
+
+function check(box, key) {
+  const l = el("label", "check");
+  const i = l._input = el("input"); i.type = "checkbox";
+  l._text = el("span");
+  i.onchange = () => { entryOf(box)[key] = i.checked; saver.now(); };
+  l.append(i, l._text);
+  return l;
+}
+function text(box, key, cls, placeholder = "") {
+  const i = el("input", cls); i.type = "text"; i.placeholder = placeholder;
+  i.oninput = () => { entryOf(box)[key] = i.value; saver.later(); };   // 入力が止まってから保存する
+  return i;
+}
+function number(box, key) {
+  const i = el("input"); i.type = "number"; i.min = 1; i.max = 65535;
+  i.oninput = () => { entryOf(box)[key] = parseInt(i.value, 10) || 0; saver.later(); };
+  return i;
+}
+function field(control) {
+  const f = el("span", "field");
+  f._label = el("span", "small");
+  f.append(f._label, control);
+  return f;
+}
+
+// 状態の行。3通りの見え方をすべて作っておき、当てはまるものだけ出す
+function stateLine() {
+  const line = el("div", "row small");
+  line._err = el("span", "err");
+  line._note = el("span", "muted");
+  line._state = el("span", "state");
+  line._dot = el("span", "dot");
+  line._text = el("span");
+  line._state.append(line._dot, line._text);
+  line.append(line._err, line._note, line._state);
+  return line;
+}
+function setStateLine(line, e, isInput) {
+  const r = rows[e.id] || {};
+  const note = r.error ? null : !e.enabled ? t("state.disabled") : !r.running ? t("state.not_applied") : null;
+  setHidden(line._err, !r.error);
+  setText(line._err, r.error || "");
+  setHidden(line._note, !note);
+  setText(line._note, note || "");
+  const live = !r.error && !note;
+  setHidden(line._state, !live);
+  if (live) {
+    setClass(line._dot, "dot" + (r.active ? " ok" : ""));
+    setText(line._text, t(isInput ? "state.input" : "state.output", {rate: r.rate, count: r.count}));
+  }
+}
+
+function makeInputEntry() {
+  const box = el("div", "entry");
+  box.dataset.kind = "in";
+  box._enabled = check(box, "enabled");
+  box._name = text(box, "name", "name");
+  box._nameField = field(box._name);
+  box._del = el("button", "danger");
+  box._del.onclick = () => { draft.inputs.splice(entryIndex(box), 1); renderEntries(); saver.now(); };
+  const r1 = el("div", "row");
+  r1.append(box._enabled, box._nameField, el("span", "spacer"), box._del);
+  box._bind = el("select");
+  for (const v of ["127.0.0.1", "0.0.0.0"]) { const o = el("option"); o.value = v; box._bind.appendChild(o); }
+  box._bind.onchange = () => { entryOf(box).bind = box._bind.value; saver.now(); };
+  box._bindField = field(box._bind);
+  box._port = number(box, "port");
+  box._portField = field(box._port);
+  const r2 = el("div", "row");
+  r2.append(box._bindField, box._portField);
+  box._state = stateLine();
+  box.append(r1, r2, box._state);
+  return box;
+}
+
+function fillInputEntry(box, e, i) {
+  setData(box, "i", String(i));
+  setChecked(box._enabled._input, !!e.enabled);
+  setText(box._enabled._text, t("label.enabled"));
+  setText(box._nameField._label, t("label.name"));
+  setValue(box._name, e.name);
+  setText(box._del, t("button.delete"));
+  for (const o of box._bind.options) setText(o, t("bind." + o.value.replaceAll(".", "_")));
+  setValue(box._bind, e.bind);
+  setText(box._bindField._label, t("label.bind"));
+  setValue(box._port, String(e.port || ""));
+  setText(box._portField._label, t("label.listen_port"));
+  setStateLine(box._state, e, true);
+}
+
+function makeOutputEntry() {
+  const box = el("div", "entry");
+  box.dataset.kind = "out";
+  box._enabled = check(box, "enabled");
+  box._name = text(box, "name", "name");
+  box._nameField = field(box._name);
+  box._del = el("button", "danger");
+  box._del.onclick = () => { draft.outputs.splice(entryIndex(box), 1); renderEntries(); saver.now(); };
+  const r1 = el("div", "row");
+  r1.append(box._enabled, box._nameField, el("span", "spacer"), box._del);
+  box._host = text(box, "host", "host", "127.0.0.1");
+  box._hostField = field(box._host);
+  box._port = number(box, "port");
+  box._portField = field(box._port);
+  const r2 = el("div", "row");
+  r2.append(box._hostField, box._portField);
+  box._from = check(box, "from_vrchat");
+  box._to = check(box, "to_vrchat");
+  const r3 = el("div", "row");
+  r3.append(box._from, box._to);
+  box._state = stateLine();
+  box.append(r1, r2, r3, box._state);
+  return box;
+}
+
+function fillOutputEntry(box, e, i) {
+  setData(box, "i", String(i));
+  setChecked(box._enabled._input, !!e.enabled);
+  setText(box._enabled._text, t("label.enabled"));
+  setText(box._nameField._label, t("label.name"));
+  setValue(box._name, e.name);
+  setText(box._del, t("button.delete"));
+  setValue(box._host, e.host);
+  setText(box._hostField._label, t("label.host"));
+  setValue(box._port, String(e.port || ""));
+  setText(box._portField._label, t("label.dest_port"));
+  setChecked(box._from._input, !!e.from_vrchat);
+  setText(box._from._text, t("label.from_vrchat"));
+  setChecked(box._to._input, !!e.to_vrchat);
+  setText(box._to._text, t("label.to_vrchat"));
+  setStateLine(box._state, e, false);
+}
+
+function renderEntries() {
+  syncRows($("inputs"), draft.inputs, makeInputEntry, fillInputEntry);
+  setHidden($("inputs-empty"), draft.inputs.length > 0);
+  syncRows($("outputs"), draft.outputs, makeOutputEntry, fillOutputEntry);
+  setHidden($("outputs-empty"), draft.outputs.length > 0);
+}
+
+$("add-input").onclick = () => {
+  draft.inputs.push({id: "", name: "", enabled: true, bind: "127.0.0.1", port: 0});
+  renderEntries();
+  saver.now();
+};
+$("add-output").onclick = () => {
+  draft.outputs.push({id: "", name: "", enabled: true, host: "127.0.0.1", port: 0,
+                      from_vrchat: true, to_vrchat: true});
+  renderEntries();
+  saver.now();
+};
+
+// ---- 状態表示 ----
+// 1秒ごとに呼ばれるので、書き込みはすべて set*() を通す(plugin/09_webview_ui/rendering.md §1.2)
+function render(s, force) {
+  setData(document.documentElement, "theme", s.theme);
+  setText($("version"), s.version);
+  const b = s.bridge || {};
+  setClass($("dot"), "dot" + (b.receiving ? " ok" : ""));
+  setText($("bridge"), b.recv_port ? t("state.bridge", {send: b.send_port, recv: b.recv_port}) : t("state.no_bridge"));
+  setHidden($("no-send-peer"), !s.send_peer || s.send_peer === "connected");
+  rows = s.rows;
+  if (!saved) { saved = clone(s.config); draft = clone(s.config); renderEntries(); return; }
+  const editing = document.activeElement && document.activeElement.closest(".entry");
+  if (force || (!editing && !dirty())) renderEntries();                  // 編集中・未適用の間は描き直さない
+}
+
+async function poll(force = false) {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s, force);
+  } catch (e) {}
+}
+
+showView("basic");
+initToolSettings();
+loadStrings().then(() => poll());
+pollWhileVisible(() => poll(), 1000);
+</script>
+</body>
+</html>

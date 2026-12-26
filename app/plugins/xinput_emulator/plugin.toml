@@ -1,0 +1,210 @@
+[plugin]
+id          = "xinput_emulator"
+name        = "XInput Emulator"
+name_i18n   = { ja = "XInputエミュレータ" }
+version     = "0.1.0"
+api_version = 1
+description = "Passes values on the bus to a virtual Xbox 360 controller. Needs the ViGEmBus driver."
+description_i18n = { ja = "バス上の値を仮想Xbox 360コントローラへ渡す。ViGEmBusドライバが必要" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[ui]
+mode = "webview"
+
+[links]
+
+[[links.subscribe]]
+topic       = "button.in.xinput.connect"
+kind        = "button"
+label       = "Connect the pad"
+label_i18n  = { ja = "パッドを接続する" }
+expect_peer = "none"
+description = "While 1 keeps arriving the pad stays connected. It is disconnected a set time (at least 10 seconds) after the last 1."
+description_i18n = { ja = "1が届き続ける間は接続を保ち、最後の1から設定した時間(10秒以上)が経ったら切断する" }
+[[links.subscribe]]
+topic       = "axis.in.xinput.left_stick_x"
+kind        = "axis"
+label       = "Left stick X"
+label_i18n  = { ja = "左スティックX" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "axis.in.xinput.left_stick_y"
+kind        = "axis"
+label       = "Left stick Y"
+label_i18n  = { ja = "左スティックY" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "axis.in.xinput.right_stick_x"
+kind        = "axis"
+label       = "Right stick X"
+label_i18n  = { ja = "右スティックX" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "axis.in.xinput.right_stick_y"
+kind        = "axis"
+label       = "Right stick Y"
+label_i18n  = { ja = "右スティックY" }
+unit        = "signed"
+range       = [-1.0, 1.0]
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "axis.in.xinput.left_trigger"
+kind        = "axis"
+label       = "Left trigger"
+label_i18n  = { ja = "左トリガー" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "axis.in.xinput.right_trigger"
+kind        = "axis"
+label       = "Right trigger"
+label_i18n  = { ja = "右トリガー" }
+unit        = "ratio"
+range       = [0.0, 1.0]
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.a"
+kind        = "button"
+label       = "A button"
+label_i18n  = { ja = "Aボタン" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.b"
+kind        = "button"
+label       = "B button"
+label_i18n  = { ja = "Bボタン" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.x"
+kind        = "button"
+label       = "X button"
+label_i18n  = { ja = "Xボタン" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.y"
+kind        = "button"
+label       = "Y button"
+label_i18n  = { ja = "Yボタン" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.lb"
+kind        = "button"
+label       = "LB"
+label_i18n  = { ja = "LB" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.rb"
+kind        = "button"
+label       = "RB"
+label_i18n  = { ja = "RB" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.back"
+kind        = "button"
+label       = "Back"
+label_i18n  = { ja = "Back" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.start"
+kind        = "button"
+label       = "Start"
+label_i18n  = { ja = "Start" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.guide"
+kind        = "button"
+label       = "Guide"
+label_i18n  = { ja = "Guide" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.left_thumb"
+kind        = "button"
+label       = "Left stick press"
+label_i18n  = { ja = "左スティック押し込み" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.right_thumb"
+kind        = "button"
+label       = "Right stick press"
+label_i18n  = { ja = "右スティック押し込み" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.dpad_up"
+kind        = "button"
+label       = "D-pad up"
+label_i18n  = { ja = "十字キー上" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.dpad_down"
+kind        = "button"
+label       = "D-pad down"
+label_i18n  = { ja = "十字キー下" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.dpad_left"
+kind        = "button"
+label       = "D-pad left"
+label_i18n  = { ja = "十字キー左" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "button.in.xinput.dpad_right"
+kind        = "button"
+label       = "D-pad right"
+label_i18n  = { ja = "十字キー右" }
+expect_peer = "none"
+
+[[links.subscribe]]
+topic       = "cmd.in.xinput.pad0"
+kind        = "cmd"
+label       = "Pad commands"
+label_i18n  = { ja = "パッドへの操作" }
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "state.out.xinput.pad0"
+kind        = "state"
+label       = "Pad 0 current values"
+label_i18n  = { ja = "パッド0の現在値" }
+rate_hz     = 1
+expect_peer = "none"
+
+[[links.publish]]
+topic       = "event.out.xinput.rumble"
+kind        = "event"
+label       = "Rumble requests"
+label_i18n  = { ja = "振動要求" }
+expect_peer = "none"

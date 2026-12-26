@@ -1,0 +1,920 @@
+{
+  "_meta": {
+    "tag": "ja",
+    "display_name": "日本語"
+  },
+  "app.state_corrupt": {
+    "text": "設定ファイルが壊れていたため初期化しました"
+  },
+  "app.state_save_failed": {
+    "text": "設定を保存できませんでした"
+  },
+  "app.lang_file_invalid": {
+    "text": "言語ファイルを読み込めませんでした ({file})"
+  },
+  "plugin.manifest_invalid": {
+    "text": "plugin.toml を読み込めません: {reason}"
+  },
+  "plugin.id_invalid": {
+    "text": "プラグインIDが不正です ({id})",
+    "hint": "IDはフォルダ名と一致させ、a-z・0-9・_ だけで書いてください"
+  },
+  "plugin.api_version_unsupported": {
+    "text": "このプラグインは本体の対応範囲外です (要求 {required} / 対応 {supported})"
+  },
+  "plugin.exec_not_found": {
+    "text": "実行ファイルが見つかりません ({exec})"
+  },
+  "plugin.starting": {
+    "text": "起動中..."
+  },
+  "plugin.hello_timeout": {
+    "text": "起動確認に応答しませんでした ({ms}ms)",
+    "hint": "プラグインのログを確認してください"
+  },
+  "plugin.link_timeout": {
+    "text": "データ接続を確立できませんでした ({ms}ms)",
+    "hint": "プラグインのログを確認してください"
+  },
+  "plugin.ui_timeout": {
+    "text": "画面の準備が完了しませんでした ({ms}ms)",
+    "hint": "プラグインのログを確認してください"
+  },
+  "plugin.exited_unexpectedly": {
+    "text": "予期せず終了しました (終了コード {code})",
+    "hint": "プラグインのログを確認してください"
+  },
+  "plugin.restarting": {
+    "text": "再起動しています ({attempt}回目)..."
+  },
+  "plugin.restart_gave_up": {
+    "text": "再起動に{count}回失敗したため停止しました",
+    "hint": "プラグインのログを確認してから、もう一度起動してください"
+  },
+  "plugin.no_heartbeat": {
+    "text": "応答がありません",
+    "hint": "プラグインのログを確認してください"
+  },
+  "plugin.shutdown_timeout": {
+    "text": "停止しなかったため強制終了しました"
+  },
+  "plugin.flood_stopped": {
+    "text": "送信が多すぎるため強制終了しました (毎秒{rate}件)",
+    "hint": "毎秒{limit}件を超える送信が{sec}秒続きました。ツールの不具合の可能性があります。ログを確認してください"
+  },
+  "plugin.stopped": {
+    "text": "停止中"
+  },
+  "plugin.required_not_running": {
+    "text": "連携するツールが起動していません ({name})",
+    "hint": "表示されているツールを起動してください"
+  },
+  "deps.preparing": {
+    "text": "環境を準備中..."
+  },
+  "deps.venv_failed": {
+    "text": "実行環境を作成できませんでした",
+    "hint": "詳細はログに記録されています"
+  },
+  "deps.venv_rebuilding": {
+    "text": "実行環境を作り直しています..."
+  },
+  "deps.pip_failed": {
+    "text": "依存パッケージの導入に失敗しました",
+    "hint": "ログにpipの出力が記録されています"
+  },
+  "deps.downloading": {
+    "text": "外部プログラムを取得中... ({id})"
+  },
+  "deps.download_failed": {
+    "text": "外部プログラムを取得できませんでした ({id})"
+  },
+  "deps.hash_mismatch": {
+    "text": "取得した外部プログラムの検証に失敗しました ({id})"
+  },
+  "deps.extract_failed": {
+    "text": "取得した外部プログラムを展開できませんでした ({id})",
+    "hint": "7z の展開には Windows 11 23H2 以降の tar.exe が要ります"
+  },
+  "deps.download_confirm": {
+    "text": "ツール「{plugin}」が外部プログラム「{id}」をダウンロードします。よろしいですか?\n{url}"
+  },
+  "link.peer_missing_publish": {
+    "text": "送り先がありません ({topic})",
+    "hint": "このデータを受け取るツールを起動してください"
+  },
+  "link.peer_missing_subscribe": {
+    "text": "送り元がありません ({topic})",
+    "hint": "このデータを送るツールを起動してください"
+  },
+  "link.dropping": {
+    "text": "配送が追いついていません ({count}件破棄)",
+    "hint": "受け手の処理が遅いか、発行レートが高すぎます"
+  },
+  "link.payload_too_large": {
+    "text": "ペイロードが大きすぎます ({size})"
+  },
+  "link.reserved_topic": {
+    "text": "予約されたトピックへは発行できません ({topic})"
+  },
+  "link.undeclared_topic": {
+    "text": "宣言されていないトピックへ発行しました ({topic})"
+  },
+  "link.pattern_invalid": {
+    "text": "トピックパターンが不正です ({topic})"
+  },
+  "link.unknown_domain": {
+    "text": "未登録の分類名です ({domain})"
+  },
+  "link.out_of_scope": {
+    "text": "宣言の範囲外のポートです ({topic})"
+  },
+  "link.discovery_not_declared": {
+    "text": "一覧取得が宣言されていません"
+  },
+  "link.peer_stopped_publish": {
+    "text": "送信先が停止中です ({name})",
+    "hint": "表示されているツールを起動してください"
+  },
+  "link.peer_stopped_subscribe": {
+    "text": "送信元が停止中です ({name})",
+    "hint": "表示されているツールを起動してください"
+  },
+  "ui.confirm_delete_plugin": {
+    "text": "「{name}」を削除します。よろしいですか?"
+  },
+  "ui.confirm_delete_all": {
+    "text": "「{name}」の設定・キャッシュを含めてすべて削除します。元に戻せません。"
+  },
+  "ui.confirm_clear_cache": {
+    "text": "「{name}」のキャッシュを削除します。よろしいですか?"
+  },
+  "ui.confirm_reinstall_deps": {
+    "text": "「{name}」の実行環境を作り直します。時間がかかる場合があります。"
+  },
+  "ui.ui_loading": {
+    "text": "画面を読み込んでいます..."
+  },
+  "ui.ui_unavailable": {
+    "text": "画面を表示できません"
+  },
+  "ui.popped_out": {
+    "text": "別ウィンドウで表示中です"
+  },
+  "ui.declared_scope_short": {
+    "text": "宣言範囲"
+  },
+  "ui.port_group_count": {
+    "text": "{count}件"
+  },
+  "ui.port_group_folded": {
+    "text": "(件数が多いため個別には表示しません)"
+  },
+  "ui.size_preset_downgraded": {
+    "text": "画面の幅が足りないためサイズ {preset} で起動しました"
+  },
+  "ui.scan_completed": {
+    "text": "{count}件のプラグインを読み込みました ({time})"
+  },
+  "ui.lang_reloaded": {
+    "text": "{count}件の言語ファイルを読み込みました"
+  },
+  "ui.lang_auto": {
+    "text": "システムに合わせる"
+  },
+  "ui.core_row": {
+    "text": "本体機能"
+  },
+  "ui.summary": {
+    "text": "サイズ {preset} ・ {theme}"
+  },
+  "ui.core_load_failed": {
+    "text": "読み込めないプラグイン {count}件"
+  },
+  "ui.summary_state": {
+    "text": "{state}: {count}件"
+  },
+  "ui.summary_live": {
+    "text": "活動中(配信・録画など): {count}件"
+  },
+  "ui.summary_message": {
+    "text": "メッセージ: 合計 {count}件"
+  },
+  "ui.state_idle": {
+    "text": "停止中"
+  },
+  "ui.state_starting": {
+    "text": "起動中"
+  },
+  "ui.state_ok": {
+    "text": "稼働中"
+  },
+  "ui.state_warn": {
+    "text": "通知あり"
+  },
+  "ui.state_error": {
+    "text": "エラー"
+  },
+  "ui.action_start": {
+    "text": "起動"
+  },
+  "ui.action_stop": {
+    "text": "停止"
+  },
+  "ui.autostart": {
+    "text": "自動起動"
+  },
+  "ui.popout": {
+    "text": "ポップアウト"
+  },
+  "ui.popout_restore": {
+    "text": "元に戻す"
+  },
+  "ui.popped_badge": {
+    "text": "別ウィンドウ表示中"
+  },
+  "ui.tooltip_state": {
+    "text": "状態: {state}"
+  },
+  "ui.tooltip_pid": {
+    "text": "PID: {pid}"
+  },
+  "ui.tooltip_heartbeat": {
+    "text": "最終ハートビート: {time}"
+  },
+  "ui.tooltip_error": {
+    "text": "エラー: {text}"
+  },
+  "ui.tooltip_hint": {
+    "text": "対処: {text}"
+  },
+  "ui.tooltip_detail": {
+    "text": "詳細: {text}"
+  },
+  "ui.tooltip_notice": {
+    "text": "通知: {text}"
+  },
+  "ui.tab_plugins": {
+    "text": "プラグイン"
+  },
+  "ui.tab_stats": {
+    "text": "統計・ログ"
+  },
+  "ui.tab_settings": {
+    "text": "設定"
+  },
+  "ui.tab_help": {
+    "text": "使い方・情報"
+  },
+  "ui.view_stats": {
+    "text": "統計"
+  },
+  "ui.view_log": {
+    "text": "ログ"
+  },
+  "ui.tab_news": {
+    "text": "新着情報"
+  },
+  "ui.news_last_checked": {
+    "text": "最終確認 {time}"
+  },
+  "ui.news_check_now": {
+    "text": "今すぐ確認"
+  },
+  "ui.redeploy_note": {
+    "text": "標準プラグインは本体の起動時に自動で最新版へ更新されます。ファイルに手を加えた標準プラグインは更新されないため、配布時の状態へ戻すときに「標準プラグインを再配置」を使います。"
+  },
+  "ui.help_screen_title": {
+    "text": "画面の見方"
+  },
+  "ui.help_screen_body": {
+    "text": "左の一覧に本体機能と導入済みのツールが並びます。行を選ぶと、右側にその画面が表示されます。\n状態は行の先頭の印の色と形で表します。灰の■ = 停止中、緑の▶の点滅 = 起動中、緑の▶ = 稼働中、黄の◆ = 通知あり(連携相手が居ない等)、赤の✕ = エラー。行の2段目に理由や直近のメッセージが出ます。\nその右にピンクの◉が出ているツールは活動中です。配信・録画・通話・録音など、止め忘れに注意が必要な動作をしています(中抜きの○は、その途中でツールが終了して状態が分からないことを表します)。水色の✉と数字は未読などの件数です。これらはツールの行にだけ出ます(本体機能の行には出ません)。\n行の右下のピンクのアイコンは、そのツールが使っている音の出力・画面の取得・マイク・配信です。押すとミュートし、斜線が入ります。もう一度押すと元に戻ります。\nピンクの◉やアイコンが出ている行は、一覧をスクロールしても上端か下端に留まります。\n一覧に表示しない設定のツールも、エラー・ピンクの印・水色の数字・アイコンがある間は表示されます。一覧の上の「すべて表示」を押すと全ツールを表示し、「非表示に戻す」で元に戻ります。\n画面の一番上のタイトルバーの左側には、状態ごとのツール数(▶■◆✕)、活動中のツール数(◉)、メッセージ件数の合計(✉)が出ます。0件の項目は薄く表示します。一覧に表示しない設定のツールも数えます。タイトルバーの右端のボタンは、左から「位置を初期化」(画面の中央へ戻す)・最小化・閉じる です。\n1つのツールに通知が複数あるときは、行の2段目が一定の間隔で切り替わります(間隔は「設定」タブで変えられます)。本体機能の行には、本体自身の通知と操作の結果だけが出ます。ツール間でやり取りしているデータの流量は「統計・ログ」タブで確かめます。"
+  },
+  "ui.help_start_title": {
+    "text": "ツールの起動と停止"
+  },
+  "ui.help_start_body": {
+    "text": "ツールの行をダブルクリックするか、右上の「起動」「停止」ボタンで起動・停止します。「プラグイン」タブの一覧にも同じボタンがあり、全ツールを見ながら順に起動・停止できます。\n「自動起動」にチェックを入れたツールは、本体を起動したときに一緒に起動します。\n「ポップアウト」を押すと、ツールの画面を別ウィンドウで表示します。ツールを停止すると元に戻ります。\n初回の起動時は、ツールが使う部品(Python パッケージ)をダウンロードするため時間がかかります。"
+  },
+  "ui.help_link_title": {
+    "text": "ツール同士の連携"
+  },
+  "ui.help_link_body": {
+    "text": "ツールは、値を出す口(out)と、値を受け取る口(in)を持ちます。どの out をどの in へ繋ぐかは、ミキサーで設定します(軸の値は「アナログ」タブ、ON/OFF は「デジタル」タブ)。\n例: VRCペダルコントローラーのアクセルを、ミキサーの「アナログ」で XInputエミュレータの右トリガーへ繋ぐ。\n繋がっているかは、「プラグイン」タブで各ツールの行の ▸ を押すと出る「連携マップ」で確認できます。相手が居ない口には「(送信先なし)」などと表示されます。"
+  },
+  "ui.help_plugins_title": {
+    "text": "「プラグイン」タブの操作"
+  },
+  "ui.help_plugins_body": {
+    "text": "今すぐ再読込: プラグインフォルダを読み直し、追加・削除したツールを一覧へ反映します。稼働中のツールは影響を受けません。\nプラグインフォルダを開く: ツールを追加するときは、このフォルダへツールのフォルダを置いて「今すぐ再読込」を押します。\nこの一覧はツールの ID 順に並びます。左の一覧の並び順を変えても、ここの並びは変わりません。\n起動 / 停止: そのツールを起動・停止します。左の一覧に出していないツールもここから起動できます。\n画面を表示: そのツールの画面を右側に表示します。左の一覧に出していないツールもここから表示できます。\n詳細表示: そのツールの説明・連携マップと、次の設定・操作を開きます(もう一度押すと閉じます):\n・一覧に表示 — 外すと、そのツールは左の一覧に出なくなります。普段触らないツール(OSCブリッジなど)を隠しておくのに使います。起動・停止や自動起動には影響しません。\n・自動起動 — 本体の起動時にこのツールを一緒に起動します。\n・左の一覧での順番 — ▲ ▼ で1段ずつ動かします。一覧に表示していないツールも含めて入れ替わります。\n・データフォルダを開く — そのツールの設定ファイルの保存先を開きます。\n・キャッシュを削除 — 一時ファイルを消します。設定は残ります。\n・依存関係を再インストール — ツールが使う部品を入れ直します。起動に失敗し続けるときに使います。\n・削除 — ツール本体のフォルダだけを消します。設定は残ります。\n・完全に削除 — 設定・キャッシュ・部品も含めてすべて消します。元に戻せません。"
+  },
+  "ui.help_redeploy_title": {
+    "text": "標準プラグインと「標準プラグインを再配置」"
+  },
+  "ui.help_redeploy_body": {
+    "text": "標準プラグインは、本体に同梱されているツールです(OSCブリッジ・OSCモニタ・ミキサー・XInputエミュレータなど)。本体の起動時にプラグインフォルダへ配置されます。\n自動更新: 本体を更新して同梱の標準プラグインが新しくなると、次の起動時に自動で置き換わります。ただし、プラグインフォルダ内のファイルを自分で書き換えた標準プラグインは、書き換えを消さないように置き換えません(ログに警告が出ます)。\n「標準プラグインを再配置」は、書き換えの有無に関係なく、すべての標準プラグインを同梱の状態で上書きします。\n・残るもの: 各ツールの設定(データフォルダ)、部品(Python パッケージ)。\n・消えるもの: 標準プラグインのフォルダ内で自分が書き換えた内容。\n・稼働中のツールは、いったん止めて入れ替え、起動し直します。\n使う場面: 自分で書き換えた標準プラグインを元に戻したいとき、標準プラグインのファイルを誤って消した・壊したとき。\nなお、標準プラグインを「削除」しても、次に本体を起動したときに再び配置されます。"
+  },
+  "ui.help_other_title": {
+    "text": "新着情報・統計・ログ・設定"
+  },
+  "ui.help_other_body": {
+    "text": "新着情報: 本体・ツールの更新とお知らせを表示します。更新があるときは、タイトルバーの右側に下向き矢印の印も出ます。\n統計・ログ: 上の「統計」「ログ」で表示を切り替えます。\n・統計 — ツールごとに、送った・受け取ったデータの量、処理が追いつかず捨てたデータの数(ドロップ)、CPU とメモリの使用状況を表示します。下の3行は本体・このソフト全体・PC全体です。ドロップが増え続けるツールは、処理が遅いか、受け取るデータが多すぎます。送る量が異常に多い状態が続いたツールは、本体が強制終了します。\n・ログ — 本体と全ツールのメッセージを新しい順に表示します。困ったときは「ログフォルダを開く」から過去のログを確認できます。\n設定: 画面の大きさ(S / M / L)・テーマ・表示言語などを切り替えます。VRChat の OSC のポート番号は OSCブリッジの画面で設定します。"
+  },
+  "ui.rescan": {
+    "text": "今すぐ再読込"
+  },
+  "ui.last_scan": {
+    "text": "最終走査 {time} ・ {count}件"
+  },
+  "ui.open_plugins_dir": {
+    "text": "プラグインフォルダを開く"
+  },
+  "ui.no_plugins": {
+    "text": "プラグインが見つかりません"
+  },
+  "ui.move_up": {
+    "text": "{name} を上へ"
+  },
+  "ui.move_down": {
+    "text": "{name} を下へ"
+  },
+  "ui.load_ok": {
+    "text": "読み込み成功"
+  },
+  "ui.load_failed": {
+    "text": "読み込み失敗"
+  },
+  "ui.expand_map": {
+    "text": "{name} の詳細を開く"
+  },
+  "ui.collapse_map": {
+    "text": "{name} の詳細を閉じる"
+  },
+  "ui.linkmap": {
+    "text": "連携マップ"
+  },
+  "ui.no_receiver": {
+    "text": "(送信先なし)"
+  },
+  "ui.no_sender": {
+    "text": "(送信元なし)"
+  },
+  "ui.peer_count": {
+    "text": "{name} ({count}件)"
+  },
+  "ui.no_ports": {
+    "text": "このプラグインはポートを宣言していません"
+  },
+  "ui.permissions": {
+    "text": "宣言されたアクセス"
+  },
+  "ui.reason": {
+    "text": "理由: {reason}"
+  },
+  "ui.operations": {
+    "text": "操作"
+  },
+  "ui.open_data_dir": {
+    "text": "データフォルダを開く"
+  },
+  "ui.clear_cache": {
+    "text": "キャッシュを削除"
+  },
+  "ui.reinstall_deps": {
+    "text": "依存関係を再インストール"
+  },
+  "ui.delete_plugin": {
+    "text": "削除"
+  },
+  "ui.delete_all": {
+    "text": "完全に削除"
+  },
+  "ui.redeploy_bundled": {
+    "text": "標準プラグインを再配置"
+  },
+  "ui.confirm_redeploy_bundled": {
+    "text": "すべての標準プラグインを、本体に同梱されている状態で上書きします。\n\n・各ツールの設定(データフォルダ)は残ります。\n・標準プラグインのファイルを自分で書き換えていた場合、その内容は消えます。\n・稼働中のツールは、いったん止めて入れ替え、起動し直します。"
+  },
+  "ui.redeploying": {
+    "text": "標準プラグインを再配置しています..."
+  },
+  "ui.redeploy_failed": {
+    "text": "再配置できなかった標準プラグインがあります ({ids})。前の状態のまま使えます。詳しくはログを見てください"
+  },
+  "ui.redeploy_completed": {
+    "text": "標準プラグインを再配置しました ({count}件)"
+  },
+  "ui.cache_cleared": {
+    "text": "キャッシュを削除しました ({name})"
+  },
+  "ui.plugin_deleted": {
+    "text": "削除しました ({name})"
+  },
+  "ui.deps_reinstalling": {
+    "text": "実行環境を作り直します ({name})"
+  },
+  "ui.confirm_title": {
+    "text": "確認"
+  },
+  "ui.ok_delete": {
+    "text": "削除する"
+  },
+  "ui.ok_clear": {
+    "text": "削除する"
+  },
+  "ui.ok_rebuild": {
+    "text": "作り直す"
+  },
+  "ui.ok_redeploy": {
+    "text": "再配置する"
+  },
+  "ui.cancel": {
+    "text": "キャンセル"
+  },
+  "ui.download_title": {
+    "text": "外部プログラムのダウンロード"
+  },
+  "ui.allow": {
+    "text": "許可する"
+  },
+  "ui.deny": {
+    "text": "許可しない"
+  },
+  "ui.stats_note": {
+    "text": "流量は 250ms ごと、CPU・メモリは 1 秒ごとに、この表示の間だけ更新します。上流が毎秒 {limit}件を超える状態が {sec}秒続いたツールは強制終了します"
+  },
+  "ui.reset_counters": {
+    "text": "カウンタをリセット"
+  },
+  "ui.col_plugin": {
+    "text": "プラグイン"
+  },
+  "ui.col_sent_rate": {
+    "text": "上流\n件/s"
+  },
+  "ui.col_sent_total": {
+    "text": "上流\n累計"
+  },
+  "ui.col_recv_rate": {
+    "text": "下流\n件/s"
+  },
+  "ui.col_recv_total": {
+    "text": "下流\n累計"
+  },
+  "ui.col_dropped": {
+    "text": "ドロップ\n累計"
+  },
+  "ui.col_oversize": {
+    "text": "超過\n累計"
+  },
+  "ui.col_cpu": {
+    "text": "CPU\n使用率"
+  },
+  "ui.col_mem": {
+    "text": "メモリ\n使用量"
+  },
+  "ui.stats_core": {
+    "text": "本体"
+  },
+  "ui.stats_software": {
+    "text": "ソフト全体"
+  },
+  "ui.dropped": {
+    "text": "ドロップ"
+  },
+  "ui.setting_size": {
+    "text": "ウィンドウサイズ"
+  },
+  "ui.setting_size_note": {
+    "text": "文字・余白・枠線も含めて全体を {scale}x で表示しています(幅 {width}px)"
+  },
+  "ui.setting_size_limited": {
+    "text": "画面の幅に収まらないサイズは選べません"
+  },
+  "ui.setting_theme": {
+    "text": "テーマ"
+  },
+  "ui.theme_light": {
+    "text": "ライト"
+  },
+  "ui.theme_dark": {
+    "text": "ダーク"
+  },
+  "ui.setting_theme_note": {
+    "text": "変更すると稼働中のツールにも通知します"
+  },
+  "ui.setting_language": {
+    "text": "表示言語"
+  },
+  "ui.reload_lang": {
+    "text": "言語ファイルを再読込"
+  },
+  "ui.setting_notice_rotate": {
+    "text": "通知の切り替え"
+  },
+  "ui.notice_rotate_off": {
+    "text": "切り替えない"
+  },
+  "ui.notice_rotate_sec": {
+    "text": "{sec}秒"
+  },
+  "ui.setting_notice_rotate_note": {
+    "text": "1つのツールに通知が複数あるとき、一覧のメッセージ欄をこの間隔で切り替えます。「切り替えない」では最も重要な1件だけを表示します"
+  },
+  "ui.setting_activity_blink": {
+    "text": "活動表示の点滅"
+  },
+  "ui.activity_blink_off": {
+    "text": "点滅しない"
+  },
+  "ui.activity_blink_slow": {
+    "text": "遅い"
+  },
+  "ui.activity_blink_normal": {
+    "text": "標準"
+  },
+  "ui.activity_blink_fast": {
+    "text": "速い"
+  },
+  "ui.setting_activity_blink_note": {
+    "text": "配信・録画などで活動中のツールに出るピンクの◉の点滅の速さ。「点滅しない」では常に点灯します(起動中の▶の点滅は変わりません)"
+  },
+  "ui.display_paused": {
+    "text": "表示を止めています"
+  },
+  "ui.display_paused_note": {
+    "text": "操作が無いので、メモリを解放するために画面を止めました"
+  },
+  "ui.display_resume": {
+    "text": "クリックで再開します"
+  },
+  "ui.setting_debug": {
+    "text": "DEBUGログ"
+  },
+  "ui.debug_log": {
+    "text": "DEBUGログを出力する"
+  },
+  "ui.log_level_info": {
+    "text": "INFO 以上"
+  },
+  "ui.log_level_warn": {
+    "text": "WARN 以上"
+  },
+  "ui.log_all_sources": {
+    "text": "すべての発生元"
+  },
+  "ui.open_log_dir": {
+    "text": "ログフォルダを開く"
+  },
+  "ui.col_time": {
+    "text": "時刻"
+  },
+  "ui.col_level": {
+    "text": "レベル"
+  },
+  "ui.col_source": {
+    "text": "発生元"
+  },
+  "ui.col_text": {
+    "text": "本文"
+  },
+  "ui.help_head_usage": {
+    "text": "使い方"
+  },
+  "ui.help_head_version": {
+    "text": "バージョン情報"
+  },
+  "ui.help_head_oss": {
+    "text": "OSSのライセンス表示"
+  },
+  "ui.info_name": {
+    "text": "名前"
+  },
+  "ui.info_version": {
+    "text": "バージョン"
+  },
+  "ui.info_build": {
+    "text": "ビルド日時"
+  },
+  "ui.info_api": {
+    "text": "プラグインAPI"
+  },
+  "ui.info_oss": {
+    "text": "本体が使用しているOSS"
+  },
+  "ui.info_licence": {
+    "text": "ライセンス"
+  },
+  "ui.info_gpl": {
+    "text": "Yuina VRC tools は GPL-3.0 で配布しています。改変や再配布ができます。無保証です。ソースコードは https://github.com/yuina-xyz/yuina-vrc-tools にあります。"
+  },
+  "ui.info_lgpl": {
+    "text": "PySide6 / Qt は LGPL-3.0 に基づき、互換のあるビルドへ置き換えられる形(動的リンク)で使用しています。ライセンス全文は LICENSE フォルダにあります。"
+  },
+  "perm.link_publish": {
+    "text": "他のツールへデータを送る"
+  },
+  "perm.link_subscribe": {
+    "text": "他のツールからデータを受け取る"
+  },
+  "perm.discovery": {
+    "text": "接続されているツールの一覧を見る"
+  },
+  "perm.osc_send": {
+    "text": "VRChatへOSCを送信する"
+  },
+  "perm.external_program": {
+    "text": "外部プログラムをダウンロードして実行する"
+  },
+  "perm.webview": {
+    "text": "画面をブラウザ表示で提供する"
+  },
+  "ui.show_in_list": {
+    "text": "一覧に表示"
+  },
+  "ui.show_in_list_named": {
+    "text": "{name} を左の一覧に表示する"
+  },
+  "ui.show_in_list_hint": {
+    "text": "外すと左の一覧に出なくなります(エラーや配信中などの表示がある間は出ます)。起動・停止や自動起動には影響しません。画面は本体機能の「プラグイン」タブの「画面を表示」で表示できます。"
+  },
+  "ui.open_plugin": {
+    "text": "画面を表示"
+  },
+  "ui.plugin_id_line": {
+    "text": "ID: {id}"
+  },
+  "ui.show_detail": {
+    "text": "詳細表示"
+  },
+  "ui.hide_detail": {
+    "text": "詳細を閉じる"
+  },
+  "ui.open_plugin_named": {
+    "text": "{name} の画面を表示する"
+  },
+  "ui.action_start_named": {
+    "text": "{name} を起動する"
+  },
+  "ui.action_stop_named": {
+    "text": "{name} を停止する"
+  },
+  "ui.version_line": {
+    "text": "v{version} · {result}"
+  },
+  "ui.autostart_hint": {
+    "text": "本体の起動時にこのツールを自動で起動します。"
+  },
+  "ui.autostart_named": {
+    "text": "{name} を本体の起動時に自動で起動する"
+  },
+  "ui.tool_settings_head": {
+    "text": "本体での扱い"
+  },
+  "ui.position": {
+    "text": "左の一覧での順番"
+  },
+  "ui.show_all": {
+    "text": "すべて表示"
+  },
+  "ui.show_all_off": {
+    "text": "非表示に戻す"
+  },
+  "ui.show_all_hint": {
+    "text": "左の一覧に出していないツール({count}件)も表示します"
+  },
+  "ui.show_all_off_hint": {
+    "text": "停止中のツールと、一覧に表示しない設定のツールを再び隠します"
+  },
+  "ui.activity_active": {
+    "text": "活動中"
+  },
+  "ui.activity_stale": {
+    "text": "{label}のまま終了しました(状態不明)"
+  },
+  "ui.badge_count": {
+    "text": "{count}件"
+  },
+  "ui.tooltip_activity": {
+    "text": "活動: {text}"
+  },
+  "ui.tooltip_badge": {
+    "text": "件数: {text}"
+  },
+  "ui.tooltip_hidden": {
+    "text": "一覧に表示しない設定のツールです"
+  },
+  "ui.tooltip_media": {
+    "text": "使用中: {text}"
+  },
+  "ui.media_audio": {
+    "text": "音の出力"
+  },
+  "ui.media_screen": {
+    "text": "画面の取得"
+  },
+  "ui.media_mic": {
+    "text": "マイク"
+  },
+  "ui.media_stream": {
+    "text": "配信"
+  },
+  "ui.media_in_use": {
+    "text": "{name}を使用中"
+  },
+  "ui.media_muted": {
+    "text": "{name}をミュート中"
+  },
+  "ui.media_click_mute": {
+    "text": "クリックでミュートします"
+  },
+  "ui.media_click_unmute": {
+    "text": "クリックでミュートを解除します"
+  },
+  "ui.mute_not_applied": {
+    "text": "ツールがミュートの操作に応答しませんでした"
+  },
+  "ui.window_reset": {
+    "text": "位置を初期化(画面の中央へ戻し、高さを既定に戻す)"
+  },
+  "ui.window_minimize": {
+    "text": "最小化"
+  },
+  "ui.window_ratio_square": {
+    "text": "縦横を 1:1 にする"
+  },
+  "ui.window_ratio_tall": {
+    "text": "縦横を 1:1.25 にする(縦が少し大きめ)"
+  },
+  "ui.window_scale": {
+    "text": "表示スケールを {preset} にする(このウィンドウだけ)"
+  },
+  "ui.window_close": {
+    "text": "閉じる"
+  },
+  "update.available": {
+    "text": "更新があります ({version})"
+  },
+  "update.tools_available": {
+    "text": "ツールの更新があります ({count})"
+  },
+  "update.checking": {
+    "text": "更新を確認しています..."
+  },
+  "update.downloading": {
+    "text": "更新をダウンロードしています... ({percent}%)"
+  },
+  "update.ready": {
+    "text": "次に起動したとき {version} に更新します"
+  },
+  "update.installing": {
+    "text": "更新しています..."
+  },
+  "update.done": {
+    "text": "{version} に更新しました"
+  },
+  "update.tools_done": {
+    "text": "{count}個のツールを更新しました"
+  },
+  "update.tool_added": {
+    "text": "{name} を追加しました"
+  },
+  "update.check_failed": {
+    "text": "更新を確認できませんでした"
+  },
+  "update.format_unsupported": {
+    "text": "この版では更新情報を読めません。新しいインストーラーを入れてください"
+  },
+  "update.download_failed": {
+    "text": "更新をダウンロードできませんでした"
+  },
+  "update.verify_failed": {
+    "text": "更新ファイルの検証に失敗したため中止しました"
+  },
+  "update.backup_failed": {
+    "text": "設定の控えを取れないため更新を中止しました"
+  },
+  "update.apply_failed": {
+    "text": "更新できませんでした。ダウンロードページから入れ直せます"
+  },
+  "update.core_blocked": {
+    "text": "この版には重大な不具合があるため、更新が必要です"
+  },
+  "update.tool_blocked": {
+    "text": "重大な不具合があるため、更新するまで使えません"
+  },
+  "update.vrchat_running": {
+    "text": "VRChat の起動中です。通信が重くなることがあります"
+  },
+  "update.waiting_stable": {
+    "text": "安定版が {version} になるまで今の版を使います"
+  },
+  "ui.update_window_title": {
+    "text": "{version} に更新しています"
+  },
+  "ui.update_window_tools": {
+    "text": "ツールを更新しています"
+  },
+  "ui.update_go": {
+    "text": "更新する"
+  },
+  "ui.update_restart": {
+    "text": "更新して再起動"
+  },
+  "ui.update_later": {
+    "text": "あとで"
+  },
+  "ui.update_open_page": {
+    "text": "ダウンロードページを開く"
+  },
+  "ui.update_confirm_core": {
+    "text": "本体を {version} に更新します。稼働中のツールはすべて止まり、本体が再起動します。"
+  },
+  "ui.update_confirm_tools": {
+    "text": "次のツールを更新します。稼働中のものは一度止めて、起動し直します。"
+  },
+  "ui.update_size": {
+    "text": "ダウンロード: {size}"
+  },
+  "ui.update_status_latest": {
+    "text": "{channel}: 最新です"
+  },
+  "ui.update_status_offer": {
+    "text": "{channel}: {version} があります"
+  },
+  "ui.update_status_tools": {
+    "text": "{channel}: ツールの更新が {count}件あります"
+  },
+  "ui.update_status_unknown": {
+    "text": "{channel}: まだ確認していません"
+  },
+  "ui.update_disabled": {
+    "text": "開発環境では更新を確認しません"
+  },
+  "ui.info_update": {
+    "text": "更新"
+  },
+  "ui.setting_channel": {
+    "text": "受け取る更新"
+  },
+  "ui.channel_stable": {
+    "text": "安定版"
+  },
+  "ui.channel_preview": {
+    "text": "先行版"
+  },
+  "ui.channel_dev": {
+    "text": "開発者版"
+  },
+  "ui.channel_stable_note": {
+    "text": "確認が済んだ版です"
+  },
+  "ui.channel_preview_note": {
+    "text": "新しい機能を早く試せます。不具合が残っていることがあります"
+  },
+  "ui.channel_dev_note": {
+    "text": "協力者向けです。動かなくなることがあります"
+  },
+  "ui.channel_lock": {
+    "text": "開発者版を選択肢から外す"
+  },
+  "ui.channel_unlock_confirm": {
+    "text": "「受け取る更新」に開発者版を出しますか? 協力者向けで、動かなくなることがあります。"
+  },
+  "ui.channel_unlock_ok": {
+    "text": "出す"
+  },
+  "ui.channel_unlocked": {
+    "text": "設定の「受け取る更新」に開発者版を出しました"
+  },
+  "ui.title_dev": {
+    "text": "{app} (開発者版)"
+  },
+  "ui.news_failed": {
+    "text": "確認できませんでした"
+  },
+  "ui.news_empty": {
+    "text": "お知らせはありません"
+  },
+  "ui.news_changes": {
+    "text": "{version} の変更点"
+  },
+  "ui.add_tools": {
+    "text": "ツールを追加"
+  },
+  "ui.add_tool": {
+    "text": "追加"
+  },
+  "ui.add_tool_named": {
+    "text": "{name} を追加"
+  },
+  "ui.add_tool_line": {
+    "text": "ID: {id} · v{version} · {size}"
+  },
+  "ui.add_tool_needs_core": {
+    "text": "本体の更新が必要です"
+  },
+  "ui.add_tools_none": {
+    "text": "追加できるツールはありません"
+  }
+}

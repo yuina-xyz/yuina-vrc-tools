@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>VRC Pedal Controller</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }
+  .box { background: var(--surface-alt); border-radius: var(--radius); padding: var(--gap); text-align: center; }
+  .box .title { color: var(--text-muted); font-size: var(--font-small); font-weight: 700; }
+  .box .value { font-weight: 700; margin-top: 0.125rem; }
+  .pedal { margin-top: var(--pad); }
+  .pedal .name { width: 7rem; font-weight: 700; }
+  #accelerator-bar .fill { background: #2090ff; }
+  #brake-bar .fill { background: #ff4040; }
+  /* 出力が無効(未送信)の間も計算上の値を描く。送っていないことが分かるよう色を落とし、斜線を重ねる */
+  .bar.idle .fill { opacity: 0.35; background-image: repeating-linear-gradient(135deg, transparent 0 0.375rem, rgba(0,0,0,0.35) 0.375rem 0.75rem); }
+  .pedal .sending { font-size: var(--font-small); font-weight: 700; min-width: 5rem; text-align: right; }
+  .settings .grid input[type="text"] { width: 100%; }
+  .settings h3 { margin-bottom: var(--gap); }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<p id="no-bridge" class="small msg-warn" data-t="warn.no_bridge" hidden></p>
+
+<section id="view-basic">
+  <div class="card">
+    <div class="boxes">
+      <div class="box"><div id="run-title" class="title mono"></div><div id="run" class="value"></div></div>
+      <div class="box"><div id="station-title" class="title mono"></div><div id="station" class="value"></div></div>
+      <div class="box"><div class="title" data-t="box.output"></div><div id="output" class="value"></div></div>
+    </div>
+    <label class="check" style="margin-top: var(--gap)"><input id="manual" type="checkbox"><span data-t="label.manual"></span></label>
+  </div>
+  <div class="card">
+    <div class="pedal">
+      <div class="row"><span class="name" data-t="pedal.accelerator"></span><div id="accelerator-bar" class="bar tall"><div class="fill"></div></div><span id="accelerator-sending" class="sending"></span></div>
+      <div id="accelerator-detail" class="mono muted" style="margin-top: 0.25rem"></div>
+    </div>
+    <div class="pedal">
+      <div class="row"><span class="name" data-t="pedal.brake"></span><div id="brake-bar" class="bar tall"><div class="fill"></div></div><span id="brake-sending" class="sending"></span></div>
+      <div id="brake-detail" class="mono muted" style="margin-top: 0.25rem"></div>
+    </div>
+  </div>
+  <p id="last-copy" class="small muted"></p>
+</section>
+
+<section id="view-settings" class="settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+  <div class="card">
+    <h3 data-t="head.copy"></h3>
+    <div class="grid" id="copy"></div>
+  </div>
+  <div class="card">
+    <h3 data-t="head.multiplier"></h3>
+    <div class="grid" id="multiplier"></div>
+  </div>
+  <div class="card">
+    <h3 data-t="head.mapping"></h3>
+    <div class="grid" id="mapping"></div>
+    <p class="small muted" data-t="note.mapping"></p>
+  </div>
+  <div class="card">
+    <h3 data-t="head.run"></h3>
+    <div class="grid" id="run-settings"></div>
+  </div>
+  <div class="card">
+    <h3 data-t="head.xsoverlay"></h3>
+    <label class="check"><input id="xs-enabled" type="checkbox"><span data-t="label.xs_enabled"></span></label>
+    <div class="grid" id="xsoverlay"></div>
+  </div>
+  <div class="card">
+    <h3 data-t="head.window"></h3>
+    <label class="check"><input id="auto-activate" type="checkbox"><span data-t="label.auto_activate"></span></label>
+    <div class="grid" id="window"></div>
+  </div>
+  <div class="card">
+    <h3 data-t="head.params"></h3>
+    <div class="grid" id="params"></div>
+  </div>
+  <div class="row">
+    <button id="defaults" class="danger" data-t="button.defaults"></button>
+    <span id="save-msg" class="small muted"></span>
+  </div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>pywin32</td><td>PSF-2.0</td></tr>
+      <tr><td>psutil</td><td>BSD-3-Clause</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<script src="common.js"></script>
+<script>
+let strings = {}, lang = null, form = null, defaults = null;
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+function showView(name) {
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  renderUsage($("usage"), strings);
+  if (form) buildSettings();
+}
+
+// ---- 設定フォーム(変更した時点で保存する。plugin/09_webview_ui/views.md §1.1) ----
+const saver = autoSaver(async () => {
+  const r = await post("/api/config", {config: form});
+  flashSaved($("save-msg"), r.ok ? t("saved") : "");
+});
+
+function numberInput(obj, key, {step, min, max}) {
+  const i = el("input"); i.type = "number"; i.step = step; i.min = min; i.max = max; i.style.width = "7rem";
+  i.value = obj[key];
+  i.onchange = () => { const v = parseFloat(i.value); if (!Number.isNaN(v)) { obj[key] = v; saver.now(); } };
+  return i;
+}
+function textInput(obj, key) {
+  const i = el("input"); i.type = "text"; i.value = obj[key];
+  i.oninput = () => { obj[key] = i.value; saver.later(); };     // 入力が止まってから保存する
+  return i;
+}
+function rows(container, pairs) {
+  container.replaceChildren(...pairs.flatMap(([labelKey, control]) => [el("span", "", t(labelKey)), control]));
+}
+
+function buildSettings() {
+  const f = form;
+  rows($("multiplier"), ["accelerator_base", "brake_base", "accelerator_sensitivity_max", "brake_sensitivity_max"]
+    .map((k) => ["label." + k, numberInput(f.multiplier, k, {step: 0.1, min: 0.01, max: 100})]));
+  rows($("mapping"), [["label.mapping_low", numberInput(f.mapping, "low", {step: 0.01, min: 0, max: 1})],
+                      ["label.mapping_high", numberInput(f.mapping, "high", {step: 0.01, min: 0, max: 1})]]);
+  rows($("run-settings"), [["label.run_timeout", numberInput(f, "run_timeout_seconds", {step: 0.5, min: 0.5, max: 60})]]);
+  // コピー設定はラベルにパラメーター名を含めるので rows を使わずに組む
+  $("copy").replaceChildren(...["1", "2"].flatMap((slot) => {
+    const name = f.param_names["copy_" + slot];
+    const text = el("span", "row");
+    const input = textInput(f.copy_settings[slot], "text"); input.style.flex = "1";
+    const paste = el("button", "", t("button.paste"));
+    paste.onclick = async () => {
+      const r = await post("/api/paste");
+      if (r.ok) { input.value = r.text; f.copy_settings[slot].text = r.text; saver.now(); }
+    };
+    text.append(input, paste);
+    return [el("span", "mono", `${name} ${t("label.text")}`), text,
+            el("span", "mono", `${name} ${t("label.memo")}`), textInput(f.copy_settings[slot], "memo")];
+  }));
+  $("xs-enabled").checked = f.xsoverlay.enabled;
+  $("xs-enabled").onchange = () => { f.xsoverlay.enabled = $("xs-enabled").checked; saver.now(); };
+  rows($("xsoverlay"), [["label.host", textInput(f.xsoverlay, "host")],
+                        ["label.port", numberInput(f.xsoverlay, "port", {step: 1, min: 1, max: 65535})]]);
+  $("auto-activate").checked = f.auto_activate_window;
+  $("auto-activate").onchange = () => { f.auto_activate_window = $("auto-activate").checked; saver.now(); };
+  rows($("window"), [["label.process", textInput(f, "vrchat_process_name")]]);
+  rows($("params"), Object.keys(f.param_names).map((k) => ["param." + k, textInput(f.param_names, k)]));
+}
+
+$("defaults").onclick = () => confirmInline($("defaults"), t("confirm.defaults"), t("button.confirm_defaults"), t("button.cancel"), async () => {
+  const keep = {sensitivity: form.sensitivity, manual_output_enabled: form.manual_output_enabled};
+  const r = await post("/api/config", {config: Object.assign(clone(defaults), keep)});
+  if (r.ok) { form = clone(r.config); buildSettings(); }
+  $("save-msg").textContent = r.ok ? t("defaults_restored") : "";
+});
+$("manual").onchange = () => post("/api/manual", {enabled: $("manual").checked});
+
+// ---- 状態表示 ----
+function setBar(id, v) { setStyle($(id).querySelector(".fill"), "width", Math.max(0, Math.min(1, v)) * 100 + "%"); }
+const f3 = (v) => Number(v).toFixed(3);
+
+// 毎秒10回呼ばれるので、書き込みはすべて set*() を通す(plugin/09_webview_ui/rendering.md §1.2)。
+// 変わる文字を増やさないために、細かい桁を出す欄はここだけに留める(同 §9.3)。
+function render(s) {
+  setData(document.documentElement, "theme", s.theme);
+  setText($("version"), s.version);
+  if (!form) { form = clone(s.config); defaults = s.defaults; buildSettings(); }
+  setHidden($("no-bridge"), !s.osc_peer || s.osc_peer === "connected");
+  const st = s.status, names = s.config.param_names;
+  setText($("run-title"), names.run);
+  setText($("station-title"), names.in_station);
+  setText($("run"), st.run_active ? t("state.running", {age: st.run_age ?? 0}) : t("state.stopped"));
+  setClass($("run"), "value " + (st.run_active ? "msg-ok" : "msg-error"));
+  setText($("station"), t(st.in_station ? "state.true" : "state.false"));
+  setClass($("station"), "value " + (st.in_station ? "msg-ok" : "msg-error"));
+  setText($("output"), t(st.output_enabled ? "state.enabled" : "state.stopped"));
+  setClass($("output"), "value " + (st.output_enabled ? "msg-ok" : "msg-error"));
+  if (document.activeElement !== $("manual")) setChecked($("manual"), st.manual);
+  for (const name of ["accelerator", "brake"]) {
+    const p = st.pedals[name];
+    setBar(name + "-bar", p.ratio);
+    $(name + "-bar").classList.toggle("idle", !st.output_enabled);
+    setText($(name + "-sending"), t(st.output_enabled ? "pedal.sending" : "pedal.not_sending"));
+    setClass($(name + "-sending"), "sending " + (st.output_enabled ? "msg-ok" : "muted"));
+    setText($(name + "-detail"), t("pedal.detail", {angle: f3(p.angle), sens: p.sensitivity.toFixed(2), vrchat: f3(p.vrchat), output: f3(p.ratio)}));
+  }
+  setText($("last-copy"), s.last_copy);
+}
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    render(s);
+  } catch (e) {}
+}
+
+showView("basic");
+initToolSettings();
+loadStrings().then(poll);
+pollWhileVisible(poll, 100);
+</script>
+</body>
+</html>
