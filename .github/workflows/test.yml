@@ -30,10 +30,15 @@ jobs:
           python -m pip install -r "$env:RUNNER_TEMP/requirements.txt"
         timeout-minutes: 10
       - run: python -m ruff check .
+      # 道具は日本語で表示する。GitHub の Windows は英語版で、指定しないと表示できずに落ちる
       - run: python app/tools/sync_shared.py --check
+        env:
+          PYTHONIOENCODING: utf-8
       # インストーラーのテストに要る。無いとそのテストは飛ばされる
       - if: matrix.marker == 'slow'
         run: python installer/build.py --fetch-inno
+        env:
+          PYTHONIOENCODING: utf-8
       - run: python -m pytest app/tests -m "$env:MARKER"
         env:
           MARKER: ${{ matrix.marker }}

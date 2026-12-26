@@ -24,6 +24,8 @@ jobs:
           python-version: "3.14"
       # タグと版が違えば止まる
       - run: python installer/build.py --tag "$env:GITHUB_REF_NAME"
+        env:
+          PYTHONIOENCODING: utf-8
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: files
