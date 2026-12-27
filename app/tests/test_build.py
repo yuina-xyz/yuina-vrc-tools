@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from core import deps, paths
+from core import APP_NAMES, DEV_MARK, deps, paths
 from core.manifest import load
 from core.winproc import SingleInstance
 
@@ -94,6 +95,7 @@ def test_bundled_wheels_come_first(tmp_path, monkeypatch):
 
 # ---- インストーラー ------------------------------------------------------------
 APP_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YuinaVrcTools-Trial_is1"
+DEV_KEY = APP_KEY.replace("-Trial", "-Dev-Trial")
 
 
 @pytest.fixture(scope="module")
@@ -107,10 +109,12 @@ def setup(tmp_path_factory, exes):                           # noqa: F811
     if instance.already_running:
         pytest.skip("本体が動いている間は、インストーラーが入れ替えをしない")
 
-    def make(version: str, body: str) -> Path:
+    def make(version: str, body: str, *defines: str) -> Path:
         d = tmp_path_factory.mktemp("setup")
         stage = d / "stage"
         (stage / "app" / "core").mkdir(parents=True)
+        (stage / "app" / "core" / "data").mkdir()
+        (stage / "app" / "core" / "data" / "icon-dev.ico").write_bytes((PROTOTYPE / "app/core/data/icon-dev.ico").read_bytes())
         (stage / "app" / "core" / "main.py").write_text(body)
         (stage / "app" / "version.json").write_text(json.dumps({"version": version, "base": body}))
         (stage / "base" / "runtime" / "python").mkdir(parents=True)
@@ -118,8 +122,8 @@ def setup(tmp_path_factory, exes):                           # noqa: F811
         (stage / "base" / "runtime" / "python" / "pythonw.exe").write_bytes((exes / "pythonw.exe").read_bytes())
         (stage / "YuinaVrcTools.exe").write_bytes((exes / "YuinaVrcTools.exe").read_bytes())
         build.run([build.inno(), "/Qp", "/DTrial", "/DFast", f"/DAppVersion={version}", f"/DStage={stage}", f"/DOutDir={d}",
-                   build.HERE / "setup.iss"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        return d / "YuinaVrcTools-setup.exe"
+                   *defines, build.HERE / "setup.iss"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return d / ("YuinaVrcTools-Dev-setup.exe" if "/DDev" in defines else "YuinaVrcTools-setup.exe")
     return make
 
 
@@ -197,3 +201,82 @@ def test_installer(tmp_path, setup):
         if (root / "unins000.exe").exists():
             subprocess.run([str(root / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], env=env, timeout=60)
     assert subprocess.run(["reg", "query", APP_KEY], capture_output=True).returncode != 0
+
+
+@pytest.mark.slow
+def test_dev_installer_is_a_separate_app(tmp_path, setup):
+    """開発用のインストーラーは、通常版と別のアプリとして入り、目印を置く。片方を消しても、もう片方に触れない。"""
+    env = {**os.environ, "YUINA_VRC_TOOLS_HOME": str(tmp_path / "home")}
+    normal, dev = tmp_path / "normal", tmp_path / "dev"
+    quiet = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+
+    def install(exe, root, *args):
+        subprocess.run([str(exe), *quiet, f"/DIR={root}", *args], env=env, timeout=90, check=True)
+
+    def registered(key):
+        return subprocess.run(["reg", "query", key], capture_output=True).returncode == 0
+    try:
+        install(setup("0.1.0", "n1"), normal, "/MERGETASKS=!desktopicon")
+        install(setup("0.2.0", "d1", "/DDev"), dev, "/MERGETASKS=!desktopicon")
+        assert registered(APP_KEY) and registered(DEV_KEY)
+        assert (dev / DEV_MARK).exists() and not (normal / DEV_MARK).exists()
+        install(setup("0.3.0", "d2", "/DDev"), dev, "/WAITPID=999999")       # 更新しても目印が残る
+        assert _wait((dev / "started.txt").exists)
+        assert (dev / DEV_MARK).exists() and (dev / "app/core/main.py").read_text() == "d2"
+        (dev / "started.txt").unlink()                       # 身代わりが書いたもの。残るとフォルダが消えない
+        assert (normal / "app/core/main.py").read_text() == "n1"
+        subprocess.run([str(dev / "unins000.exe"), *quiet], env=env, timeout=60, check=True)
+        assert _wait(lambda: not dev.exists()) and not registered(DEV_KEY)
+        assert (normal / "app/core/main.py").exists() and registered(APP_KEY)
+    finally:
+        for root in (normal, dev):
+            if (root / "unins000.exe").exists():
+                subprocess.run([str(root / "unins000.exe"), *quiet], env=env, timeout=60)
+
+
+def test_edition_is_decided_by_the_mark(tmp_path):
+    """同じコードが、目印の有無だけで名前と保存先を変える。"""
+    code = ("import sys; sys.path.insert(0, sys.argv[1])\n"
+            "import core.paths as p, core.winproc as w\n"
+            "print(p.ROAMING.name, p.LOCAL.name, p.ICON_FILE.name, w.APP_ID, w.MUTEX_NAME, sep='|')\n")
+    shutil.copytree(PROTOTYPE / "app" / "core", tmp_path / "app" / "core", ignore=shutil.ignore_patterns("__pycache__"))
+    env = {k: v for k, v in os.environ.items() if k != "YUINA_VRC_TOOLS_HOME"}
+
+    def seen():
+        return subprocess.run([sys.executable, "-B", "-c", code, str(tmp_path / "app")], env=env, check=True,
+                              capture_output=True, text=True).stdout.strip().split("|")
+    normal = seen()
+    (tmp_path / DEV_MARK).write_text("")
+    dev = seen()
+    assert normal[:4] == ["YuinaVrcTools", "YuinaVrcTools", "icon.ico", "yuina.YuinaVrcTools"]
+    assert dev[:4] == ["YuinaVrcTools-Dev", "YuinaVrcTools-Dev", "icon-dev.ico", "yuina.YuinaVrcTools.Dev"]
+    assert normal[4] == dev[4]                               # 同時には動かさない
+
+
+def test_dev_only_plugin_runs_only_in_the_dev_app(tmp_path, monkeypatch):
+    folder = tmp_path / "wip"
+    folder.mkdir()
+    toml = '[plugin]\nid = "wip"\nname = "W"\nversion = "0.1.0"\n{}[process]\nargs = ["main.py"]\n'
+    (folder / "plugin.toml").write_text(toml.format("dev_only = true\n"))
+    assert load(folder).error is None                        # 開発環境
+    monkeypatch.setattr(paths, "installed", lambda: True)
+    assert load(folder).error.id == "plugin.dev_only"        # 通常版
+    monkeypatch.setattr("core.manifest.DEV", True)
+    assert load(folder).error is None                        # 開発用のアプリ
+    monkeypatch.setattr("core.manifest.DEV", False)
+    (folder / "plugin.toml").write_text(toml.format(""))
+    assert load(folder).error is None                        # 印の無いもの(ほかの人のプラグインなど)は関係ない
+
+
+def test_public_tag_cannot_build_dev_only_tools():
+    dist = build.load_toml(build.APP / "distribution.toml")
+    with pytest.raises(build.BuildError, match="公開側では配らない"):
+        build.tool_of_tag(f"tool-video_stream-v{build.bundled.version_text(build.APP / 'plugins' / 'video_stream')}", dist)
+
+
+def test_edition_names_match_everywhere():
+    iss = (PROTOTYPE / "installer" / "setup.iss").read_text(encoding="utf-8")
+    cs = (PROTOTYPE / "launcher" / "YuinaVrcTools.cs").read_text(encoding="utf-8")
+    assert all(f'#define Name "{n}"' in iss and f'"{n}"' in cs for n in APP_NAMES)
+    assert (PROTOTYPE / "installer" / DEV_MARK).exists()
+    assert f'Source: "{DEV_MARK}"' in iss and f'"{DEV_MARK}"' in cs

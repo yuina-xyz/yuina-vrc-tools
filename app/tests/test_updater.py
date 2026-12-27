@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,7 +20,8 @@ from test_update_rules import envelope, feed_dict, public, tool
 from core import bundled, paths
 from core.applog import AppLog
 from core.state import StateStore
-from core.update_rules import FeedError, Package, plan_core, read_feed
+from core.ui import first_run
+from core.update_rules import DEV_CHANNEL, FeedError, Package, parse_time, plan_core, read_feed
 from core.updater import Cancelled, UpdateError, Updater, extract_zip
 from core.winproc import SingleInstance
 
@@ -91,6 +93,56 @@ def test_feed_is_verified_and_serial_never_goes_back(tmp_path, server):
     assert again.cached_feed().serial == 5                  # 起動し直しても覚えている
     assert updater(tmp_path, server, keys={"k1": public(Ed25519PrivateKey.generate())}).cached_feed() is None
     assert all(agent == "YuinaVrcTools" for _, _, agent in server.seen)
+
+
+def test_last_update_is_the_newer_of_the_feed_and_the_build(tmp_path, server):
+    key = Ed25519PrivateKey.generate()
+    u = updater(tmp_path, server, keys={"k1": public(key)})
+    assert u.last_update(None) is None
+    u.built = parse_time("2027-01-10")
+    server.files["/stable.json"] = envelope(feed_dict(published_at="2027-01-05T00:00:00Z"), key)
+    assert u.last_update(u.fetch_feed()) == u.built         # 新しいインストーラーを入れれば、数え直しになる
+    server.files["/stable.json"] = envelope(feed_dict(published_at="2027-02-01T00:00:00Z"), key)
+    assert u.last_update(u.fetch_feed()) == parse_time("2027-02-01")
+    u.channel = "preview"                                   # 系統を変えた直後につながらなくても、いきなり古くならない
+    assert u.last_update(u.cached_feed()) == parse_time("2027-02-01")
+    info = {"version": "0.2.0", "base": "B1", "build": "2026-09-13 (development)"}
+    assert Updater(AppLog(None), "stable", work_dir=tmp_path, keys={}, info=info).built == parse_time("2026-09-13")
+
+
+def test_server_time_is_used_when_the_pc_clock_is_wrong(tmp_path, server, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    u, real = updater(tmp_path, server, keys={"k1": public(key)}), time.time()
+    server.files["/stable.json"] = envelope(feed_dict(), key)
+    u.fetch_feed()
+    monkeypatch.setattr("core.updater.time.time", lambda: real + 1e9)
+    assert abs(u.now() - real) < 60
+    assert updater(tmp_path).now() > real + 1e8             # つながらなければ PC の時計
+
+
+def test_settings_are_copied_from_the_normal_edition(tmp_path, monkeypatch):
+    src, dst = tmp_path / "normal", tmp_path / "dev"
+    (src / "plugin_data" / "a").mkdir(parents=True)
+    (src / "plugin_data" / "a" / "x.json").write_text("1")
+    (src / "plugins" / "mine").mkdir(parents=True)
+    dst.mkdir()
+    (dst / "i18n").mkdir()                                  # 本体が先に作るフォルダ
+    assert not first_run.wanted(src, dst)
+    (src / "state.json").write_text('{"schema_version": 2}')
+    assert first_run.wanted(src, dst)
+
+    def fail(*a, **k):
+        raise OSError("full")
+    with monkeypatch.context() as m:
+        m.setattr(first_run.shutil, "copy2", fail)
+        with pytest.raises(OSError):
+            first_run.copy_settings(src, dst)
+    assert [d.name for d in dst.iterdir()] == ["i18n"]      # 途中で失敗したら、何も残さない
+    first_run.copy_settings(src, dst)
+    assert sorted(d.name for d in dst.iterdir()) == ["i18n", "plugin_data", "state.json"]
+    assert (dst / "plugin_data" / "a" / "x.json").read_text() == "1" and (src / "state.json").exists()
+    assert not first_run.wanted(src, dst)
+    assert paths.normal_settings() is None                  # 通常版では尋ねない
 
 
 def test_download_resumes_and_verifies(tmp_path, server):
@@ -260,14 +312,19 @@ def test_newer_state_is_restored_from_backup(tmp_path, monkeypatch):
     assert list(tmp_path.glob("state.json.corrupt-*"))
 
 
-def test_dev_channel_needs_unlocking(tmp_path):
+def test_channel_depends_on_the_edition(tmp_path, monkeypatch):
     f = tmp_path / "state.json"
-    for stored, want in (({"channel": "dev"}, "stable"), ({"channel": "dev", "dev_unlocked": True}, "dev"),
+    # 通常版は開発者版を受け取らない(0.1.1 までに選んでいた人は安定版に戻る)
+    for stored, want in (({"channel": "dev"}, "stable"), ({"channel": "dev", "dev_unlocked": True}, "stable"),
                          ({"channel": "preview"}, "preview"), ({"channel": "x"}, "stable"), (None, "stable")):
         f.write_text(json.dumps({"schema_version": 2, "update": stored}))
         s = StateStore(f)
         s.load()
-        assert s.update["channel"] == want
+        assert s.update == {"channel": want}
+    monkeypatch.setattr("core.state.DEV", True)              # 開発用のアプリは、いつも開発者版
+    assert StateStore(tmp_path / "none.json").update == {"channel": "dev"}
+    s.load()
+    assert s.update == {"channel": "dev"}
 
 
 # ---- 起動用の exe -------------------------------------------------------------
@@ -356,6 +413,15 @@ def test_distribution_covers_every_plugin():
     assert found <= delivered | set(d["excluded"]["tools"])
 
 
+def test_dev_only_tools_are_marked():
+    """開発用のアプリだけのツールと、まだ配らないものには印がある。ほかには無い。"""
+    d = publish_feed.distribution()
+    dev = {p for p, where in d["additional"].items() if where == ["dev"]} | set(d["excluded"]["tools"])
+    for p in (APP / "plugins").glob("*/plugin.toml"):
+        marked = tomllib.loads(p.read_text(encoding="utf-8"))["plugin"].get("dev_only") is True
+        assert marked == (p.parent.name in dev), p.parent.name
+
+
 def test_publish_feed_end_to_end(tmp_path):
     keys_file = tmp_path / "keys.json"
     keys_file.write_text('{"k1": "", "k2": ""}')
@@ -369,7 +435,7 @@ def test_publish_feed_end_to_end(tmp_path):
     publish_feed.check_key("k1", private, keys)
     with pytest.raises(publish_feed.PublishError):           # 別の鍵と取り違えた
         publish_feed.check_key("k2", private, {**keys, "k2": "x"})
-    (tmp_path / "notes.json").write_text(json.dumps({"core": _texts(), "video_stream": _texts(), "mixer": _texts()}))
+    (tmp_path / "notes.json").write_text(json.dumps({"core": _texts(), "recenter_guard": _texts(), "mixer": _texts()}))
 
     def get(url):
         name = url.rsplit("/", 1)[1]
@@ -384,18 +450,23 @@ def test_publish_feed_end_to_end(tmp_path):
     def run(channel, **kw):
         a = argparse.Namespace(**{**dict(channel=channel, site=tmp_path, key="k1", source=None, core=None, tool=[],
                                          min_core=None, remove_tool=[], notes=tmp_path / "notes.json", news=None,
-                                         blocked=None), **kw})
-        return publish_feed.make(a, keys, private, get)
-    assert run("dev", core="0.2.0", tool=["video_stream=0.1.1", "mixer=0.1.1"])["serial"] == 1
-    assert run("dev")["serial"] == 2
-    promoted = run("stable", source="dev")
-    assert [t["id"] for t in promoted["tools"]] == ["mixer"]                         # 開発者版だけのツールは載せない
+                                         blocked=None, zip=None, warn_days=None, stop_days=None), **kw})
+        return (publish_feed.refresh if channel is None else publish_feed.make)(
+            *((a, keys, private) if channel is None else (a, keys, private, get)))
+    assert run("preview", core="0.2.0", tool=["recenter_guard=0.1.1", "mixer=0.1.1"])["serial"] == 1
+    assert run("preview")["serial"] == 2
+    promoted = run("stable", source="preview")
+    assert [t["id"] for t in promoted["tools"]] == ["mixer"]                         # 先行版だけのツールは載せない
     feed = read_feed(publish_feed.verify((tmp_path / "feed/v1/stable.json").read_bytes(), keys), "stable")
     assert feed.core.version == "0.2.0" and feed.core.base == "B1"
+    assert feed.core.installer.url.endswith("/YuinaVrcTools-setup.exe")
     before = (tmp_path / "feed/v1/stable.json").read_bytes()
-    for bad in (dict(core="0.1.0"), dict(core="0.3.0"), dict(tool=["video_stream=0.1.1"])):
-        with pytest.raises(publish_feed.PublishError):       # 版が下がる・開発者版より新しい・配らない系統
+    for bad in (dict(core="0.1.0"), dict(core="0.3.0"), dict(tool=["recenter_guard=0.1.1"])):
+        with pytest.raises(publish_feed.PublishError):       # 版が下がる・先行版より新しい・配らない系統
             run("stable", **bad)
+    with pytest.raises(publish_feed.PublishError):           # 開発中の版は、公開側のフィードに載せない
+        run("dev", source="preview")
+    assert run("dev", source="stable")["tools"] == promoted["tools"]
     (tmp_path / "blocked.json").write_text(json.dumps([{"id": "core", "min": "0.1.0", "max": "0.2.0", "reason": _texts()}]))
     with pytest.raises(publish_feed.PublishError):           # 逃げ先が無い
         run("stable", blocked=tmp_path / "blocked.json")
@@ -403,3 +474,39 @@ def test_publish_feed_end_to_end(tmp_path):
     with pytest.raises(publish_feed.PublishError):           # 英語が無い
         run("stable", news=tmp_path / "news.json")
     assert (tmp_path / "feed/v1/stable.json").read_bytes() == before
+
+    # 開発用のアプリ。zip は手元のものを使い、公開側へ写す
+    def dev(version, base="B1", **kw):
+        f = tmp_path / f"dev{len(list(tmp_path.glob('dev*.zip')))}.zip"
+        info = {"version": version, "base": base, "commit": "abc", "dev": True, **kw}
+        f.write_bytes(make_zip({"version.json": json.dumps(info), "plugins_bundled/a/plugin.toml": "x"}))
+        return f
+    for bad in (dict(), dict(core="0.2.0"), dict(source="stable"), dict(zip=dev("0.1.0")), dict(zip=dev("0.3.0", commit="a-dirty")),
+                dict(zip=dev("0.3.0", dev=False)), dict(zip=dev("0.3.0"), tool=["mixer=0.1.1"])):
+        with pytest.raises(publish_feed.PublishError):       # zip が無い・先行版より古い・未コミット・通常版の zip など
+            run(DEV_CHANNEL, **bad)
+    with pytest.raises(publish_feed.PublishError):
+        run("stable", zip=dev("0.3.0"))
+    assert not (tmp_path / "feed/v1" / DEV_CHANNEL).exists()
+    for n in range(4):
+        made = run(DEV_CHANNEL, zip=dev(f"0.3.{n}"))
+    assert [r["version"] for r in made["releases"]] == ["0.3.0", "0.3.1", "0.3.2", "0.3.3"]
+    zips = sorted((tmp_path / "feed/v1" / DEV_CHANNEL).iterdir())
+    assert [f.name[-9:] for f in zips] == ["0.3.1.zip", "0.3.2.zip", "0.3.3.zip"]
+    assert hashlib.sha256(zips[-1].read_bytes()).hexdigest() == made["core"]["code"]["sha256"]
+    assert made["core"]["code"]["url"].endswith(f"/feed/v1/{DEV_CHANNEL}/{zips[-1].name}") and "installer" not in made["core"]
+    with pytest.raises(publish_feed.PublishError):           # 同じ番号のまま中身を変えない
+        run(DEV_CHANNEL, zip=dev("0.3.3", base="B2"))
+
+    # 日付だけを新しくする
+    old = {f.stem: publish_feed.verify(f.read_bytes(), keys) for f in (tmp_path / "feed/v1").glob("*.json")}
+    assert set(old) == {"stable", "preview", DEV_CHANNEL, "dev"}
+    for new in run(None):
+        was = old[new["channel"]]
+        assert new["serial"] == was["serial"] + 1 and new["published_at"] >= was["published_at"]
+        assert {**new, "serial": 0, "published_at": 0} == {**was, "serial": 0, "published_at": 0}
+    assert all(f["expiry"] == {"warn_days": 200, "stop_days": 400} for f in run(None, warn_days=200, stop_days=400))
+    assert run("stable")["expiry"]["stop_days"] == 400       # 次からも引き継ぐ
+    for warn, stop in ((None, 300), (10, 30), (300, 200), (100, 9999)):
+        with pytest.raises(publish_feed.PublishError):
+            run(None, warn_days=warn, stop_days=stop)

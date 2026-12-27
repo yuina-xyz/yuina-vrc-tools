@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import time
 import webbrowser
 from datetime import datetime
 
@@ -14,7 +13,7 @@ from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QLayout, QScrollArea, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .. import APP_NAME, linkmap, paths, topics
+from .. import APP_NAME, DEV, linkmap, paths, topics
 from ..localization import Msg
 from ..manifest import SUPPORTED_API
 from ..process import FLOOD_RATE, FLOOD_SEC, _load_known_domains
@@ -32,7 +31,6 @@ CORE_OSS = [("Python", "PSF-2.0"), ("PySide6 / Qt", "LGPL-3.0"), ("Chromium (Qt 
             ("shiboken6", "LGPL-3.0"), ("psutil", "BSD-3-Clause"),
             ("pywin32", "PSF-2.0"), ("cryptography", "Apache-2.0 OR BSD-3-Clause")]
 RESOURCE_TICKS = 4                  # CPU・メモリは 250ms の4回に1回(1秒ごと)測る
-UNLOCK_PRESSES, UNLOCK_SEC = 7, 5   # バージョンの行を続けて押すと、開発者版を選べるようになる(16_updater.md §7)
 
 
 class FlowLayout(QLayout):
@@ -113,7 +111,6 @@ class CorePanel(QWidget):
         self._log_seq = -1
         self.sampler: ResourceSampler | None = None
         self._res_tick = 0
-        self._version_presses: list[float] = []
         self.known_domains = _load_known_domains()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -192,6 +189,8 @@ class CorePanel(QWidget):
         self._row(label(text, "small"), self._check_button())
         if u.has_offer:
             self._offer_card()
+        if u.expiry_text() is not None:
+            self.body.addWidget(label(m.tr(u.expiry_text()), None, "warn", wrap=True))
         if u.feed is None:
             self.body.addWidget(label(m.tr("ui.news_empty" if u.enabled else "ui.update_disabled"), "small"))
             return
@@ -228,14 +227,17 @@ class CorePanel(QWidget):
         head = QHBoxLayout()
         head.setSpacing(t.d("gap"))
         head.addWidget(label(m.tr(u.offer_text()), "rowTitle"), 1)
-        if u.failed_before:                          # 一度失敗した版は、手で入れ直す道も出す(16_updater.md §4.2)
+        if u.failed_before and not DEV:              # 一度失敗した版は、手で入れ直す道も出す(16_updater.md §4.2)
             head.addWidget(button(m.tr("ui.update_open_page"), None, lambda: webbrowser.open(DOWNLOAD_PAGE)))
-        head.addWidget(self._update_button())
+        if u.plan.kind != "manual":
+            head.addWidget(self._update_button())
         v.addLayout(head)
         if u.busy:
             v.addWidget(label(m.tr(u.busy), "small"))
         elif u.plan.kind == "large" and u.plan.automatic and u.updater.is_ready(u.plan):
             v.addWidget(label(m.tr("update.ready", version=u.plan.release.version), "small"))
+        elif u.plan.kind == "manual":
+            v.addWidget(label(m.tr("update.handover", version=u.plan.release.version), "small", wrap=True))
         if u.plan.kind != "none":
             if u.plan.release.notes:
                 v.addWidget(label(u.text(u.plan.release.notes), None, wrap=True))
@@ -770,8 +772,11 @@ class CorePanel(QWidget):
         r += 1
         g.addWidget(label(m.tr("ui.setting_channel")), r, 0)
         upd = m.state.update
-        names = ("stable", "preview", "dev") if upd["dev_unlocked"] else ("stable", "preview")
-        g.addWidget(segmented(m, [(k, m.tr(f"ui.channel_{k}")) for k in names], upd["channel"], m.set_channel), r, 1)
+        if DEV:                                  # 開発用のアプリは開発者版だけを受け取る(16_updater.md §7)
+            g.addWidget(label(m.tr("ui.channel_dev")), r, 1)
+        else:
+            options = [(k, m.tr(f"ui.channel_{k}")) for k in ("stable", "preview")]
+            g.addWidget(segmented(m, options, upd["channel"], m.set_channel), r, 1)
         r += 1
         note = m.tr(f"ui.channel_{upd['channel']}_note")
         waiting = m.updates.waiting_stable()
@@ -779,12 +784,6 @@ class CorePanel(QWidget):
             note += "\n" + m.tr("update.waiting_stable", version=waiting)
         g.addWidget(label(note, "small", wrap=True), r, 1)
         r += 1
-        if upd["dev_unlocked"]:
-            lock = QHBoxLayout()
-            lock.addWidget(button(m.tr("ui.channel_lock"), "small", lambda: m.set_dev_unlocked(False)))
-            lock.addStretch(1)
-            g.addLayout(lock, r, 1)
-            r += 1
         g.addWidget(label(m.tr("ui.setting_debug")), r, 0)
         dbg = QCheckBox(m.tr("ui.debug_log"))
         dbg.setChecked(m.log.debug_enabled)
@@ -908,8 +907,6 @@ class CorePanel(QWidget):
         for i, (k, val) in enumerate(rows):
             g.addWidget(label(m.tr(k), "muted"), i, 0)
             g.addWidget(label(val), i, 1)
-            if k == "ui.info_version":
-                g.itemAtPosition(i, 1).widget().mousePressEvent = self._press_version
         i = len(rows)
         u = m.updates
         channel = m.tr(f"ui.channel_{m.state.update['channel']}")
@@ -924,24 +921,16 @@ class CorePanel(QWidget):
         g.addWidget(label(m.tr("ui.info_update"), "muted"), i, 0)
         line = QHBoxLayout()
         line.addWidget(label(text), 1)
-        if u.has_offer:
+        if u.has_offer and u.plan.kind != "manual":
             line.addWidget(self._update_button())
         g.addLayout(line, i, 1)
         g.setColumnStretch(1, 1)
         self.body.addWidget(c)
-        links = QHBoxLayout()
-        links.addWidget(button(m.tr("ui.update_open_page"), "small", lambda: webbrowser.open(DOWNLOAD_PAGE)))
-        links.addStretch(1)
-        self.body.addLayout(links)
-
-    def _press_version(self, _e) -> None:
-        """続けて7回押すと、開発者版を選択肢に出すかを尋ねる(16_updater.md §7)。"""
-        m, now = self.model, time.monotonic()
-        self._version_presses = [x for x in self._version_presses if now - x < UNLOCK_SEC] + [now]
-        if len(self._version_presses) < UNLOCK_PRESSES or m.state.update["dev_unlocked"]:
-            return
-        self._version_presses = []
-        confirm(m, self, m.tr("ui.channel_unlock_confirm"), "ui.channel_unlock_ok", lambda: m.set_dev_unlocked(True))
+        if not DEV:                              # ダウンロードページにあるのは通常版だけ
+            links = QHBoxLayout()
+            links.addWidget(button(m.tr("ui.update_open_page"), "small", lambda: webbrowser.open(DOWNLOAD_PAGE)))
+            links.addStretch(1)
+            self.body.addLayout(links)
 
     def _help_licences(self) -> None:
         m, t = self.model, self.model.tokens

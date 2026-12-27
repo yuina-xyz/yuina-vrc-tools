@@ -529,16 +529,6 @@ class AppModel(QObject):
         self.state.changed()
         self.updates.set_channel(channel)
 
-    def set_dev_unlocked(self, unlocked: bool) -> None:
-        """開発者版を選択肢に出すか(16_updater.md §7)。取り消すと安定版へ戻す。"""
-        self.state.update["dev_unlocked"] = unlocked
-        self.state.changed()
-        if unlocked:
-            self.core_op(Msg.of("ui.channel_unlocked"))
-        elif self.state.update["channel"] == "dev":
-            self.set_channel("stable")
-        self.changed.emit()
-
     def set_debug(self, value: bool) -> None:
         self.log.debug_enabled = value
 

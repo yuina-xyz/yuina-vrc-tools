@@ -39,7 +39,6 @@ FORBIDDEN = (
     ("PC の利用者のフォルダ", rb"(?i)[a-z]:[\\/]+users[\\/]+(?!public\b|<|you\b|name\b|%)[a-z0-9_.-]+[\\/]"),
     ("PC の開発フォルダ", rb"(?i)[a-z]:[\\/]+cloud[\\/]"),
     ("メールアドレス", rb"(?i)\b[a-z0-9._+-]+@(icloud|gmail|outlook|hotmail|yahoo)\.[a-z.]+"),
-    ("画像共有の試作サーバー(本番のサーバーが決まるまで image_share は公開しない)", rb"image-share-t\d"),
 )
 
 

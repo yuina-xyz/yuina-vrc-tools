@@ -4,6 +4,7 @@
 ② ユーザーデータ  %APPDATA%\\YuinaVrcTools\\
 ③ マシンローカル  %LOCALAPPDATA%\\YuinaVrcTools\\
 
+開発用のアプリでは ②③ の名前が YuinaVrcTools-Dev になる(build/05_distribution.md §3.1)。
 環境変数 YUINA_VRC_TOOLS_HOME を設定すると ②③ をその配下(roaming\\ / local\\)へ移す。
 テストと、実環境のデータを汚さずに試すための開発用の逃げ道。
 """
@@ -13,6 +14,8 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+
+from . import DEV
 
 INSTALL_DIR = Path(__file__).resolve().parent.parent      # コード(配布時は <インストール先>\app)
 INSTALL_ROOT = INSTALL_DIR.parent                         # <インストール先>。土台 base\ と起動用の exe がある
@@ -24,7 +27,7 @@ BUNDLED_PLUGINS_DIR = next((d for d in (INSTALL_DIR / "plugins_bundled", INSTALL
 CORE_I18N_DIR = CORE_DIR / "i18n"
 KNOWN_DOMAINS_FILE = CORE_DIR / "data" / "known_domains.txt"
 UPDATE_KEYS_FILE = CORE_DIR / "data" / "update_keys.json"    # 更新情報の署名を確かめる公開鍵
-ICON_FILE = CORE_DIR / "data" / "icon.ico"
+ICON_FILE = CORE_DIR / "data" / ("icon-dev.ico" if DEV else "icon.ico")
 VERSION_FILE = INSTALL_DIR / "version.json"
 
 
@@ -32,8 +35,8 @@ def _roots() -> tuple[Path, Path]:
     home = os.environ.get("YUINA_VRC_TOOLS_HOME")
     if home:
         return Path(home) / "roaming", Path(home) / "local"
-    return (Path(os.environ["APPDATA"]) / "YuinaVrcTools",
-            Path(os.environ["LOCALAPPDATA"]) / "YuinaVrcTools")
+    name = "YuinaVrcTools-Dev" if DEV else "YuinaVrcTools"
+    return Path(os.environ["APPDATA"]) / name, Path(os.environ["LOCALAPPDATA"]) / name
 
 
 ROAMING, LOCAL = _roots()
@@ -94,6 +97,13 @@ def base_python() -> Path:
     if exe.name.lower() == "pythonw.exe":
         exe = exe.with_name("python.exe")
     return exe
+
+
+def normal_settings() -> Path | None:
+    """開発用のアプリから見た、通常版の設定の場所。通常版と、保存先を移しているときは None。"""
+    if not DEV or os.environ.get("YUINA_VRC_TOOLS_HOME"):
+        return None
+    return Path(os.environ["APPDATA"]) / "YuinaVrcTools"
 
 
 def ensure_user_dirs() -> None:

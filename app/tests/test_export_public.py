@@ -31,7 +31,7 @@ def test_unlisted_file_is_reported():
 
 @pytest.mark.parametrize("data", [
     b"-----BEGIN ENCRYPTED " + b"PRIVATE KEY-----", b"x C:\\Users" + b"\\someone\\dev", b"C:/cloud" + b"/x",
-    ("D:\\Users" + "\\someone\\a.pdb").encode("utf-16-le"), b"me@" + b"icloud.com", b"image-share" + b"-t1.example",
+    ("D:\\Users" + "\\someone\\a.pdb").encode("utf-16-le"), b"me@" + b"icloud.com",
     b"ghp_" + b"a" * 36])
 def test_private_content_is_found(data):
     assert ex.content_problems("f", data)

@@ -22,6 +22,9 @@ static class Launcher
 
     static string root;
 
+    // 開発用のアプリか(core/__init__.py の DEV_MARK)
+    static bool Dev { get { return File.Exists(At("dev-edition.txt")); } }
+
     static string At(string name) { return Path.Combine(root, name); }
 
     [STAThread]
@@ -188,7 +191,7 @@ static class Launcher
     static void Tell(string ja, string en, MessageBoxIcon icon)
     {
         bool japanese = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja";
-        MessageBox.Show(japanese ? ja : en, "Yuina VRC tools", MessageBoxButtons.OK, icon);
+        MessageBox.Show(japanese ? ja : en, Dev ? "Yuina VRC tools (Dev)" : "Yuina VRC tools", MessageBoxButtons.OK, icon);
     }
 
     static void Log(string text)
@@ -197,7 +200,8 @@ static class Launcher
         {
             string home = Environment.GetEnvironmentVariable("YUINA_VRC_TOOLS_HOME");      // core/paths.py と同じ
             string dir = string.IsNullOrEmpty(home)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"YuinaVrcTools\logs")
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                               Dev ? @"YuinaVrcTools-Dev\logs" : @"YuinaVrcTools\logs")
                 : Path.Combine(home, @"local\logs");
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, "launcher.log");

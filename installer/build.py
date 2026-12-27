@@ -1,6 +1,9 @@
 """インストーラー・コードの zip・ツールの zip を dist\\ に作る(doc_v2/build/01_packaging.md §6)。
 
-    python prototype\\installer\\build.py [--clean] [--fast] [--tool <id>]
+    python prototype\\installer\\build.py [--clean] [--fast] [--tool <id> | --dev [--code-only]]
+
+--dev は開発用のアプリ(05_distribution.md §3.1)。インストーラーは公開側に置かないので、GitHub Actions では作らない。
+--code-only は、更新用の zip だけを作る。
 
 dist\\cache\\ に取得したもの、dist\\stage\\ にインストール後と同じ並びのフォルダを置く。
 """
@@ -334,7 +337,7 @@ def git(*args) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def build_app(standard: list[str], base: dict) -> str:
+def build_app(tools: list[str], base: dict, dev: bool = False) -> str:
     """dist\\stage\\app と、小さい更新用の zip。版を返す。"""
     version = json.loads((APP / "version.json").read_text(encoding="utf-8"))["version"]
     say(f"コード: {version}")
@@ -342,19 +345,24 @@ def build_app(standard: list[str], base: dict) -> str:
     if app.exists():
         shutil.rmtree(app)
     shutil.copytree(APP / "core", app / "core", ignore=bundled.ignore_for(APP / "core"))
-    for pid in standard:
+    for pid in tools:
         src = APP / "plugins" / pid
         shutil.copytree(src, app / "plugins_bundled" / pid, ignore=bundled.ignore_for(src))
     collect_licenses(STAGE / "base", app / "LICENSE")
-    write_own_license(app / "LICENSE" / "yuina-vrc-tools", f"v{version}")
+    write_own_license(app / "LICENSE" / "yuina-vrc-tools", "main" if dev else f"v{version}")      # 開発用の版は、公開側にタグが無い
     commit = git("rev-parse", "--short=12", "HEAD")
     if commit and git("status", "--porcelain"):
         commit += "-dirty"
         say("  注意: コミットしていない変更が入っている")
-    info = {"version": version, "build": datetime.now().strftime("%Y-%m-%d %H:%M"), "commit": commit, "base": base["base"]}
+    info = {"version": version, "build": datetime.now().strftime("%Y-%m-%d %H:%M"), "commit": commit, "base": base["base"],
+            **({"dev": True} if dev else {})}
     (app / "version.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
-    write_zip(DIST / "YuinaVrcTools-code.zip", {f.relative_to(app).as_posix(): f for f in app.rglob("*") if f.is_file()})
+    write_zip(code_zip(dev), {f.relative_to(app).as_posix(): f for f in app.rglob("*") if f.is_file()})
     return version
+
+
+def code_zip(dev: bool) -> Path:
+    return DIST / ("YuinaVrcTools-Dev-code.zip" if dev else "YuinaVrcTools-code.zip")
 
 
 def check_runtime() -> None:
@@ -376,11 +384,12 @@ def inno() -> Path:
     return folder / "ISCC.exe"
 
 
-def build_installer(version: str, fast: bool, *defines: str) -> Path:
-    say("インストーラー: 作る" + ("(弱い圧縮)" if fast else ""))
+def build_installer(version: str, fast: bool, dev: bool = False) -> Path:
+    """dev は開発用のアプリとして入るもの(05_distribution.md §3.1)。"""
+    say(f"{'開発用の' if dev else ''}インストーラー: 作る" + ("(弱い圧縮)" if fast else ""))
     run([inno(), "/Qp", f"/DAppVersion={version}", f"/DStage={STAGE}", f"/DOutDir={DIST}", *(["/DFast"] if fast else []),
-         *defines, HERE / "setup.iss"], creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
-    return DIST / "YuinaVrcTools-setup.exe"
+         *(["/DDev"] if dev else []), HERE / "setup.iss"], creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+    return DIST / ("YuinaVrcTools-Dev-setup.exe" if dev else "YuinaVrcTools-setup.exe")
 
 
 # ---- ツールの zip --------------------------------------------------------------
@@ -416,6 +425,8 @@ def tool_of_tag(tag: str, dist: dict) -> str | None:
         actual = bundled.version_text(APP / "plugins" / pid)
     else:
         raise BuildError(f"{pid} は distribution.toml で配ることになっていない")
+    if pid is not None and dist["additional"].get(pid) == ["dev"]:
+        raise BuildError(f"{pid} は開発用のアプリだけに入れるもので、公開側では配らない")
     if actual != version:
         raise BuildError(f"タグ {tag} と中身の版 {actual} が違う")
     return pid
@@ -426,9 +437,15 @@ def main() -> int:
     ap.add_argument("--clean", action="store_true", help="土台を作り直す")
     ap.add_argument("--fast", action="store_true", help="圧縮を弱くして早く作る(試すとき用)")
     ap.add_argument("--tool", metavar="ID", help="ツールの zip を1つ作る")
+    ap.add_argument("--dev", action="store_true", help="開発用のアプリを作る。インストーラーは公開側に置かない")
+    ap.add_argument("--code-only", action="store_true", help="--dev で、更新用の zip だけを作る")
     ap.add_argument("--tag", help="タグに合うものを作る(GitHub Actions 用)")
     ap.add_argument("--fetch-inno", action="store_true", help="Inno Setup だけを用意する(インストーラーのテスト用)")
     a = ap.parse_args()
+    if a.dev and (a.tag or a.tool):
+        ap.error("--dev は --tag・--tool と一緒に使えない")
+    if a.code_only and not a.dev:
+        ap.error("--code-only は --dev と一緒に使う")
     dist = load_toml(APP / "distribution.toml")
     try:
         if a.fetch_inno:
@@ -440,9 +457,10 @@ def main() -> int:
             made = [build_tool(a.tool, dist)]
         else:
             base = build_base(dist["standard"], a.clean)
-            version = build_app(dist["standard"], base)
+            tools = [*dist["standard"], *(p for p, where in dist["additional"].items() if a.dev and "dev" in where)]
+            version = build_app(tools, base, a.dev)
             check_runtime()
-            made = [DIST / "YuinaVrcTools-code.zip", build_installer(version, a.fast)]
+            made = [code_zip(a.dev)] + ([] if a.code_only else [build_installer(version, a.fast, a.dev)])
     except (BuildError, OSError) as e:
         print(f"中止しました: {e}", file=sys.stderr)
         return 1

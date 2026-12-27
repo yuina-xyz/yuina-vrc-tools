@@ -3,6 +3,7 @@ id          = "video_stream"
 name        = "Video Streaming"
 name_i18n   = { ja = "動画配信", "en-GB-x-owo" = "Video Stweaming" }
 version     = "0.1.0"
+dev_only    = true
 api_version = 1
 description = "Sends a screen, a window, a camera, a video file or its own browser window to an RTMP server with FFmpeg, using hardware capture and encoding where available. Prototype."
 description_i18n = { ja = "画面・ウィンドウ・カメラ・動画ファイル・専用ブラウザの映像を FFmpeg で RTMP サーバーへ配信する。使えるならハードウェアの取り込み・符号化を使う(試作)" }

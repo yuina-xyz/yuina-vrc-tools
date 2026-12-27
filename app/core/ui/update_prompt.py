@@ -12,6 +12,9 @@ def ask_update(model: AppModel, parent: QWidget) -> None:
     u, tr = model.updates, model.tr
     if u.busy or not u.has_offer:
         return
+    if u.plan.kind == "manual":                          # 土台が変わった開発用の版。本体は自分で入れ替えられない
+        QMessageBox.information(parent, tr(u.offer_text()), tr("update.handover", version=u.plan.release.version))
+        return
     core = u.plan.kind != "none"
     if core:
         if not u.can_apply:

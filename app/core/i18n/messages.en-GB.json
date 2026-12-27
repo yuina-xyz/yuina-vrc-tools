@@ -10,6 +10,12 @@
   "app.state_save_failed": {
     "text": "Could not save settings"
   },
+  "app.other_edition_running": {
+    "text": "{app} is running. Close it, then start this app again."
+  },
+  "app.copy_settings_failed": {
+    "text": "Could not copy the settings from the normal app. Starting with empty settings"
+  },
   "app.lang_file_invalid": {
     "text": "Could not load the language file ({file})"
   },
@@ -19,6 +25,9 @@
   "plugin.id_invalid": {
     "text": "Invalid plugin id ({id})",
     "hint": "The id must match the folder name and use only a-z, 0-9 and _."
+  },
+  "plugin.dev_only": {
+    "text": "This tool is still in development and only runs in the Dev app"
   },
   "plugin.api_version_unsupported": {
     "text": "Plugin requires API {required}, this app supports {supported}"
@@ -784,7 +793,7 @@
     "text": "Could not check for updates"
   },
   "update.format_unsupported": {
-    "text": "This version cannot read the update information. Please install the latest version from the download page"
+    "text": "This version cannot read the update information. Please install the latest version"
   },
   "update.download_failed": {
     "text": "Could not download the update"
@@ -796,7 +805,7 @@
     "text": "Update cancelled: could not back up settings"
   },
   "update.apply_failed": {
-    "text": "Update failed. You can reinstall from the download page"
+    "text": "Update failed. You can reinstall with the installer"
   },
   "update.core_blocked": {
     "text": "This version has a serious problem and must be updated"
@@ -809,6 +818,30 @@
   },
   "update.waiting_stable": {
     "text": "Staying on this version until Stable reaches {version}"
+  },
+  "update.handover": {
+    "text": "{version} needs a new installer. Get it from the developer and run it over this version"
+  },
+  "update.expiring": {
+    "text": "No new update information for {days} days. The app will stop working in {left} day(s)"
+  },
+  "update.behind": {
+    "text": "A newer version has not been installed. The app will stop working in {left} day(s)"
+  },
+  "update.expired": {
+    "text": "Stopped for safety because there has been no new update information for a long time"
+  },
+  "update.expired_help": {
+    "text": "Last update: {date} ({days} days ago)\n\nConnect to the internet and press \"Check again\". Please also make sure the date on this PC is correct. Your settings and tools have been kept."
+  },
+  "update.expired_dev": {
+    "text": "If this does not help, ask the developer for a new installer."
+  },
+  "update.behind_stopped": {
+    "text": "A newer version came out {days} days ago. Update to keep using the app"
+  },
+  "update.behind_help": {
+    "text": "Please update to {version}. If you cannot, ask the developer for a new installer. Your settings and tools have been kept."
   },
   "ui.update_window_title": {
     "text": "Updating to {version}"
@@ -827,6 +860,18 @@
   },
   "ui.update_open_page": {
     "text": "Open download page"
+  },
+  "ui.update_retry": {
+    "text": "Check again"
+  },
+  "ui.copy_settings": {
+    "text": "Copy the settings from the normal app?\n\nThis copies the display settings, and each tool's settings, data and permissions. The normal app's settings will not change. Tools you added yourself are not copied."
+  },
+  "ui.copy_settings_yes": {
+    "text": "Copy"
+  },
+  "ui.copy_settings_no": {
+    "text": "Start with empty settings"
   },
   "ui.update_confirm_core": {
     "text": "This will update the app to {version}. All running tools will stop and the app will restart."
@@ -874,22 +919,7 @@
     "text": "Try new features early. There may still be bugs"
   },
   "ui.channel_dev_note": {
-    "text": "For collaborators. It may stop working at times"
-  },
-  "ui.channel_lock": {
-    "text": "Hide the Developer channel"
-  },
-  "ui.channel_unlock_confirm": {
-    "text": "Show the Developer channel in the update settings? It is for collaborators and may stop working at times."
-  },
-  "ui.channel_unlock_ok": {
-    "text": "Show"
-  },
-  "ui.channel_unlocked": {
-    "text": "The Developer channel is now available in Settings"
-  },
-  "ui.title_dev": {
-    "text": "{app} (Developer)"
+    "text": "A version still in development, which may stop working at times. You need to update within 14 days of a new version coming out, or the app will stop working"
   },
   "ui.news_failed": {
     "text": "Could not check"

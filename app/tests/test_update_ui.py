@@ -7,12 +7,13 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 from PySide6.QtCore import QObject, Signal  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QLabel  # noqa: E402
 from test_update_rules import envelope, feed_dict, public  # noqa: E402
 from test_updater import _code_zip, _core_feed, pkg, server, updater  # noqa: E402, F401
 
 from core import paths  # noqa: E402
 from core.applog import AppLog  # noqa: E402
+from core.update_rules import DAY, DEV_CHANNEL, CorePlan, Expiry, parse_time  # noqa: E402
 from core.localization import Localizer  # noqa: E402
 from core.ui import update_service, update_window  # noqa: E402
 from core.ui.tokens import Tokens  # noqa: E402
@@ -92,6 +93,85 @@ def test_blocked_version_never_starts(prepared, server, monkeypatch):  # noqa: F
     server.files.pop("/stable.json")                        # つながらなくても、前回のフィードで止める
     answers.append(QDialog.Accepted)
     assert stage(prepared).exit and len(prepared.finished) == 1
+
+
+def _days_ago(u, days):
+    """更新情報の日付 published から days 日たったことにする。"""
+    u.now = lambda: parse_time("2027-01-01T00:00:00Z") + days * DAY
+
+
+def test_expired_app_stops_until_new_information_arrives(prepared, server, monkeypatch):  # noqa: F811
+    prepared.version = "0.3.0"
+    prepared.publish(published_at="2027-01-01T00:00:00Z")
+    _days_ago(prepared, 239)
+    assert not stage(prepared).exit                         # 警告だけ
+    _days_ago(prepared, 240)
+    answers, shown = [QDialog.Rejected], []
+
+    def answer(self):
+        shown.append((self.windowTitle(), self.go.isVisibleTo(self), self.again.isVisibleTo(self)))
+        a = answers.pop(0)
+        if a == update_window.RETRY and not answers:
+            prepared.publish(published_at="2027-08-01T00:00:00Z")
+        return a
+    monkeypatch.setattr(update_window.BlockedWindow, "exec", answer)
+    assert stage(prepared).exit and shown[0][1:] == (False, True)
+    server.files.pop("/stable.json")                        # つながらなくても、前回の日付で止める
+    answers[:] = [update_window.RETRY, QDialog.Rejected]
+    assert stage(prepared).exit and not answers
+    answers[:] = [update_window.RETRY]                      # 確かめ直して新しい日付が届けば、そのまま起動する
+    out = stage(prepared)
+    assert not out.exit and out.fetched
+
+
+@pytest.mark.parametrize("language", ["ja", "en-GB"])
+@pytest.mark.parametrize("size", ["S", "M", "L"])
+def test_stopped_window_shows_all_text(app, language, size):
+    """文の高さだけを見る。ボタンの幅は、テスト用の描画ではフォントが違うので確かめられない。"""
+    i18n, tokens = Localizer([paths.CORE_I18N_DIR]), Tokens(size, "dark")
+    i18n.set_current(language)
+    app.setStyleSheet(tokens.qss())
+    try:
+        ex = Expiry("stop", "stale", 240, 0, parse_time("2027-01-01"))
+        win = update_window.BlockedWindow(i18n, tokens, *update_window.expiry_texts(i18n, ex, CorePlan("none", False)),
+                                          True, retry=True)
+        win.show_error(i18n.tr("update.check_failed"))
+        win.show()
+        app.processEvents()
+        for text in win.findChildren(QLabel):
+            assert text.height() >= text.heightForWidth(text.width()), text.text()
+        win.hide()
+    finally:
+        app.setStyleSheet("")
+
+
+def test_expired_app_updates_first(prepared, monkeypatch):
+    prepared.publish(published_at="2027-01-01T00:00:00Z")
+    _days_ago(prepared, 300)
+    monkeypatch.setattr(update_window.BlockedWindow, "exec", lambda self: pytest.fail("止める前に更新する"))
+    assert stage(prepared).exit and len(prepared.finished) == 1
+
+
+def test_dev_app_asks_for_an_installer_and_stops_after_two_weeks(prepared, server, monkeypatch, app):  # noqa: F811
+    prepared.channel = DEV_CHANNEL
+    key = Ed25519PrivateKey.generate()
+    prepared.keys = {"k1": public(key)}
+    data = feed_dict(base="B2", published_at="2027-01-01T00:00:00Z", channel=DEV_CHANNEL,
+                     releases=[{"version": "0.3.0", "released_at": "2027-01-01T00:00:00Z"}])
+    del data["core"]["installer"]
+    server.files[f"/{DEV_CHANNEL}.json"] = envelope(data, key)
+    _days_ago(prepared, 13)
+    out = stage(prepared)
+    assert not out.exit and not prepared.finished
+    model = Model()
+    s = update_service.UpdateService(prepared, model, AppLog(None), enabled=True, can_apply=True, startup=out)
+    spin(app, lambda: s.plan.kind == "manual")
+    s.start()                                               # 自分では入れ替えられない
+    assert s.busy is None and s.has_offer and s.offer_size() == 0
+    assert [n.id for n in s.notices()] == ["update.behind"] and s.expiry.left == 1
+    _days_ago(prepared, 14)
+    monkeypatch.setattr(update_window.BlockedWindow, "exec", lambda self: QDialog.Rejected)
+    assert stage(prepared).exit
 
 
 class Model(QObject):

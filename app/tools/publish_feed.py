@@ -7,11 +7,17 @@
     python prototype\\app\\tools\\publish_feed.py checkkey k1 --key-file D:\\keys\\k1.pem
 
 フィードを作る。GitHub で公開したリリースの実物を取得し、大きさとハッシュを計算して <site>\\feed\\v1\\<系統>.json へ書く:
-    python prototype\\app\\tools\\publish_feed.py make dev --site <GitHub Pages のフォルダ> --key-file D:\\keys\\k1.pem ^
+    python prototype\\app\\tools\\publish_feed.py make preview --site <GitHub Pages のフォルダ> --key-file D:\\keys\\k1.pem ^
         --core 0.2.0 --notes notes.json --tool heart_rate=0.2.1
 
 昇格(ほかの系統に載っている本体・ツールをそのまま載せる):
-    python prototype\\app\\tools\\publish_feed.py make preview --from dev --site ... --key-file ...
+    python prototype\\app\\tools\\publish_feed.py make stable --from preview --site ... --key-file ...
+
+開発用のアプリへ出す。手元で作った zip(build.py --dev)を <site> へ写し、そのアドレスを載せる:
+    python prototype\\app\\tools\\publish_feed.py make dev-app --zip dist\\YuinaVrcTools-Dev-code.zip --notes ... --site ... --key-file ...
+
+中身を変えずに、すべての系統の日付を新しくする。新しい版が無い月も、期限(16_updater.md §5.1)のために行う:
+    python prototype\\app\\tools\\publish_feed.py refresh --site ... --key-file ...
 
 notes.json は {"core": {"en-GB": "…", "ja": "…"}, "heart_rate": {…}}。--news / --blocked は、その項目を丸ごと置き換える JSON の配列。
 GitHub Pages へのコミットとプッシュは行わない。差分を見てから手で行う。
@@ -36,11 +42,18 @@ APP = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP))
 
 from core.manifest import SUPPORTED_API  # noqa: E402
-from core.update_rules import CHANNELS, FORMAT, FeedError, newer, parse_version, read_feed, verify  # noqa: E402
+from core.update_rules import (CHANNELS, DEV_CHANNEL, FORMAT, STOP_DAYS_MIN, FeedError, newer, parse_version, read_feed,  # noqa: E402
+                               verify)
 
 RELEASES = "https://github.com/yuina-xyz/yuina-vrc-tools/releases/download"
 KEYS_FILE = APP / "core" / "data" / "update_keys.json"
 LANGS = ("en-GB", "ja")
+LEGACY = "dev"                       # 0.1.1 で開発者版を選んだ人だけが読む。安定版の写しにする
+ALL = (*CHANNELS, LEGACY)
+PAGES = "https://yuina-xyz.github.io/yuina-vrc-tools"
+DEV_ZIPS_KEEP = 3                    # 取りに行く途中の人がいるので、前の版の zip も少し残す
+RELEASES_MAX = 50
+STOP_DAYS_MAX = 730
 
 
 class PublishError(Exception):
@@ -79,6 +92,27 @@ def core_entry(version: str, notes: dict, get=download) -> dict:
             "installer": package(setup_url, setup), "notes": notes}
 
 
+def dev_entry(data: bytes, notes: dict) -> dict:
+    """開発用のアプリの更新。zip は手元のもので、インストーラーは公開側に置かない(05_distribution.md §3.1)。"""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        info = json.loads(z.read("version.json"))
+        if not any(n.startswith("plugins_bundled/") for n in z.namelist()):
+            raise PublishError("本体のコードの zip ではない")
+    version, commit = str(info.get("version")), str(info.get("commit") or "")
+    if parse_version(version) is None or not info.get("base"):
+        raise PublishError("zip の version.json に、版か土台の番号が無い")
+    if not info.get("dev"):
+        raise PublishError("開発用に作った zip ではない(build.py --dev で作る)")
+    if not commit or commit.endswith("-dirty"):
+        raise PublishError("コミットしていない変更が入った zip。コミットしてから作り直す")
+    url = f"{PAGES}/feed/v1/{DEV_CHANNEL}/{dev_zip_name(version)}"
+    return {"version": version, "base": info["base"], "code": package(url, data), "notes": notes}
+
+
+def dev_zip_name(version: str) -> str:
+    return f"YuinaVrcTools-Dev-code-{version}.zip"
+
+
 def tool_entry(pid: str, version: str, min_core: str, notes: dict, get=download) -> dict:
     url = f"{RELEASES}/tool-{pid}-v{version}/{pid}-{version}.zip"
     data = get(url)
@@ -109,8 +143,12 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
     for k, v in (versions(old) if old else {}).items():
         if k in now and newer(v, now[k]):
             out.append(f"{k} の版が {v} から {now[k]} へ下がる")
+    if old and old["core"]["version"] == new["core"]["version"] and old["core"].get("code") != new["core"].get("code"):
+        out.append(f"core {now['core']} の中身が、前に出したものと違う。同じ番号のまま差し替えず、版を上げる")
     rank = {c: i for i, c in enumerate(CHANNELS)}
     for name, feed in others.items():
+        if LEGACY in (name, channel):                     # 安定版の写しなので、新旧を比べない
+            continue
         for k, v in versions(feed).items():
             if k not in now:
                 continue
@@ -124,6 +162,16 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
         elif b.get("id") in now and parse_version(now[b["id"]]) and lo <= parse_version(now[b["id"]]) <= hi:
             out.append(f"{b['id']} {now[b['id']]} は使用停止の範囲に入っていて、逃げ先が無い")
     out += [f"{pid} は {channel} で配らないツール" for pid in ids if not allowed(dist, pid, channel)]
+    if channel == DEV_CHANNEL and ids:
+        out.append(f"{DEV_CHANNEL} にはツールを載せない。本体の zip に入っている")
+    if days := new.get("expiry"):
+        warn, stop = days.get("warn_days"), days.get("stop_days")
+        if not (type(warn) is int and type(stop) is int and 0 < warn < stop and STOP_DAYS_MIN <= stop <= STOP_DAYS_MAX):
+            out.append(f"期限の日数が正しくない: {days}(停止は {STOP_DAYS_MIN}〜{STOP_DAYS_MAX}日、警告はそれより短く)")
+    if channel == LEGACY:                                # 0.1.1 で開発者版を選んだ人のためだけに残してある
+        stable = others.get("stable")
+        if stable is None or any(new.get(k) != stable.get(k) for k in ("core", "tools", "blocked")):
+            out.append("dev のフィードは安定版と同じ中身にする(開発中の版は公開側で配らない)。--from stable で作る")
     texts = [("core.notes", new["core"].get("notes"))]
     texts += [(f"{t['id']}.{k}", t.get(k)) for t in new.get("tools", []) for k in ("name", "summary", "notes")]
     texts += [(f"blocked {b.get('id')}", b.get("reason")) for b in new.get("blocked", [])]
@@ -182,20 +230,48 @@ def _json(path) -> object:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _current(folder: Path, keys: dict) -> dict[str, dict]:
+    return {c: verify(f.read_bytes(), keys) for c in ALL if (f := folder / f"{c}.json").exists()}
+
+
+def _days(a) -> dict | None:
+    if a.warn_days is None and a.stop_days is None:
+        return None
+    if a.warn_days is None or a.stop_days is None:
+        raise PublishError("--warn-days と --stop-days は両方書く")
+    return {"warn_days": a.warn_days, "stop_days": a.stop_days}
+
+
+def _signed(new: dict, a, keys: dict, private_key) -> bytes:
+    raw = sign(new, a.key, private_key)
+    read = read_feed(verify(raw, keys), new["channel"], new["serial"])   # 本体と同じ読み方で確かめる
+    if (len(read.tools) != len(new["tools"]) or len(read.blocked) != len(new["blocked"])
+            or len(read.releases) != len(new.get("releases", []))):
+        raise PublishError("本体が読み飛ばす項目がある(ツールの api_version や使用停止の書き方を確かめる)")
+    return raw
+
+
 def make(a, keys: dict, private_key, get=download) -> dict:
     """フィードを作って書き出し、中身を返す。1つでも問題があれば何も書かない。"""
     folder = Path(a.site) / "feed" / "v1"
-    current = {}
-    for c in CHANNELS:
-        f = folder / f"{c}.json"
-        if f.exists():
-            current[c] = verify(f.read_bytes(), keys)
+    current = _current(folder, keys)
     old, dist = current.get(a.channel), distribution()
     notes = _json(a.notes) if a.notes else {}
     new = {"format": FORMAT, "channel": a.channel, "serial": (old["serial"] if old else 0) + 1,
-           "published_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "published_at": _now(),
            "core": old["core"] if old else None, "blocked": old.get("blocked", []) if old else [],
            "tools": list(old.get("tools", [])) if old else [], "news": old.get("news", []) if old else []}
+    if days := _days(a) or (old or {}).get("expiry"):
+        new["expiry"] = days
+    if (a.channel == DEV_CHANNEL) != bool(a.zip or (old and a.channel == DEV_CHANNEL)) or (
+            a.channel == DEV_CHANNEL and (a.core or a.source or a.tool)):
+        raise PublishError(f"{DEV_CHANNEL} は --zip だけで作る。--zip はほかの系統では使わない")
+    if a.source == DEV_CHANNEL:
+        raise PublishError(f"{DEV_CHANNEL} からは昇格できない。同じソースから通常版を作り、--core で載せる")
     if a.source:
         if a.source not in current:
             raise PublishError(f"{a.source} のフィードがまだ無い")
@@ -205,8 +281,16 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         new["tools"] = [t for t in new["tools"] if t["id"] not in {x["id"] for x in moved}] + moved
     if a.core:
         new["core"] = core_entry(a.core, notes.get("core", {}), get)
+    data = Path(a.zip).read_bytes() if a.zip else None
+    if data is not None:
+        new["core"] = dev_entry(data, notes.get("core", {}))
     if new["core"] is None:
         raise PublishError("最初の1回は --core か --from で本体の版を指定する")
+    if a.channel == DEV_CHANNEL:                         # 新しい版を入れない日数を、本体が数えるため(16_updater.md §5.1)
+        releases = list(old.get("releases", [])) if old else []
+        if not old or newer(new["core"]["version"], old["core"]["version"]):
+            releases.append({"version": new["core"]["version"], "released_at": new["published_at"]})
+        new["releases"] = releases[-RELEASES_MAX:]
     for spec in a.tool:
         pid, _, version = spec.partition("=")
         entry = tool_entry(pid, version, a.min_core or new["core"]["version"], notes.get(pid, {}), get)
@@ -219,13 +303,37 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     found = problems(new, old, {c: d for c, d in current.items() if c != a.channel}, dist)
     if found:
         raise PublishError("公開できない:\n  - " + "\n  - ".join(found))
-    raw = sign(new, a.key, private_key)
-    read = read_feed(verify(raw, keys), a.channel, new["serial"])        # 本体と同じ読み方で確かめる
-    if len(read.tools) != len(new["tools"]) or len(read.blocked) != len(new["blocked"]):
-        raise PublishError("本体が読み飛ばす項目がある(ツールの api_version や使用停止の書き方を確かめる)")
+    raw = _signed(new, a, keys, private_key)
     folder.mkdir(parents=True, exist_ok=True)
+    if data is not None:
+        zips = folder / DEV_CHANNEL
+        zips.mkdir(exist_ok=True)
+        (zips / dev_zip_name(new["core"]["version"])).write_bytes(data)
+        keep = {dev_zip_name(r["version"]) for r in new["releases"][-DEV_ZIPS_KEEP:]}
+        for f in zips.glob("*.zip"):
+            if f.name not in keep:
+                f.unlink()
     (folder / f"{a.channel}.json").write_bytes(raw)
+    if old and a.channel == DEV_CHANNEL and old["core"]["base"] != new["core"]["base"]:
+        print("注意: 土台が変わった。自動では届かないので、14日のうちに全員へ新しいインストーラーを渡す。")
     return new
+
+
+def refresh(a, keys: dict, private_key) -> list[dict]:
+    """すべての系統を、日付と serial だけ新しくして署名し直す。1つでも問題があれば何も書かない。"""
+    folder, days, out = Path(a.site) / "feed" / "v1", _days(a), []
+    current = _current(folder, keys)
+    if not current:
+        raise PublishError(f"{folder} にフィードが無い")
+    for channel, old in current.items():
+        new = {**old, "serial": old["serial"] + 1, "published_at": _now(), **({"expiry": days} if days else {})}
+        found = problems(new, old, {c: d for c, d in current.items() if c != channel}, distribution())
+        if found:
+            raise PublishError(f"{channel} を公開できない:\n  - " + "\n  - ".join(found))
+        out.append((folder / f"{channel}.json", _signed(new, a, keys, private_key), new))
+    for f, raw, _ in out:
+        f.write_bytes(raw)
+    return [new for _, _, new in out]
 
 
 def main() -> int:
@@ -238,11 +346,16 @@ def main() -> int:
     c.add_argument("name", choices=("k1", "k2"))
     c.add_argument("--key-file", required=True)
     m = sub.add_parser("make")
-    m.add_argument("channel", choices=CHANNELS)
-    m.add_argument("--site", required=True)
-    m.add_argument("--key", default="k1")
-    m.add_argument("--key-file", required=True)
+    r = sub.add_parser("refresh")
+    for p in (m, r):
+        p.add_argument("--site", required=True)
+        p.add_argument("--key", default="k1")
+        p.add_argument("--key-file", required=True)
+        p.add_argument("--warn-days", type=int, help="期限の警告までの日数。書かなければ、前のまま")
+        p.add_argument("--stop-days", type=int, help="期限の停止までの日数")
+    m.add_argument("channel", choices=ALL)
     m.add_argument("--from", dest="source", choices=CHANNELS)
+    m.add_argument("--zip", help=f"{DEV_CHANNEL} に載せる zip")
     m.add_argument("--core")
     m.add_argument("--tool", action="append", default=[], metavar="ID=版")
     m.add_argument("--min-core", help="--tool で載せるツールに必要な本体の版(省略時は、このフィードの本体の版)")
@@ -264,12 +377,14 @@ def main() -> int:
             check_key(a.name, load_private(Path(a.key_file), getpass.getpass("パスフレーズ: ")), keys)
             print(f"問題ありません。開けて、登録してある {a.name} の公開鍵と対になっています。")
             return 0
-        new = make(a, keys, load_private(Path(a.key_file), getpass.getpass("パスフレーズ: ")))
+        private = load_private(Path(a.key_file), getpass.getpass("パスフレーズ: "))
+        made = refresh(a, keys, private) if a.command == "refresh" else [make(a, keys, private)]
     except (PublishError, FeedError, OSError, KeyError, ValueError) as e:
         print(f"中止しました: {e}", file=sys.stderr)
         return 1
-    print(f"{a.channel}: serial {new['serial']}、本体 {new['core']['version']}、"
-          + (", ".join(f"{t['id']} {t['version']}" for t in new["tools"]) or "ツールなし"))
+    for new in made:
+        print(f"{new['channel']}: serial {new['serial']}、本体 {new['core']['version']}、"
+              + (", ".join(f"{t['id']} {t['version']}" for t in new["tools"]) or "ツールなし"))
     print("差分を確かめてから、GitHub Pages のリポジトリへコミットしてプッシュしてください。")
     return 0
 

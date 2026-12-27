@@ -10,11 +10,18 @@ import binascii
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from .manifest import ID_RE, api_supported
 
 FORMAT = 1
-CHANNELS = ("stable", "preview", "dev")
+DEV_CHANNEL = "dev-app"             # 開発用のアプリが読む系統。通常版は読まない(build/06_update_feed.md)
+CHANNELS = ("stable", "preview", DEV_CHANNEL)
+# 期限(16_updater.md §5.1)。警告と停止の日数は、フィードの expiry に書いてあればそちらを使う
+WARN_DAYS, STOP_DAYS = 120, 240
+STOP_DAYS_MIN = 60                  # 書き間違いで全員を止めないための下限
+BEHIND_STOP_DAYS, BEHIND_WARN_DAYS = 14, 7      # 開発用のアプリで、新しい版を入れないままの日数
+DAY = 86400
 NEWS_MAX = 20
 BASE_TAG = "en-GB"
 _VERSION = re.compile(r"(\d{1,6})\.(\d{1,6})\.(\d{1,6})")
@@ -77,7 +84,7 @@ class CoreRelease:
     version: str
     base: str
     code: Package
-    installer: Package
+    installer: Package | None       # 開発用のアプリでは無い(公開側に置かず、直接渡す)
     notes: dict = field(default_factory=dict)
 
 
@@ -100,6 +107,9 @@ class Feed:
     tools: dict[str, ToolRelease]
     blocked: tuple
     news: tuple
+    published: float | None = None  # 更新情報の日付(UNIX 秒)
+    expiry: tuple = (WARN_DAYS, STOP_DAYS)
+    releases: tuple = ()            # (版, 出した日)。開発用のアプリだけ
 
 
 def _texts(value) -> dict:
@@ -107,6 +117,23 @@ def _texts(value) -> dict:
     if not isinstance(value, dict) or not isinstance(value.get(BASE_TAG), str):
         return {}
     return {k: v for k, v in value.items() if isinstance(v, str)}
+
+
+def parse_time(value) -> float | None:
+    """時差付きの ISO 8601 を UNIX 秒へ。時差の無いものは UTC とみなす。"""
+    try:
+        t = datetime.fromisoformat(value)
+        return (t if t.tzinfo else t.replace(tzinfo=UTC)).timestamp()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _expiry(d) -> tuple[int, int]:
+    """(警告, 停止) の日数。おかしな値なら、組み込んだ日数を使う。"""
+    warn, stop = (d.get("warn_days"), d.get("stop_days")) if isinstance(d, dict) else (None, None)
+    if type(warn) is int and type(stop) is int and 0 < warn < stop and stop >= STOP_DAYS_MIN:
+        return warn, stop
+    return WARN_DAYS, STOP_DAYS
 
 
 def _package(d) -> Package:
@@ -153,7 +180,8 @@ def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
         raise FeedError("core is missing or has no valid version")
     if not isinstance(c.get("base"), str) or not c["base"]:
         raise FeedError("core.base is missing")
-    core = CoreRelease(c["version"], c["base"], _package(c.get("code")), _package(c.get("installer")),
+    installer = None if channel == DEV_CHANNEL and c.get("installer") is None else _package(c.get("installer"))
+    core = CoreRelease(c["version"], c["base"], _package(c.get("code")), installer,
                        _texts(c.get("notes")))
 
     def rows(key):
@@ -164,7 +192,10 @@ def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
                     and parse_version(b.get("min")) and parse_version(b.get("max")))
     news = tuple({"date": str(n.get("date", "")), "title": _texts(n["title"]), "body": _texts(n.get("body"))}
                  for n in rows("news") if isinstance(n, dict) and _texts(n.get("title")))[:NEWS_MAX]
-    return Feed(channel, serial, core, tools, blocked, news)
+    releases = tuple((r["version"], t) for r in rows("releases") if isinstance(r, dict)
+                     and parse_version(r.get("version")) and (t := parse_time(r.get("released_at"))) is not None)
+    return Feed(channel, serial, core, tools, blocked, news, parse_time(data.get("published_at")),
+                _expiry(data.get("expiry")), releases)
 
 
 def blocked_reason(feed: Feed | None, target: str, version: str) -> dict | None:
@@ -208,7 +239,7 @@ def on_start(status: dict, version: str) -> tuple[dict, dict]:
 # ---- 何をするか ---------------------------------------------------------------
 @dataclass(frozen=True)
 class CorePlan:
-    kind: str            # "none" | "small" | "large"
+    kind: str            # "none" | "small" | "large" | "manual"(新しいインストーラーを受け取ってもらう)
     automatic: bool      # 自動で進めてよいか(False なら印だけ出す)
     release: CoreRelease | None = None
 
@@ -218,12 +249,19 @@ class CorePlan:
             return None
         return self.release.code if self.kind == "small" else self.release.installer
 
+    @property
+    def appliable(self) -> bool:
+        """本体が自分で入れ替えられるか。"""
+        return self.kind in ("small", "large")
+
 
 def plan_core(feed: Feed | None, version: str, base: str, status: dict) -> CorePlan:
     """本体の更新があるか、大小どちらか、自動で進めてよいか。VRChat の起動中かどうかは呼ぶ側で見る。"""
     if feed is None or not newer(feed.core.version, version) or blocked_reason(feed, "core", feed.core.version) is not None:
         return CorePlan("none", False)
     kind = "small" if base and feed.core.base == base else "large"
+    if kind == "large" and feed.core.installer is None:
+        return CorePlan("manual", False, feed.core)
     held = bool(status.get("hold")) and not newer(feed.core.version, status["hold"])
     failed = status.get("attempted") == feed.core.version
     return CorePlan(kind, not held and not failed, feed.core)
@@ -239,3 +277,33 @@ def plan_tools(feed: Feed | None, installed: dict[str, str], core_version: str) 
 
 def usable(tool: ToolRelease, feed: Feed, core_version: str) -> bool:
     return not newer(tool.min_core, core_version) and blocked_reason(feed, tool.id, tool.version) is None
+
+
+# ---- 期限(16_updater.md §5.1) --------------------------------------------------
+@dataclass(frozen=True)
+class Expiry:
+    state: str = "ok"    # "ok" | "warn" | "stop"
+    reason: str = ""     # "stale" = 更新情報が古い / "behind" = 新しい版を入れていない(開発用のアプリだけ)
+    days: int = 0        # 数え始めからの日数
+    left: int = 0        # 止まるまでの日数
+    since: float = 0.0   # 数え始めの日時
+
+
+def _judge(reason: str, since: float, now: float, warn: int, stop: int) -> Expiry:
+    days = int(max(0.0, now - since) // DAY)
+    state = "stop" if days >= stop else "warn" if days >= warn else "ok"
+    return Expiry(state, reason, days, max(0, stop - days), since)
+
+
+def expiry(feed: Feed | None, last_update: float | None, version: str, now: float) -> Expiry:
+    """起動してよいか。last_update は最終更新(更新情報の日付と、本体を作った日の新しいほう)。"""
+    found = []
+    if last_update is not None:
+        found.append(_judge("stale", last_update, now, *(feed.expiry if feed else (WARN_DAYS, STOP_DAYS))))
+    if feed is not None and feed.channel == DEV_CHANNEL and newer(feed.core.version, version):
+        missing = [t for v, t in feed.releases if newer(v, version)]
+        if missing:                                    # 入れていない版のうち、最初に出た日から数える
+            found.append(_judge("behind", min(missing), now, BEHIND_WARN_DAYS, BEHIND_STOP_DAYS))
+    order = {"stop": 0, "warn": 1}
+    found = sorted((e for e in found if e.state in order), key=lambda e: (order[e.state], e.left))
+    return found[0] if found else Expiry()

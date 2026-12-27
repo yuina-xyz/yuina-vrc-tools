@@ -9,6 +9,12 @@
   "app.state_save_failed": {
     "text": "設定を保存できませんでした"
   },
+  "app.other_edition_running": {
+    "text": "{app} が起動しています。閉じてから、もう一度起動してください。"
+  },
+  "app.copy_settings_failed": {
+    "text": "通常版の設定をコピーできませんでした。空の設定で始めます"
+  },
   "app.lang_file_invalid": {
     "text": "言語ファイルを読み込めませんでした ({file})"
   },
@@ -18,6 +24,9 @@
   "plugin.id_invalid": {
     "text": "プラグインIDが不正です ({id})",
     "hint": "IDはフォルダ名と一致させ、a-z・0-9・_ だけで書いてください"
+  },
+  "plugin.dev_only": {
+    "text": "開発中のツールです。開発用のアプリでだけ使えます"
   },
   "plugin.api_version_unsupported": {
     "text": "このプラグインは本体の対応範囲外です (要求 {required} / 対応 {supported})"
@@ -795,7 +804,7 @@
     "text": "設定の控えを取れないため更新を中止しました"
   },
   "update.apply_failed": {
-    "text": "更新できませんでした。ダウンロードページから入れ直せます"
+    "text": "更新できませんでした。インストーラーで入れ直せます"
   },
   "update.core_blocked": {
     "text": "この版には重大な不具合があるため、更新が必要です"
@@ -808,6 +817,30 @@
   },
   "update.waiting_stable": {
     "text": "安定版が {version} になるまで今の版を使います"
+  },
+  "update.handover": {
+    "text": "{version} には新しいインストーラーが必要です。作者から受け取り、上書きで入れてください"
+  },
+  "update.expiring": {
+    "text": "更新情報が {days}日間新しくなっていません。あと {left}日で使えなくなります"
+  },
+  "update.behind": {
+    "text": "新しい版への更新が済んでいません。あと {left}日で使えなくなります"
+  },
+  "update.expired": {
+    "text": "更新情報が長いあいだ新しくなっていないため、安全のために使えなくしています"
+  },
+  "update.expired_help": {
+    "text": "最終更新: {date}({days}日前)\n\nインターネットにつないで「もう一度確かめる」を押してください。PC の日付が正しいかも確かめてください。設定とツールは残っています。"
+  },
+  "update.expired_dev": {
+    "text": "直らないときは、作者から新しいインストーラーを受け取ってください。"
+  },
+  "update.behind_stopped": {
+    "text": "新しい版が出てから {days}日たったため、更新するまで使えません"
+  },
+  "update.behind_help": {
+    "text": "{version} に更新してください。更新できないときは、作者から新しいインストーラーを受け取ってください。設定とツールは残っています。"
   },
   "ui.update_window_title": {
     "text": "{version} に更新しています"
@@ -826,6 +859,18 @@
   },
   "ui.update_open_page": {
     "text": "ダウンロードページを開く"
+  },
+  "ui.update_retry": {
+    "text": "もう一度確かめる"
+  },
+  "ui.copy_settings": {
+    "text": "通常版の設定をコピーしますか?\n\n画面の設定と、ツールごとの設定・データ・許可をコピーします。通常版の設定は変わりません。自分で追加したツールそのものはコピーしません。"
+  },
+  "ui.copy_settings_yes": {
+    "text": "コピーする"
+  },
+  "ui.copy_settings_no": {
+    "text": "空の設定で始める"
   },
   "ui.update_confirm_core": {
     "text": "本体を {version} に更新します。稼働中のツールはすべて止まり、本体が再起動します。"
@@ -873,22 +918,7 @@
     "text": "新しい機能を早く試せます。不具合が残っていることがあります"
   },
   "ui.channel_dev_note": {
-    "text": "協力者向けです。動かなくなることがあります"
-  },
-  "ui.channel_lock": {
-    "text": "開発者版を選択肢から外す"
-  },
-  "ui.channel_unlock_confirm": {
-    "text": "「受け取る更新」に開発者版を出しますか? 協力者向けで、動かなくなることがあります。"
-  },
-  "ui.channel_unlock_ok": {
-    "text": "出す"
-  },
-  "ui.channel_unlocked": {
-    "text": "設定の「受け取る更新」に開発者版を出しました"
-  },
-  "ui.title_dev": {
-    "text": "{app} (開発者版)"
+    "text": "開発中の版です。動かなくなることがあります。新しい版が出てから14日のうちに更新しないと、使えなくなります"
   },
   "ui.news_failed": {
     "text": "確認できませんでした"

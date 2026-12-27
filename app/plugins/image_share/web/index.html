@@ -1,0 +1,1708 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Image Share</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 上段: 左 1/4 がプレビュー、右 3/4 に操作。基本・お気に入り・履歴・追加機能で共通。下段はサムネイルに使う */
+  .top { background: var(--bg); padding-bottom: var(--gap);
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--gap); align-items: stretch; }
+  /* 基本・お気に入り・履歴ではスクロールしても上に残す。追加機能では見出し・説明と一緒にスクロールする(§8.2) */
+  .top.stick { position: sticky; top: 0; z-index: 5; }
+  /* プレビューは枠1つだけで、写真専用に使う。正方形に固定し、縦長・横長の写真を選んでも上段の高さが変わらないようにする。
+     押すと拡大表示(§8.5)を開く */
+  .preview { position: relative; align-self: start; aspect-ratio: 1 / 1; background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--radius); display: flex; align-items: center; justify-content: center; overflow: hidden; text-align: center; }
+  .preview.can-open { cursor: zoom-in; }
+  .preview.can-open:hover { border-color: var(--accent); }
+  .preview img { width: 100%; height: 100%; object-fit: contain; }
+  .preview span { padding: var(--gap); }
+  .preview .zoom { position: absolute; right: 0.25rem; bottom: 0.25rem; padding: 0.125rem 0.375rem; border-radius: var(--radius);
+    background: color-mix(in srgb, var(--bg) 80%, transparent); font-size: var(--font-small); }
+  .preview .badges { position: absolute; left: 0.25rem; top: 0.25rem; display: flex; gap: 0.25rem; padding: 0; }
+  .preview .badges span { padding: 0 0.375rem; border-radius: 999px; font-size: var(--font-small); background: var(--bg);
+    color: var(--accent); border: 1px solid var(--accent); }
+  /* 操作: 1段目(月・場所。履歴では履歴の操作)、2段目(お気に入り・回転・共有)、3段目(警告・確認。出すときだけ)
+     1段目・2段目はプレビューの高さを分け合い、どちらも通常のボタンの2倍強以上の高さにする */
+  .controls { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+  /* 1段目・2段目とも5等分し、10個のボタンをすべて同じ大きさにする。履歴の1段目は3等分 */
+  .controls .btnrow { flex: 1 1 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap);
+    min-height: calc(var(--hit-min) * 2.25); }
+  .controls .btnrow.quad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .controls .btnrow .wide { grid-column: span 2; }           /* 追加機能の「貼り付け」は2つ分の幅にする */
+  .controls .btnrow > * { min-height: 0; height: auto; }
+  .controls .btnrow.blank > * { visibility: hidden; }        /* お気に入り: 1段目は使わないが、2段目の位置を基本とそろえるため場所だけ取る */
+  /* 月の操作3つ(◀・月の一覧・▶)。一覧を3つ分の幅で開くために囲むが、中の3つは他のボタンと同じ幅にする */
+  .btnrow .monthnav { grid-column: span 3; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+  .btnrow button, .tb { padding: 0.25rem; white-space: pre-line; line-height: 1.25; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 0.125rem; overflow: hidden; }
+  /* 月の一覧のボタン: 年と月を2行に分ける(幅が狭いため)。年と月は同じ大きさ */
+  .btnrow #month { gap: 0; line-height: 1.15; }
+  .btnrow #month .yr, .btnrow #month .mo { font-size: var(--font-head); font-weight: 700; }
+  .btnrow #month .caret { font-size: var(--font-small); color: var(--text-muted); margin-left: 0.25rem; }
+  .btnrow #month:disabled .caret { color: var(--text-disabled); }
+  /* 月の一覧: 標準の select は開いたときの行の間隔を変えられないので、ボタンと一覧を自前で出す。VR 内で選びやすいよう行を広く・文字を大きく。
+     高さの上限は開くときにウィンドウの下端(の余白)までにする(openMonthList) */
+  .month-list { position: absolute; top: calc(100% + 0.25rem); left: 0; right: 0; z-index: 20; max-height: 60vh; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 12px rgb(0 0 0 / 0.4); }
+  .month-list button { flex: none; min-height: calc(var(--hit-min) * 2.25); font-size: var(--font-head); font-weight: 700; }
+  .month-list button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  /* 記号(◀ ⟲ ★ など)を大きく出す。文言は言語ファイルの1行目が記号、2行目以降が文字 */
+  .btnrow button .big, .tb .big { font-size: var(--font-head); line-height: 1; }
+  .btnrow button .sub, .tb .sub { font-size: var(--font-small); }
+  /* 共有の2つは同格に強調する。塗りつぶしは「選択中」(場所のボタン)だけに使い、見分けられるようにする */
+  button.share { border: 2px solid var(--accent); color: var(--accent); font-weight: 700; }
+  button.share:disabled { border-color: var(--border); color: var(--text-disabled); }
+  button.danger:disabled { color: var(--text-disabled); }
+  .is-fav .big { color: var(--accent); }
+  button:disabled .big { color: var(--text-disabled); }
+  .messages { display: flex; flex-direction: column; gap: 0.25rem; }
+  .messages p { margin: 0; }
+  .messages:not(:has(> :not([hidden]))) { display: none; }   /* 何も出していないときは段ごと詰める */
+  .messages > .confirm { align-self: flex-start; }
+  .messages .msg-warn { border: 1px solid var(--status-warn); border-radius: var(--radius); padding: 0.375rem var(--gap); }
+  .grid-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); margin-bottom: var(--gap); }
+  .grid-head .path { flex: 1 1 12rem; min-width: 0; font-size: var(--font-small); word-break: break-all; }
+  .grid-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--gap); }
+  .tile { position: relative; padding: 0; border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .tile img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--bg); display: block; }
+  .tile .cap { font-size: var(--font-small); color: var(--text-muted); padding: 0.125rem 0.375rem; text-align: left;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .star { position: absolute; top: 0.25rem; right: 0.25rem; padding: 0 0.375rem; border-radius: 999px; font-size: var(--font-small);
+    background: var(--bg); color: var(--accent); border: 1px solid var(--accent); }
+  .tile .gone { width: 100%; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--bg);
+    font-size: var(--font-small); color: var(--text-muted); }
+  .tile.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .tile.folder .icon { width: 100%; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center;
+    background: var(--surface-alt); font-size: calc(var(--font-head) * 1.5); color: var(--text-muted); }
+  .tile.folder .cap { color: var(--text); }
+  /* フォルダ選択 */
+  /* 見出し: 大きめの太字と下の区切り線で、一覧の区切りがひと目で分かるようにする */
+  .picker .sec { display: flex; align-items: center; gap: var(--gap); margin: calc(var(--pad) * 1.5) 0 var(--gap);
+    padding: 0.25rem 0; border-bottom: 1px solid var(--border); }
+  .picker .sec h3 { font-size: var(--font-head); font-weight: 700; color: var(--text); }
+  .picker .places { display: flex; flex-wrap: wrap; gap: var(--gap); }
+  .picker .places button { min-height: calc(var(--hit-min) * 1.5); background: var(--surface-alt); font-weight: 700; }
+  .picker .places button:hover { background: var(--surface-hover); }
+  .folder-list { display: flex; flex-direction: column; gap: var(--gap); }
+  .folder-item { display: flex; gap: var(--gap); align-items: stretch; }
+  /* フォルダのボタン: 📁 + フォルダ名(太字)+ フルパス(小さく) + ›。入力欄に見えないよう、塗り・影・矢印を付ける。
+     フルパスが入り切らないときは頭の方を省略する(direction: rtl で省略記号を左に出す) */
+  .folder-item .path-btn { flex: 1 1 auto; min-width: 0; min-height: calc(var(--hit-min) * 1.5); display: flex; align-items: center;
+    gap: var(--gap); padding: 0.25rem 0.625rem; text-align: left; background: var(--surface-alt);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+  .folder-item .path-btn:hover { background: var(--surface-hover); }
+  .folder-item .path-btn .ic { flex: none; font-size: var(--font-head); }
+  .folder-item .path-btn .txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+  .folder-item .path-btn .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-item .path-btn .full { direction: rtl; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--font-small); color: var(--text-muted); }
+  .folder-item .path-btn .go { flex: none; font-size: var(--font-head); color: var(--accent); }
+  .folder-item .path-btn.missing { box-shadow: none; }
+  .folder-item .path-btn.missing .nm, .folder-item .path-btn.missing .go { color: var(--text-disabled); }
+  .folder-item .side { flex: none; }
+  /* 共有中とエラー。拡大表示・画像調整の上に出す */
+  .overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 80%, transparent); display: flex;
+    align-items: center; justify-content: center; z-index: 60; }
+  .overlay .card { min-width: 18rem; max-width: 90%; text-align: center; }
+  .overlay .card p { margin: var(--gap) 0; word-break: break-all; }
+  .overlay.error .card { border-color: var(--status-error); }
+  .overlay.error h2 { color: var(--status-error); }
+  /* 画面取り込みのカウントダウン。残りの秒数だけを大きく出す(1秒に1回しか変わらない) */
+  .count-left { font-size: calc(var(--font-head) * 3); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  /* ポップアップ(共有した・キャンセルした)。3秒か、押すと消える。レイアウトを動かさないよう、画面の中央に重ねる */
+  .toast { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; max-width: min(36rem, 90vw);
+    padding: var(--pad) calc(var(--pad) * 1.5); background: var(--surface); border: 2px solid var(--status-ok); border-radius: var(--radius);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); font-size: var(--font-base); text-align: center; white-space: pre-line; word-break: break-all; cursor: pointer; }
+  .toast.neutral { border-color: var(--border); }
+  /* 確認(履歴をすべて削除)。共有中の表示と同じく画面を覆い、大きなボタンで選ぶ */
+  .overlay.ask .card { border: 2px solid var(--status-error); padding: calc(var(--pad) * 1.5); max-width: min(34rem, 92%); }
+  .overlay.ask h2 { font-size: var(--font-head); line-height: 1.5; }
+  .overlay.ask p { font-size: var(--font-base); line-height: 1.6; word-break: normal; }
+  .ask-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pad); margin-top: var(--pad); }
+  .ask-buttons button { min-height: calc(var(--hit-min) * 2.25); font-size: var(--font-head); font-weight: 700; }
+  button.danger-fill { background: var(--status-error); border-color: var(--status-error); color: var(--accent-text); }
+  button.danger-fill:hover { background: color-mix(in srgb, var(--status-error) 85%, var(--text)); }
+  /* QRコードの読み取り結果(ui_viewer.md §4)。共有中の表示と同じく画面を覆い、閉じるまで残す。
+     ボタンは VR 内で押しやすいよう大きくする */
+  .overlay.qrscan .card { width: min(44rem, 92%); max-width: 92%; max-height: 90vh; display: flex; flex-direction: column;
+    gap: var(--gap); padding: calc(var(--pad) * 1.5); text-align: left; }
+  .overlay.qrscan h2 { flex: none; font-size: var(--font-head); }
+  .overlay.qrscan .note { flex: none; margin: 0; font-size: var(--font-base); line-height: 1.6; }
+  .qrscan-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap); }
+  .qrscan-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap) var(--pad); align-items: start;
+    padding: var(--gap); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); }
+  .qrscan-row .no { font-size: var(--font-head); font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .qrscan-row p.txt { margin: 0; font-size: var(--font-base); line-height: 1.5; word-break: break-all; white-space: pre-wrap; }
+  .qrscan-row p.txt.url { color: var(--accent); }
+  .qrscan-row p.kind { margin: 0; font-size: var(--font-small); color: var(--text-muted); }
+  .qrscan-row .acts { grid-column: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+  .qrscan-row .acts button, #qrscan-close { min-height: calc(var(--hit-min) * 1.5); font-size: var(--font-base); font-weight: 700; }
+  .qrscan-row .acts button:last-child { grid-column: 2; }   /* 「ブラウザで開く」が無い行でも、コピーは右にそろえる */
+  .settings .grid input[type="text"] { width: 100%; }
+  .settings h3 { margin-bottom: var(--gap); }
+  #server-status td { height: auto; padding-top: 0.375rem; padding-bottom: 0.375rem; white-space: normal; }
+  #server-status td:first-child { width: 7rem; }
+  .phone { display: flex; flex-wrap: wrap; gap: var(--pad); align-items: flex-start; }
+  .phone .qr { flex: none; width: 12rem; max-width: 100%; background: #FFFFFF; padding: 0.75rem; border-radius: var(--radius); }
+  .phone .text { flex: 1 1 14rem; min-width: 0; }
+  .phone .text p { line-height: 1.6; margin: 0 0 var(--gap); }
+  /* ドラッグ&ドロップの受け皿(§5.11)。画面のどこへ落としても受け付けるが、
+     落とせることが分かるように点線の欄を置く。ドロップは本体が受け取るので、この欄は反応しない */
+  .dropzone { display: flex; align-items: center; gap: var(--pad); padding: var(--pad);
+    border: 3px dashed var(--border); border-radius: var(--radius); background: var(--bg); }
+  .dropzone .ic { flex: none; font-size: calc(var(--font-head) * 2.5); line-height: 1; color: var(--text-muted); }
+  .dropzone .text { flex: 1 1 14rem; min-width: 0; }
+  .dropzone .text p { line-height: 1.6; margin: 0 0 var(--gap); }
+  .dropzone .text p:last-child { margin: 0; }
+
+  /* ---- 拡大表示(§8.5): 上に操作の5個(全幅を5等分)、その下に左 2/3 の画像と右 1/3 の写真の切り替え・回転・反転
+     (編集中はその操作)。画像の欄の高さは横幅の 2/3〜1:1 の間に収め、入り切らないときだけ下をスクロールする ---- */
+  .screen { position: fixed; inset: 0; z-index: 30; background: var(--bg); padding: var(--pad);
+    display: flex; flex-direction: column; gap: var(--gap); }
+  /* 上の5個(閉じる・画像で共有・動画で共有・切り抜き・画像調整)。左3個は下の画像の幅、右2個は下の右の欄の幅に
+     合わせ、縦の線をそろえる。高さは右の4段の1段分に合わせる(fitViewer) */
+  .viewer .topbar { flex: none; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr); gap: var(--gap); min-height: calc(var(--hit-min) * 1.5); }
+  .viewer .topbar > div { display: grid; gap: var(--gap); }
+  .viewer .topbar .tb-main { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .viewer .topbar .tb-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .viewer .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+  .viewer .body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--gap); }
+  .viewer .stage { grid-column: 1; grid-row: 1; }
+  .viewer .side, .viewer .panel { grid-column: 2; grid-row: 1; min-height: 0; }
+  .viewer .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+  .viewer .side > button { min-height: 0; }
+  .viewer .side > .nav .big { font-size: calc(var(--font-head) * 2); }
+  /* 閉じる: 濃い地色で塗りつぶし、他のボタンより目立たせる(アクセント色の塗りは「選択中」の意味なので使わない) */
+  .viewer button.close { background: var(--text-muted); color: var(--bg); border-color: var(--text-muted); font-weight: 700; }
+  .viewer button.close:hover { background: var(--text); border-color: var(--text); }
+  /* 編集のボタン: 編集が入っている写真では塗りつぶし(.on)、その編集の操作を開いている間は太い黄色の枠(.open)。
+     開いている操作の欄も同じ黄色の枠で囲み、どのボタンで閉じるかを分かるようにする */
+  .viewer .topbar button.open { border: 3px solid var(--status-warn); }
+  .viewer .panel { display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; padding: var(--gap);
+    background: var(--surface); border: 3px solid var(--status-warn); border-radius: var(--radius); }
+  .viewer .panel h3 { font-size: var(--font-head); padding-bottom: 0.25rem; border-bottom: 1px solid var(--border); }
+  .viewer .panel .note { margin: 0; font-size: var(--font-base); line-height: 1.6; color: var(--text); }
+  .viewer .stage { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center;
+    background: #000; border-radius: var(--radius); overflow: hidden; }
+  .viewer .frame { position: relative; flex: none; }
+  .viewer .frame img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+  .viewer .pos { position: absolute; left: 0.375rem; top: 0.375rem; z-index: 2; padding: 0.125rem 0.5rem; border-radius: var(--radius);
+    background: color-mix(in srgb, var(--bg) 80%, transparent); font-size: var(--font-small); }
+  .crop-panel .hint { padding: var(--gap); background: var(--bg); border-radius: var(--radius); font-size: var(--font-base); line-height: 1.5; }
+  .crop-panel #crop-retry { min-height: calc(var(--hit-min) * 2.25); }
+  /* 切り抜きの枠。2点を押して範囲を決め、枠の中のドラッグで移動、つまみのドラッグで大きさを変える */
+  .crop-layer { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+  .crop-mark { position: absolute; width: 1.5rem; height: 1.5rem; margin: -0.75rem 0 0 -0.75rem; pointer-events: none;
+    border: 3px solid var(--status-warn); border-radius: 50%; }
+  .crop-box { position: absolute; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.55); outline: 2px solid #FFFFFF; cursor: move; }
+  .crop-box.ghost { cursor: crosshair; outline-style: dashed; pointer-events: none; }
+  .crop-box .h { position: absolute; width: 2.5rem; height: 2.5rem; margin: -1.25rem 0 0 -1.25rem; background: var(--accent);
+    border: 2px solid #FFFFFF; border-radius: 0.375rem; opacity: 0.9; }
+  .crop-box.ghost .h { display: none; }
+  .crop-box .h[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+  .crop-box .h[data-h="n"] { left: 50%; top: 0; cursor: ns-resize; }
+  .crop-box .h[data-h="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+  .crop-box .h[data-h="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+  .crop-box .h[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+  .crop-box .h[data-h="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+  .crop-box .h[data-h="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+  .crop-box .h[data-h="w"] { left: 0; top: 50%; cursor: ew-resize; }
+
+  /* ---- 画像調整(§8.6): 右 1/3 の欄に、調整の項目(1項目2行)とプリセット。欄の高さに合わせて伸び縮みする ---- */
+  /* 欄に空きがあれば項目を広げ、低いときは項目もプリセットも --adj-btn まで一緒に縮む。
+     どれも下限まで縮めても入り切らないときだけ欄をスクロールする */
+  .adjust-panel { --adj-btn: 1.75rem; }                      /* ボタンの高さの下限(欄が低いときの高さ) */
+  .adj-rows { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--gap); }
+  /* 1行目: 名前 アナログバー 値、2行目: [−][＋][↺] を3等分。2行目の高さを欄に合わせる */
+  .adj-row { flex: 1 1 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto minmax(var(--adj-btn), 1fr); align-items: stretch; gap: 0.125rem 0.375rem; }
+  .adj-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; line-height: 1.1; }
+  /* 名前が残りの幅をすべて取り、バーと値は固定幅。名前の長さが違ってもバーの幅と位置がすべての項目でそろう */
+  .adj-head .name { flex: 1 1 0; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adj-head .val { flex: none; width: 3.5rem; text-align: right; font-size: var(--font-head); font-weight: 700;
+    line-height: 1; font-variant-numeric: tabular-nums; }
+  .adj-row button { min-width: 0; min-height: 0; height: auto; padding: 0; line-height: 1;
+    font-size: calc(var(--font-head) * 1.25); }
+  .adj-row .reset { font-size: var(--font-head); }
+  /* アナログバー: 今の値を見るためだけのもの(押しても値は変わらない)。0 の位置に線を引き、0 から今の値までを塗る */
+  .adj-bar { position: relative; flex: none; width: 6rem; height: 0.75rem; background: var(--bg);
+    border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .adj-bar .center { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--text-disabled); }
+  .adj-bar .fill { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 70%, transparent); }
+  .adj-bar .knob { position: absolute; top: 0; bottom: 0; width: 0.25rem; margin-left: -0.125rem; background: var(--accent); }
+  /* プリセットは欄に空きがあれば通常のボタンの1.5倍(height)で置き、欄が低いときは項目と一緒に --adj-btn まで縮む */
+  .presets { flex: 0 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(var(--adj-btn), 1fr)); gap: var(--gap);
+    height: calc(var(--hit-min) * 3 + var(--gap) * 2 + 1px); padding-top: var(--gap); border-top: 1px solid var(--border); }
+  .presets button { min-width: 0; min-height: 0; padding: 0 0.25rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<nav class="views" role="tablist">
+  <button data-view="basic" data-t="view.basic"></button>
+  <button data-view="favorites" data-t="view.favorites"></button>
+  <button data-view="history" data-t="view.history"></button>
+  <button data-view="extras" data-t="view.extras"></button>
+  <button data-view="settings" data-t="view.settings"></button>
+  <button data-view="help" data-t="view.help"></button>
+</nav>
+
+<main>
+<!-- 基本・お気に入り・履歴で共通の上段 -->
+<div id="work" class="top stick">
+  <div id="preview-box" class="preview" role="button">
+    <img id="preview" alt=""><span id="preview-empty" class="small muted"></span>
+    <div id="preview-badges" class="badges"></div>
+    <span id="preview-zoom" class="zoom" data-t="state.zoom" hidden></span>
+  </div>
+
+  <div class="controls">
+    <!-- 1段目(基本): 月と場所。お気に入りでは場所だけ取って隠す -->
+    <div id="upper-basic" class="btnrow">
+      <div class="monthnav">
+        <button id="prev" class="ico" data-t="button.prev_month"></button>
+        <button id="month" aria-haspopup="listbox" aria-expanded="false"></button>
+        <button id="next" class="ico" data-t="button.next_month"></button>
+        <div id="month-list" class="month-list" role="listbox" hidden></div>
+      </div>
+      <button id="src-vrchat" data-t="button.vrchat_photos"></button>
+      <button id="pick-folder" data-t="button.pick_folder"></button>
+    </div>
+    <!-- 1段目(追加機能): 取り込みの4つ。「貼り付け」は2つ分の幅 -->
+    <div id="upper-extras" class="btnrow" hidden>
+      <button id="clip-paste" class="ico wide" data-t="button.clip_paste"></button>
+      <button id="capture-screen" class="ico" data-t="button.capture_screen"></button>
+      <button id="capture-window" class="ico" data-t="button.capture_window"></button>
+      <button id="capture-count" class="ico"></button>
+    </div>
+    <!-- 1段目(履歴): URL のコピーと履歴の削除 -->
+    <div id="upper-history" class="btnrow quad" hidden>
+      <button id="history-copy" data-t="button.history_copy"></button>
+      <button id="history-remove" class="danger" data-t="button.history_remove"></button>
+      <button id="history-undo" data-t="button.history_undo"></button>
+      <button id="history-clear" class="danger" data-t="button.history_clear"></button>
+    </div>
+    <!-- 2段目: 4つの画面で同じ位置。追加機能だけ、左端をお気に入りから「取り込みを取り消す」に替える -->
+    <div class="btnrow lower">
+      <button id="fav-photo" class="ico"></button>
+      <button id="clip-clear" class="ico" data-t="button.clip_clear" hidden></button>
+      <button id="rotate-left" class="ico" data-t="button.rotate_left"></button>
+      <button id="rotate-right" class="ico" data-t="button.rotate_right"></button>
+      <button id="share-image" class="share" data-t="button.share_image"></button>
+      <button id="share-video" class="share" data-t="button.share_video"></button>
+    </div>
+    <!-- 3段目: 警告・確認(出すときだけ)。共有した・キャンセルしたはポップアップで出す -->
+    <div id="messages" class="messages">
+      <p id="server-warn" class="small msg-warn" hidden></p>
+      <p id="no-ffmpeg" class="small msg-warn" data-t="warn.no_ffmpeg" hidden></p>
+    </div>
+  </div>
+</div>
+
+<section id="view-basic">
+  <div id="picker" class="card picker" hidden>
+    <div class="row">
+      <h2 data-t="head.picker"></h2>
+      <span class="spacer"></span>
+      <button id="picker-close" data-t="button.close"></button>
+    </div>
+    <div class="sec"><h3 data-t="head.places"></h3></div>
+    <div id="places" class="places"></div>
+    <div class="sec"><h3 data-t="head.folder_favorites"></h3></div>
+    <div id="folder-favorites" class="folder-list"></div>
+    <div class="sec">
+      <h3 data-t="head.folder_recent"></h3>
+      <span class="spacer"></span>
+      <button id="clear-recent" class="danger" data-t="button.clear_recent"></button>
+    </div>
+    <div id="folder-recent" class="folder-list"></div>
+  </div>
+
+  <div id="listing">
+    <div class="grid-head">
+      <button id="folder-up" data-t="button.up_folder" hidden></button>
+      <span id="root" class="path mono"></span>
+      <span id="count" class="small muted"></span>
+      <button id="fav-folder" hidden></button>
+    </div>
+    <div id="photos" class="grid-photos"></div>
+    <p id="photos-empty" class="small muted"></p>
+    <div class="row" style="margin-top: var(--gap)"><button id="more" data-t="button.more" hidden></button></div>
+  </div>
+</section>
+
+<section id="view-favorites" hidden>
+  <p class="small muted" data-t="note.favorites" style="margin-top: 0"></p>
+  <div id="favorites" class="grid-photos"></div>
+  <p id="favorites-empty" class="small muted" data-t="empty.favorites"></p>
+</section>
+
+<section id="view-history" hidden>
+  <p class="small muted" data-t="note.history" style="margin-top: 0"></p>
+  <div id="history" class="grid-photos"></div>
+  <p id="history-empty" class="small muted" data-t="empty.history"></p>
+</section>
+
+<section id="view-extras" hidden>
+  <h2 class="help-head" data-t="head.clipboard"></h2>
+  <!-- 上段(プレビューと操作)をここへ移す。この画面では上に残さず、見出し・説明と一緒にスクロールする(§8.2) -->
+  <div id="extras-work"></div>
+  <p class="small muted" data-t="note.clipboard"></p>
+
+  <h2 class="help-head" data-t="head.phone"></h2>
+  <div class="card phone">
+    <div class="qr" id="qr" role="img"></div>
+    <div class="text">
+      <p><span class="badge" data-t="phone.badge"></span></p>
+      <p data-t="phone.body1"></p>
+      <p class="small muted" data-t="phone.body2"></p>
+    </div>
+  </div>
+
+  <h2 class="help-head" data-t="head.drop"></h2>
+  <div class="card">
+    <div class="dropzone">
+      <span class="ic" aria-hidden="true">⬇</span>
+      <div class="text">
+        <p data-t="drop.body1"></p>
+        <p class="small muted" data-t="drop.body2"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="view-settings" class="settings" hidden>
+  <!-- 「本体での扱い」。中身は共通の common.js が組む(plugin/09_webview_ui/views.md §1.2) -->
+  <div id="launcher-settings"></div>
+  <div class="card">
+    <h3 data-t="head.folder"></h3>
+    <div class="grid" id="folder"></div>
+    <p class="small muted" data-t="note.folder"></p>
+  </div>
+  <div class="card">
+    <h3 data-t="head.server"></h3>
+    <div class="grid" id="server"></div>
+    <p class="small muted" data-t="note.server"></p>
+  </div>
+  <div class="card">
+    <div class="row">
+      <h3 data-t="head.server_status" style="margin: 0"></h3>
+      <span class="spacer"></span>
+      <button id="check-servers" data-t="button.check_servers"></button>
+    </div>
+    <table id="server-status" style="margin-top: var(--gap)"><tbody></tbody></table>
+  </div>
+  <div class="card">
+    <h3 data-t="head.history"></h3>
+    <div class="grid" id="history-settings"></div>
+    <p class="small muted" data-t="note.history_url"></p>
+  </div>
+  <div class="card">
+    <h3 data-t="head.capture"></h3>
+    <div class="grid" id="capture-settings"></div>
+    <label class="check"><input id="capture-hide" type="checkbox"><span data-t="label.capture_hide"></span></label>
+    <p class="small muted" data-t="note.capture"></p>
+  </div>
+  <div class="card">
+    <h3 data-t="head.video"></h3>
+    <div class="grid" id="video"></div>
+  </div>
+  <div class="card">
+    <h3 data-t="head.xsoverlay"></h3>
+    <label class="check"><input id="xs-enabled" type="checkbox"><span data-t="label.xs_enabled"></span></label>
+    <div class="grid" id="xsoverlay"></div>
+    <p class="small muted" data-t="note.xsoverlay"></p>
+  </div>
+  <div class="row">
+    <button id="defaults" data-t="button.defaults"></button>
+    <span id="save-msg" class="small muted"></span>
+  </div>
+</section>
+
+<section id="view-help" hidden>
+  <h2 class="help-head" data-t="help.head_usage"></h2>
+  <div id="usage"></div>
+
+  <h2 class="help-head" data-t="help.head_version"></h2>
+  <div class="card">
+    <table class="info">
+      <tr><td data-t="info.name"></td><td data-t="plugin.name"></td></tr>
+      <tr><td data-t="info.id"></td><td class="mono" data-t="plugin.id"></td></tr>
+      <tr><td data-t="info.version"></td><td id="version"></td></tr>
+    </table>
+  </div>
+
+  <h2 class="help-head" data-t="help.head_oss"></h2>
+  <div class="card">
+    <table class="oss">
+      <tr><td>Pillow</td><td>MIT-CMU</td></tr>
+      <tr><td>pywin32</td><td>PSF-2.0</td></tr>
+      <tr><td>FFmpeg (gyan.dev essentials build)</td><td>GPL-3.0</td></tr>
+    </table>
+    <p class="small muted" data-t="info.licence_note"></p>
+  </div>
+</section>
+</main>
+
+<!-- 拡大表示(§8.5) -->
+<div id="viewer" class="screen viewer" role="dialog" hidden>
+  <!-- 上の5個。左3個は画像の幅を3等分、右2個は右の欄の幅を2等分。高さは右の4段の1段分に合わせる(fitViewer) -->
+  <div id="v-top" class="topbar">
+    <div class="tb-main">
+      <button id="v-close" class="tb ico close" data-t="button.close_view"></button>
+      <button id="v-share-image" class="tb share" data-t="button.share_image"></button>
+      <button id="v-share-video" class="tb share" data-t="button.share_video"></button>
+    </div>
+    <div class="tb-modes">
+      <button id="v-crop" class="tb ico" data-t="button.crop"></button>
+      <button id="v-adjust" class="tb ico" data-t="button.adjust"></button>
+    </div>
+  </div>
+  <div id="v-scroll" class="scroll">
+  <div id="v-body" class="body">
+  <div id="v-stage" class="stage">
+    <span id="v-pos" class="pos"></span>
+    <div id="v-frame" class="frame">
+      <img id="v-img" alt="">
+      <div id="crop-layer" class="crop-layer" hidden>
+        <div id="crop-mark" class="crop-mark" hidden></div>
+        <div id="crop-box" class="crop-box" hidden>
+          <i class="h" data-h="nw"></i><i class="h" data-h="n"></i><i class="h" data-h="ne"></i><i class="h" data-h="e"></i>
+          <i class="h" data-h="se"></i><i class="h" data-h="s"></i><i class="h" data-h="sw"></i><i class="h" data-h="w"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- 画像の右(4段×2列)。◀▶・回転・反転は向きとボタンの位置を合わせる。2段目の右は QRコードの読み取り -->
+  <div id="v-side" class="side">
+    <button id="v-prev" class="tb ico nav" data-t="button.view_prev"></button>
+    <button id="v-next" class="tb ico nav" data-t="button.view_next"></button>
+    <button id="v-fav" class="tb ico"></button>
+    <button id="v-qr" class="tb ico" data-t="button.qr"></button>
+    <button id="v-rot-left" class="tb ico" data-t="button.rotate_left"></button>
+    <button id="v-rot-right" class="tb ico" data-t="button.rotate_right"></button>
+    <button id="v-flip-h" class="tb ico" data-t="button.flip_h"></button>
+    <button id="v-flip-v" class="tb ico" data-t="button.flip_v"></button>
+  </div>
+  <!-- 切り抜き(§8.5)。画像の右の欄を使う。閉じるのは上の「切り抜き」ボタン -->
+  <div id="crop-panel" class="panel crop-panel" hidden>
+    <h3 data-t="head.crop"></h3>
+    <div id="crop-hint" class="hint"></div>
+    <button id="crop-retry" class="tb ico" data-t="button.crop_retry"></button>
+    <p class="note" data-t="note.crop"></p>
+  </div>
+  <!-- 画像調整(§8.6)。画像の右の欄を使う。閉じるのは上の「画像調整」ボタン -->
+  <!-- 項目の高さは欄に合わせて伸び縮みさせる。狭いウィンドウで入り切らないときだけ欄がスクロールする -->
+  <div id="adjust-panel" class="panel adjust-panel" hidden>
+    <div id="adj-rows" class="adj-rows"></div>
+    <div id="presets" class="presets"></div>
+  </div>
+  </div>
+  </div>
+</div>
+
+<!-- QRコードの読み取り結果(ui_viewer.md §4)。拡大表示の上に出し、「閉じる」(または Esc)まで残す。
+     エラーの表示(#overlay)を上に重ねるため、それより前に置く -->
+<div id="qrscan" class="overlay qrscan" hidden>
+  <div class="card" role="dialog" aria-labelledby="qrscan-title">
+    <h2 id="qrscan-title"></h2>
+    <div id="qrscan-list" class="qrscan-list"></div>
+    <p id="qrscan-note" class="note" data-t="note.qr"></p>
+    <button id="qrscan-close" data-t="button.close"></button>
+  </div>
+</div>
+
+<!-- 履歴をすべて削除するときの確認(§5.8)。画面全体を覆い、大きなボタンで選ぶ -->
+<div id="ask" class="overlay ask" hidden>
+  <div class="card" role="alertdialog" aria-labelledby="ask-title">
+    <h2 id="ask-title" data-t="confirm.history_clear"></h2>
+    <p id="ask-text" data-t="note.history_clear"></p>
+    <div class="ask-buttons">
+      <button id="ask-ok" class="danger-fill" data-t="button.confirm_clear"></button>
+      <button id="ask-cancel" data-t="button.cancel"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 共有中の進み具合と、エラー。どちらも画面全体を覆う。エラーは「閉じる」を押すまで残す -->
+<div id="overlay" class="overlay" hidden>
+  <div class="card" role="alertdialog">
+    <h2 id="overlay-title"></h2>
+    <p id="overlay-text" class="small muted mono"></p>
+    <p id="overlay-detail"></p>
+    <button id="cancel" class="danger" data-t="button.cancel"></button>
+    <button id="overlay-close" data-t="button.close"></button>
+  </div>
+</div>
+
+<!-- 画面取り込みのカウントダウン。共有中と同じく画面全体を覆う(§5.11) -->
+<div id="count-overlay" class="overlay" hidden>
+  <div class="card" role="alertdialog">
+    <h2 id="count-title"></h2>
+    <p id="count-left" class="count-left"></p>
+    <p id="count-note" class="small muted" data-t="note.capture_count"></p>
+    <button id="count-cancel" class="danger" data-t="button.cancel"></button>
+  </div>
+</div>
+
+<!-- ポップアップ(3秒か、押すと消える) -->
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="common.js"></script>
+<script>
+const PAGE = 60;
+const PHOTO_VIEWS = ["basic", "favorites", "history", "extras"];
+let strings = {}, lang = null, state = null, view = "basic", list = null, month = "", shown = PAGE, form = null;
+let sel = null;                          // 選んでいる写真 {path, name, exists, favorite}
+let clipRow = null;                      // 追加機能で取り込んだ画像(クリップボード・画面取り込み。ページを開いている間だけ覚える)
+let countLong = false;                   // 「カウント」ボタン: false は短い秒数、true は長い秒数(設定で変えられる)
+let favRows = [], historyRows = [];
+// 写真ごとの編集(パスごと。共有するファイルとプレビューにだけ使う。元の写真は変えない。ページを開いている間だけ覚える)
+// rot: 時計回りの角度 / fh・fv: 左右・上下反転 / crop: 回転・反転した後の画像に対する割合 / adj: 画像調整
+const edits = {};
+const blankEdit = () => ({rot: 0, fh: false, fv: false, crop: null, adj: null});
+const editOf = (path) => edits[path] || blankEdit();
+const setEdit = (path, patch) => { edits[path] = {...editOf(path), ...patch}; };
+const $ = (id) => document.getElementById(id);
+const t = (k, p = {}) => (strings[k] || k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+const post = async (url, body) => (await fetch(url, {method: "POST", body: JSON.stringify(body || {})})).json();
+const get = async (url, params = {}) => (await fetch(url + "?" + new URLSearchParams(params).toString())).json();
+const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== "") e.textContent = text; return e; };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const q = (o) => new URLSearchParams(o).toString();
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const samePath = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();   // Windows のパスの比較
+const r4 = (v) => Math.round(v * 10000) / 10000;
+// size: p(上段のプレビュー)/ v(拡大表示)/ a(画像調整)
+const previewUrl = (p, size, edit = editOf(p.path)) => "/api/preview?" + q({path: p.path, size, edit: JSON.stringify(edit), v: p.taken || ""});
+
+// ボタンの文言。class="ico" のボタンは1行目(記号)を大きく、2行目以降を小さく出す。
+// 中の欄は最初の1回だけ作り、以後は文字だけ書き換える(../../doc_v2/plugin/09_webview_ui/rendering.md §1)
+function setLabel(e, text) {
+  if (!e.classList.contains("ico")) { setText(e, text); return; }
+  if (!e._big) {
+    e._big = el("span", "big");
+    e._sub = el("span", "sub");
+    e.replaceChildren(e._big, e._sub);
+  }
+  const [head, ...rest] = text.split("\n");
+  setText(e._big, head);
+  setHidden(e._sub, rest.length === 0);
+  setText(e._sub, rest.join("\n"));
+  setAttr(e, "aria-label", text.replace(/\n/g, " "));
+}
+
+function showView(name) {
+  view = name;
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-selected", b.dataset.view === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "view-" + name;
+  $("work").hidden = !PHOTO_VIEWS.includes(name);
+  // 上段の置き場所: 基本・お気に入り・履歴は main の先頭に置いて上に残し、追加機能はその画面の中(スクロールする)
+  const work = $("work"), main = document.querySelector("main");
+  if (name === "extras") { if (work.parentElement !== $("extras-work")) $("extras-work").appendChild(work); }
+  else if (work.parentElement !== main) main.prepend(work);
+  work.classList.toggle("stick", name !== "extras");
+  // 1段目: 基本は月と場所、履歴は URL のコピーと履歴の削除、追加機能は取り込み、お気に入りは空ける
+  // (2段目の位置を4つの画面でそろえる)
+  $("upper-basic").hidden = name === "history" || name === "extras";
+  $("upper-basic").classList.toggle("blank", name === "favorites");
+  $("upper-history").hidden = name !== "history";
+  $("upper-extras").hidden = name !== "extras";
+  // 2段目の左端: 追加機能では、お気に入り(押せない)の代わりに「取り込みを取り消す」を置く
+  setHidden($("fav-photo"), name === "extras");
+  setHidden($("clip-clear"), name !== "extras");
+  for (const c of document.querySelectorAll("#messages > .confirm")) c.remove();   // 開いたままの確認を閉じる
+  $("ask").hidden = true;
+  closeMonthList();
+  select(name === "extras" ? clipRow : null);                    // 追加機能は取り込んだ画像を選んだまま戻る
+  if (name === "settings" && state) { form = clone(state.config); buildSettings(); renderServers(); }
+  if (name === "basic" && list) loadPhotos(month, true);         // お気に入り・履歴で付け外しした結果を★に反映する
+  if (name === "favorites") loadFavorites();
+  if (name === "history") loadHistory();
+  renderWarn();
+}
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => showView(b.dataset.view);
+
+async function loadStrings() {
+  const r = await (await fetch("/api/strings")).json();
+  strings = r.strings; lang = r.lang;
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) setLabel(e, t(e.dataset.t));
+  renderUsage($("usage"), strings);
+  $("qr").setAttribute("aria-label", t("phone.qr_label"));
+  buildAdjuster();
+  if (form) buildSettings();
+  if (list) { renderList(false); renderMonths(); }
+  renderPreview();
+}
+
+// ---- エラーの表示(画面を覆い、「閉じる」を押すまで残す) ----
+function showError(title, detail, name = "") {
+  $("overlay").hidden = false;
+  $("overlay").classList.add("error");
+  $("overlay-title").textContent = title;
+  $("overlay-text").textContent = name;
+  $("overlay-text").hidden = !name;
+  $("overlay-detail").textContent = detail;
+  $("overlay-detail").hidden = !detail;
+  $("cancel").hidden = true;
+  $("overlay-close").hidden = false;
+  $("overlay-close").focus();
+}
+$("overlay-close").onclick = () => { $("overlay").hidden = true; };
+
+// ---- ポップアップ(3秒か、押すと消える) ----
+let toastTimer = 0;
+function showToast(text, kind = "") {
+  $("toast").textContent = text;
+  $("toast").className = "toast " + kind;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 3000);
+}
+function hideToast() { clearTimeout(toastTimer); $("toast").hidden = true; }
+$("toast").onclick = hideToast;
+
+// ---- 表示する場所と月(基本) ----
+let loadSeq = 0;
+async function loadPhotos(m, keepSelection = false) {
+  const my = ++loadSeq;
+  const r = await get("/api/photos", {month: m || ""});
+  if (my !== loadSeq) return;                                   // 後から始めた読み込みがあるので、この結果は捨てる
+  const changed = !list || list.month !== r.month || list.root !== r.root;
+  const same = list && !changed && JSON.stringify([list.photos, list.dirs, list.folder_favorite]) === JSON.stringify([r.photos, r.dirs, r.folder_favorite]);
+  list = r; month = r.month;
+  if (changed) { shown = PAGE; if (!keepSelection && view === "basic") select(null); }
+  if (!same) renderList(changed);
+  renderMonths();
+}
+function renderMonths() {
+  $("src-vrchat").classList.toggle("on", list.source === "vrchat" && $("picker").hidden);
+  $("pick-folder").classList.toggle("on", list.source === "folder" || !$("picker").hidden);
+  $("root").textContent = (list.exists ? list.root : t("warn.no_folder", {path: list.root})) + (month ? `\\${month}` : "");
+  $("folder-up").hidden = list.source !== "folder" || !list.parent;
+  $("fav-folder").hidden = list.source !== "folder" || !list.exists;
+  $("fav-folder").textContent = t(list.folder_favorite ? "button.folder_unfavorite" : "button.folder_favorite");
+  // 月のフォルダが無いフォルダはそのまま表示する。月の操作は位置を変えないよう、隠さずに押せなくする
+  // ボタンの幅が狭いので、年と月を2行に分ける(2026 / -09)
+  const s = $("month");
+  const [yr, mo] = month ? month.split("-") : ["—", ""];
+  const moLine = el("span", "mo", mo ? "-" + mo : "");
+  moLine.append(el("span", "caret", "▾"));
+  s.replaceChildren(el("span", "yr", yr), moLine);
+  s.setAttribute("aria-label", month || "—");
+  s.disabled = list.months.length === 0;
+  if (s.disabled) closeMonthList();
+  if (!$("month-list").hidden) renderMonthList();
+  const i = list.months.indexOf(month);
+  $("prev").disabled = i < 0 || i >= list.months.length - 1;    // 一覧は新しい順
+  $("next").disabled = i <= 0;
+  $("count").textContent = t("state.count", {count: list.photos.length});
+}
+// 月の一覧(自前のリスト)。項目を押すとその月を表示する。一覧の外を押すか Esc で閉じる
+function renderMonthList() {
+  $("month-list").replaceChildren(...list.months.map((m) => {
+    const b = el("button", "", m);
+    b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", m === month);
+    b.onclick = () => { closeMonthList(); loadPhotos(m); };
+    return b;
+  }));
+}
+// 一覧の高さはウィンドウの下端(の余白 --pad)まで使う
+function fitMonthList() {
+  const box = $("month-list");
+  if (box.hidden) return;
+  const pad = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.75;
+  box.style.maxHeight = Math.max(120, window.innerHeight - box.getBoundingClientRect().top - pad) + "px";
+}
+window.addEventListener("resize", fitMonthList);
+function openMonthList() {
+  renderMonthList();
+  $("month-list").hidden = false;
+  fitMonthList();
+  $("month").setAttribute("aria-expanded", "true");
+  const cur = $("month-list").querySelector('[aria-selected="true"]');
+  if (cur) { cur.scrollIntoView({block: "nearest"}); cur.focus(); }
+}
+function closeMonthList() {
+  $("month-list").hidden = true;
+  $("month").setAttribute("aria-expanded", "false");
+}
+$("month").onclick = () => ($("month-list").hidden ? openMonthList() : closeMonthList());
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#month, #month-list")) closeMonthList(); });
+$("prev").onclick = () => loadPhotos(list.months[list.months.indexOf(month) + 1]);
+$("next").onclick = () => loadPhotos(list.months[list.months.indexOf(month) - 1]);
+// 「VRChatの写真」: 選んだフォルダからは VRChat の写真へ戻る。どちらの場合も表示できる最新の月を表示する
+// (写真の無い月・フォルダの無い月は選ばない。以前の「今月」ボタンを兼ねる)
+$("src-vrchat").onclick = async () => {
+  if (!list || list.source !== "vrchat") await post("/api/source", {source: "vrchat"});
+  closePicker();
+  await loadPhotos("");
+};
+async function openFolder(path) {
+  const r = await post("/api/source", {source: "folder", folder: path});
+  if (!r.ok) { showError(t("error.title_folder"), r.error); return; }
+  closePicker(); await loadPhotos("");
+}
+$("folder-up").onclick = () => openFolder(list.parent);
+$("fav-folder").onclick = async () => { await post("/api/folder_favorite", {path: list.root, on: !list.folder_favorite}); await loadPhotos(month, true); };
+
+// ---- フォルダ選択: よく使う場所 → お気に入りのフォルダ → 最近共有したフォルダ。押すとそのフォルダを表示する ----
+const ltr = (text) => "‎" + text + "‎";                // rtl で省略するとき、区切り文字の並びが崩れないようにする
+function folderItem(row, sideText, onSide, sideCls = "") {
+  const item = el("div", "folder-item");
+  const b = el("button", "path-btn" + (row.exists ? "" : " missing"));
+  const name = row.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || row.path;
+  const txt = el("span", "txt");
+  txt.append(el("span", "nm", name), el("span", "full", ltr(row.path)));
+  b.append(el("span", "ic", "📁"), txt, el("span", "go", "›"));
+  b.title = row.path;
+  b.onclick = () => openFolder(row.path);                        // VRChat の写真フォルダでも普通のフォルダとして開く
+  const side = el("button", "side " + sideCls, sideText); side.onclick = onSide;
+  item.append(b, side);
+  return item;
+}
+async function openPicker() {
+  const r = await get("/api/places");
+  closeMonthList();
+  $("picker").hidden = false;
+  $("listing").hidden = true;                                   // 選んでいる間はサムネイルを出さない
+  $("places").replaceChildren(...r.places.map((p) => {
+    const b = el("button", "", p.key === "drive" ? p.path : t("place." + p.key)); b.title = p.path;
+    b.onclick = () => (p.key === "vrchat" ? $("src-vrchat").onclick() : openFolder(p.path)); return b;
+  }));
+  $("folder-favorites").replaceChildren(...(r.favorites.length ? r.favorites.map((f) => folderItem(f, t("button.unfavorite"),
+    async () => { await post("/api/folder_favorite", {path: f.path, on: false}); openPicker(); })) : [el("span", "small muted", t("empty.folder_favorites"))]));
+  $("folder-recent").replaceChildren(...(r.recent.length ? r.recent.map((f) => folderItem(f, t("button.remove"),
+    async () => { await post("/api/folder_history", {path: f.path}); openPicker(); }, "danger")) : [el("span", "small muted", t("empty.folder_recent"))]));
+  $("clear-recent").disabled = !r.recent.length;
+  if (list) renderMonths();
+}
+function closePicker() { $("picker").hidden = true; $("listing").hidden = false; if (list) renderMonths(); }
+$("pick-folder").onclick = () => ($("picker").hidden ? openPicker() : closePicker());
+$("picker-close").onclick = closePicker;
+$("clear-recent").onclick = () => confirmInline($("clear-recent"), t("confirm.clear_recent"), t("button.confirm_clear"), t("button.cancel"),
+  async () => { await post("/api/folder_history", {all: true}); openPicker(); });
+
+// ---- 写真のタイル(基本・お気に入り・履歴で共通) ----
+const timeText = (sec) => new Date(sec * 1000).toLocaleString(lang, {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
+// タイルは 3秒ごとに描き直される。**作り直さず使い回し、変わったところだけ書く**
+// (作り直すと画面を開いている間ずっと描画プロセスのメモリが増え、サムネイルも取り直しになる。
+//  ../../doc_v2/plugin/09_webview_ui/rendering.md §1)。
+// フォルダのタイルと写真のタイルは同じ形の要素で、要らない部分を隠して使い分ける。
+function makeTile() {
+  const b = el("button", "tile");
+  b._icon = el("div", "icon", "📁");
+  b._gone = el("div", "gone");
+  b._img = el("img"); b._img.loading = "lazy";
+  b._cap = el("span", "cap");
+  b._star = el("span", "star", "★");
+  b.append(b._icon, b._gone, b._img, b._cap, b._star);
+  // 押したときの値は closure に閉じ込めない(タイルは別の写真に使い回される)
+  b.onclick = () => (b._dir ? openFolder(b._dir) : select(b._photo));
+  b.ondblclick = () => { if (!b._dir) { select(b._photo); share("image"); } };
+  return b;
+}
+
+function fillTile(b, item) {
+  b._dir = item.dir || null;
+  b._photo = item.photo || null;
+  if (item.dir) {
+    setClass(b, "tile folder");
+    setData(b, "path", "");
+    setAttr(b, "title", item.name);
+    setHidden(b._icon, false);
+    setHidden(b._gone, true);
+    setHidden(b._img, true);
+    setHidden(b._star, true);
+    setText(b._cap, item.name);
+    return;
+  }
+  const p = item.photo, look = item.look;
+  setClass(b, "tile" + (sel && p.path === sel.path ? " selected" : ""));
+  setData(b, "path", p.path);
+  setAttr(b, "title", p.path);
+  setHidden(b._icon, true);
+  const gone = p.exists === false;
+  setHidden(b._gone, !gone);
+  setText(b._gone, gone ? t("state.missing") : "");
+  setHidden(b._img, gone);
+  if (!gone) {
+    setAttr(b._img, "alt", p.name);
+    // 同じ URL なら書かない。書き直すとサムネイルを取り直してしまう
+    setAttr(b._img, "src", "/api/thumb?" + q({path: p.path, rot: look ? look.rot : 0,
+      fh: look && look.fh ? 1 : 0, fv: look && look.fv ? 1 : 0, v: p.taken || ""}));
+  }
+  setText(b._cap, item.caption);
+  setHidden(b._star, !p.favorite);
+  setAttr(b._star, "aria-label", t("state.favorite"));
+}
+
+const syncTiles = (box, items) => syncRows(box, items, makeTile, fillTile);
+
+function renderList(scrollTop) {
+  const photos = list.photos.slice(0, shown);
+  setText($("photos-empty"), list.photos.length || list.dirs.length ? "" : t("empty.photos"));
+  setHidden($("more"), list.photos.length <= shown);
+  // 選んだフォルダでは、中のフォルダ(月のフォルダを含む)も先頭に並べる(押すとそのフォルダを表示する)
+  const root = list.root.replace(/[\\/]+$/, "");
+  const items = [...list.dirs.map((d) => ({dir: root + "\\" + d, name: d})),
+                 ...photos.map((p) => ({photo: p, caption: timeText(p.taken)}))];
+  syncTiles($("photos"), items);
+  if (scrollTop) document.querySelector("main").scrollTop = 0;
+  if (view === "basic" && sel && !list.photos.some((p) => p.path === sel.path)) select(null);
+}
+$("more").onclick = () => { shown += PAGE; renderList(false); };
+
+async function loadFavorites() {
+  favRows = (await get("/api/favorites")).photos;
+  setHidden($("favorites-empty"), favRows.length > 0);
+  syncTiles($("favorites"), favRows.map((p) => ({photo: p, caption: p.taken ? timeText(p.taken) : ""})));
+}
+async function loadHistory() {
+  historyRows = (await get("/api/history")).photos;
+  setHidden($("history-empty"), historyRows.length > 0);
+  syncTiles($("history"), historyRows.map((p) => ({
+    photo: p,
+    caption: t(p.kind === "video" ? "state.shared_video" : "state.shared_image", {time: timeText(p.at)}),
+    look: {rot: p.rotation, fh: p.flip_h, fv: p.flip_v},
+  })));
+  renderPreview();                                              // 履歴の操作ボタンを押せるか
+}
+// 履歴の1段目: URL をもう一度コピー・選択中の1件を消す・消したものを戻す・すべて消す(画面を覆う確認)。
+// 消した写真は開けなくなるので選択を外す。URL は残す時間(設定)かサーバーの期限を過ぎるとプラグインが消す
+const historyRowOf = (p) => (p ? historyRows.find((r) => r.path === p.path) : null);
+const removedHistory = [];               // 1件ずつ消した行 {index, row}(新しいものが末尾)。ページを開いている間だけ覚える
+$("history-copy").onclick = async () => {
+  const row = historyRowOf(sel);
+  if (!row || !row.url) return;
+  const r = await post("/api/copy", {path: row.path});
+  if (r.expired) { showToast(t("error.url_expired"), "neutral"); await loadHistory(); return; }
+  showToast(r.ok ? t("state.copied", {url: r.url}) : t("error.clipboard_only"), r.ok ? "" : "neutral");
+};
+$("history-remove").onclick = async () => {
+  if (!sel) return;
+  const r = await post("/api/photo_history", {path: sel.path});
+  if (r.removed) removedHistory.push(r.removed);
+  select(null);
+  await loadHistory();
+};
+// 削除を戻す: 最後に消したものから順に、元の位置へ戻す(戻した写真を選ぶ)
+$("history-undo").onclick = async () => {
+  const last = removedHistory.pop();
+  if (!last) return;
+  await post("/api/photo_history", {restore: last.row, index: last.index});
+  await loadHistory();
+  const row = historyRows.find((r) => r.path.toLowerCase() === last.row.path.toLowerCase());
+  if (row) select(row);
+  else renderPreview();
+};
+function openAsk() {
+  $("ask").hidden = false;
+  $("ask-cancel").focus();
+}
+const closeAsk = () => { $("ask").hidden = true; };
+$("history-clear").onclick = openAsk;
+$("ask-cancel").onclick = closeAsk;
+$("ask").addEventListener("pointerdown", (e) => { if (e.target === $("ask")) closeAsk(); });   // 枠の外を押しても閉じる
+$("ask-ok").onclick = async () => {
+  closeAsk();
+  await post("/api/photo_history", {all: true});
+  removedHistory.length = 0;             // すべて削除は戻せない
+  select(null);
+  await loadHistory();
+};
+function reloadCurrent() {
+  if (view === "extras") return;                                // 追加機能は写真の一覧を持たない
+  if (view === "favorites") return loadFavorites();
+  if (view === "history") return loadHistory();
+  return loadPhotos(month, true);
+}
+
+// ---- 追加機能: クリップボードの画像を取り込む(§5.11) ----
+// 取り込んだ画像はプラグインがキャッシュへ PNG で保存し、その後は普通の写真として扱う
+// (プレビュー・拡大表示・回転・反転・切り抜き・画像調整・画像で共有・動画で共有・履歴がそのまま使える)
+async function pasteClipboard() {
+  const r = await post("/api/clipboard");
+  if (!r.ok) { showToast(r.error || t("error.no_clipboard_image"), "neutral"); return; }
+  clipRow = r.photo;
+  delete edits[clipRow.path];                                   // 取り込み直したら編集は付いていない状態にする
+  select(clipRow);
+  showToast(t("state.clip_pasted"), "neutral");
+}
+$("clip-paste").onclick = pasteClipboard;
+
+// ---- 追加機能: 画面取り込み(§5.11) ----
+// カウントはプラグインが数える。本体のウィンドウを最小化している間、ページのタイマーは遅くなるため、
+// ページは残りの秒数を聞くだけにする(数え終わると /api/capture の応答が返る)
+const countSeconds = () => !state ? 3 : (countLong ? state.config.capture_long_s : state.config.capture_short_s);
+function renderCount() {
+  setLabel($("capture-count"), t("button.capture_count", {sec: countSeconds()}));
+}
+$("capture-count").onclick = () => { countLong = !countLong; renderCount(); };
+async function startCapture(mode) {
+  if (!$("overlay").hidden || !$("count-overlay").hidden) return;
+  hideToast();
+  setText($("count-title"), t("state.capture_" + mode));
+  setText($("count-left"), String(countSeconds()));
+  setHidden($("count-overlay"), false);
+  $("count-cancel").focus();
+  pollCount();
+  let r;
+  try {
+    r = await post("/api/capture", {mode, seconds: countSeconds()});
+  } catch (e) {
+    r = {ok: false, error: ""};                                 // プラグインが止まっている
+  } finally {
+    setHidden($("count-overlay"), true);                        // 隠すと pollCount() も止まる
+  }
+  if (r.cancelled) { showToast(t("state.capture_cancelled"), "neutral"); return; }
+  if (!r.ok) { showError(t("error.title_capture"), r.error); return; }
+  clipRow = r.photo;
+  delete edits[clipRow.path];                                   // 取り込み直したら編集は付いていない状態にする
+  select(clipRow);
+  showToast(t("state.capture_done"), "neutral");
+}
+// カウントの間だけ残りの秒数を聞く(1秒に1回しか変わらないので、書き込みは setText() に任せる)
+async function pollCount() {
+  if ($("count-overlay").hidden) return;
+  try {
+    const r = await get("/api/capture_state");
+    if (r.capture) setText($("count-left"), String(r.capture.remaining));
+  } catch (e) {}
+  setTimeout(pollCount, 250);
+}
+$("capture-screen").onclick = () => startCapture("screen");
+$("capture-window").onclick = () => startCapture("window");
+const cancelCapture = () => post("/api/capture_cancel").catch(() => {});
+$("count-cancel").onclick = cancelCapture;
+
+// ---- 追加機能: ドラッグ&ドロップ(§5.11) ----
+// ページには OS のパスが届かない(ブラウザの決まり)ので、本体が webview へのドロップを受け取り、
+// パスをプラグインへ渡す。画面は /api/dropped に聞き続け、届いたらその場所を開く
+// (何も無ければプラグインが数秒待ってから空で返すので、落としてから開くまでが短い)
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+async function watchDrops() {
+  for (;;) {
+    if (document.hidden) { await sleep(1000); continue; }
+    try {
+      const r = await get("/api/dropped");
+      if (r.drop) await applyDrop(r.drop);
+    } catch (e) { await sleep(2000); }                          // プラグインが止まっている間は聞き続けない
+  }
+}
+// 画像は「基本」でそのフォルダを開いて選び、フォルダは「基本」でそのフォルダを開く
+async function applyDrop(drop) {
+  if (!$("overlay").hidden || !$("count-overlay").hidden) { showToast(t("drop.busy"), "neutral"); return; }
+  if (drop.kind === "none") { showToast(t("drop.unsupported", {name: drop.name}), "neutral"); return; }
+  const folder = drop.kind === "folder" ? drop.path : drop.folder;
+  const r = await post("/api/source", {source: "folder", folder});
+  if (!r.ok) { showError(t("error.title_folder"), r.error); return; }
+  if (viewerOpen) closeViewer();
+  showView("basic");
+  closePicker();
+  await loadPhotos("");
+  if (drop.kind === "folder") { showToast(t("drop.folder", {name: drop.name})); return; }
+  const target = list.photos.find((p) => samePath(p.path, drop.path));
+  if (!target) { showToast(t("drop.not_listed", {name: drop.name}), "neutral"); return; }
+  const k = list.photos.indexOf(target);
+  if (k >= shown) { shown = Math.ceil((k + 1) / PAGE) * PAGE; renderList(false); }   // 「さらに表示」の先なら広げる
+  select(target);
+  const tileEl = [...document.querySelectorAll(".tile")].find((b) => b.dataset.path === target.path);
+  if (tileEl) tileEl.scrollIntoView({block: "nearest"});
+  showToast(t("drop.photo", {name: drop.name}));
+}
+$("clip-clear").onclick = () => { clipRow = null; select(null); };   // 画面から外すだけ(ファイルはキャッシュに残る)
+
+// ---- 選択とプレビュー ----
+function select(p) {
+  sel = p;
+  // 履歴から選んだら、共有したときの回転・反転で表示・共有する(切り抜き・画像調整は履歴に残さないので外す)
+  if (p && view === "history" && p.rotation !== undefined) {
+    edits[p.path] = {...blankEdit(), rot: p.rotation, fh: !!p.flip_h, fv: !!p.flip_v};
+  }
+  for (const b of document.querySelectorAll(".tile")) b.classList.toggle("selected", !!p && b.dataset.path === p.path);
+  renderPreview();
+}
+const usable = () => !!sel && sel.exists !== false;
+// 印は2つとも作っておき、当てはまるものだけ出す(毎回作り直さない)
+let badgeCrop = null, badgeAdj = null;
+function renderBadges(showCrop, showAdj) {
+  if (!badgeCrop) {
+    badgeCrop = el("span");
+    badgeAdj = el("span");
+    $("preview-badges").replaceChildren(badgeCrop, badgeAdj);
+  }
+  setHidden(badgeCrop, !showCrop);
+  setText(badgeCrop, showCrop ? t("state.badge_crop") : "");
+  setHidden(badgeAdj, !showAdj);
+  setText(badgeAdj, showAdj ? t("state.badge_adjust") : "");
+}
+
+function renderPreview() {
+  const has = !!sel, ok = usable();
+  setHidden($("preview"), !ok);
+  setHidden($("preview-empty"), ok);
+  setText($("preview-empty"), has ? t("state.missing") : t("empty.preview"));
+  setAttr($("preview-box"), "title", has ? sel.path : "");
+  $("preview-box").classList.toggle("can-open", ok);
+  setHidden($("preview-zoom"), !ok);
+  const e = has ? editOf(sel.path) : blankEdit();
+  renderBadges(ok && !!e.crop, ok && !!e.adj);
+  for (const id of ["rotate-left", "rotate-right", "share-image"]) setDisabled($(id), !ok);
+  setDisabled($("share-video"), !ok || !ffmpegReady());
+  // 取り込んだ画像はキャッシュの一時ファイルなので、お気に入りには登録しない(押せなくする)
+  setDisabled($("fav-photo"), !has || view === "extras");
+  setDisabled($("v-fav"), !has || view === "extras");
+  setDisabled($("clip-clear"), !clipRow);
+  renderFav($("fav-photo"));
+  const row = historyRowOf(sel);
+  setDisabled($("history-copy"), !(view === "history" && row && row.url));
+  setDisabled($("history-remove"), !(has && view === "history" && row));
+  setDisabled($("history-undo"), removedHistory.length === 0);
+  setDisabled($("history-clear"), historyRows.length === 0);
+  if (ok && !viewerOpen) setAttr($("preview"), "src", previewUrl(sel, "p"));   // 拡大表示の間は隠れているので、閉じたときに作る
+  renderViewer();
+}
+const ffmpegReady = () => !state || state.ffmpeg;
+function renderFav(button) {
+  const on = !!sel && sel.favorite;
+  button.classList.toggle("is-fav", on);
+  setLabel(button, t(on ? "button.photo_unfavorite" : "button.photo_favorite"));
+}
+$("preview-box").onclick = () => openViewer();
+
+// 回転・反転は「見えている画像」に対して行う。切り抜きの範囲も一緒に回す・反転する。
+// 反転が片方だけのときは、見た目の右回転が内部の角度では左回転になる(反転と回転の順が 回転 → 反転 のため)
+function rotateSel(deg) {
+  if (!usable()) return;
+  const e = editOf(sel.path);
+  const d = e.fh !== e.fv ? -deg : deg;
+  let c = e.crop;
+  if (c) c = deg > 0 ? {x: r4(1 - c.y - c.h), y: c.x, w: c.h, h: c.w} : {x: c.y, y: r4(1 - c.x - c.w), w: c.h, h: c.w};
+  setEdit(sel.path, {rot: (e.rot + d + 360) % 360, crop: c});
+  renderPreview();
+}
+function flipSel(axis) {
+  if (!usable()) return;
+  const e = editOf(sel.path);
+  let c = e.crop;
+  if (axis === "h") {
+    if (c) c = {...c, x: r4(1 - c.x - c.w)};
+    setEdit(sel.path, {fh: !e.fh, crop: c});
+  } else {
+    if (c) c = {...c, y: r4(1 - c.y - c.h)};
+    setEdit(sel.path, {fv: !e.fv, crop: c});
+  }
+  renderPreview();
+}
+$("rotate-left").onclick = () => rotateSel(-90);
+$("rotate-right").onclick = () => rotateSel(90);
+async function toggleFavorite() {
+  if (!sel) return;
+  const r = await post("/api/photo_favorite", {path: sel.path, on: !sel.favorite});
+  if (!r.ok) { showError(t("error.title_favorite"), r.error, sel.name); return; }
+  sel = {...sel, favorite: !sel.favorite};
+  // 一覧の行にも反映する(拡大表示で前後へ移ったときに正しく出すため)
+  for (const rows of [list ? list.photos : [], favRows, historyRows]) for (const p of rows) if (p.path === sel.path) p.favorite = sel.favorite;
+  renderPreview();
+  // 一覧を読み直す。お気に入りの一覧で外した写真は一覧から消えるが、選んだまま残す(間違えて外したときに付け直せるように)
+  if (view === "basic") await loadPhotos(month, true);
+  else if (view === "history") await loadHistory();
+  else if (!viewerOpen) await loadFavorites();
+}
+$("fav-photo").onclick = toggleFavorite;
+
+// ---- 拡大表示(§8.5) ----
+let viewerOpen = false;
+// 編集の操作: null / "crop"(切り抜き)/ "adjust"(画像調整)。画像の右の欄(◀▶・回転・反転の場所)に、その操作を出す。
+// 操作の結果はその場で写真の編集に入れるので、操作を閉じなくても、その内容で共有できる
+let mode = null;
+let crop = null;                         // 切り抜きの操作中: {step: 0(1点目待ち)/1(2点目待ち)/2(範囲あり), p1, hover, rect, drag}
+const MIN_CROP = 0.02;
+function viewerRows() {
+  const rows = view === "basic" ? (list ? list.photos : []) : view === "favorites" ? favRows
+             : view === "extras" ? (clipRow ? [clipRow] : []) : historyRows;
+  return rows.filter((p) => p.exists !== false);
+}
+// VRChat の写真は月をまたいで切り替える(基本で、VRChat の写真を月ごとに表示しているときだけ)
+const byMonth = () => view === "basic" && list && list.source === "vrchat" && list.months.length > 0 && !!month;
+function openViewer() {
+  if (!usable()) return;
+  closeMonthList();
+  viewerOpen = true;
+  $("viewer").hidden = false;
+  fitViewer();
+  renderViewer();
+  $("v-close").focus();
+}
+function closeViewer() {
+  setMode(null);
+  if (!$("qrscan").hidden) closeQr();
+  viewerOpen = false;
+  $("viewer").hidden = true;
+  renderPreview();                                              // 拡大表示の間に変えた編集を上段のプレビューへ
+  const tileEl = sel && [...document.querySelectorAll(".tile")].find((b) => b.dataset.path === sel.path);
+  if (tileEl) tileEl.scrollIntoView({block: "nearest"});
+  if (view === "favorites") loadFavorites();                    // 拡大表示の中で外したお気に入りを一覧から消す
+}
+function renderViewer() {
+  if (!viewerOpen || !sel) return;                             // 月をまたぐ間は一時的に選択が外れる
+  if (sel.exists === false) { closeViewer(); return; }
+  const rows = viewerRows();
+  const i = rows.findIndex((p) => p.path === sel.path);
+  const mi = byMonth() ? list.months.indexOf(month) : -1;
+  // ◀ は1枚古い写真(一覧では次)、▶ は1枚新しい写真(一覧では前)。月の ◀ 前の月・▶ 次の月と向きをそろえる
+  const older = (i >= 0 && i < rows.length - 1) || (mi >= 0 && mi < list.months.length - 1);
+  const newer = i > 0 || mi > 0;
+  setDisabled($("v-prev"), !older);
+  setDisabled($("v-next"), !newer);
+  setText($("v-pos"), (i >= 0 ? `${i + 1} / ${rows.length}` : "") + (byMonth() ? `  ${month}` : ""));
+  // 画像の右の欄: 通常は写真の切り替え・回転・反転、編集の操作中はその操作
+  setHidden($("v-side"), !!mode);
+  setHidden($("crop-panel"), mode !== "crop");
+  setHidden($("adjust-panel"), mode !== "adjust");
+  const e = editOf(sel.path);
+  // 編集のボタン(上の5個の右2つ): 編集が入っていれば塗りつぶし、操作を開いている間は黄色の枠と「…を閉じる」
+  setLabel($("v-crop"), t(mode === "crop" ? "button.crop_close" : "button.crop"));
+  $("v-crop").classList.toggle("on", !!e.crop);
+  $("v-crop").classList.toggle("open", mode === "crop");
+  setLabel($("v-adjust"), t(mode === "adjust" ? "button.adjust_close" : "button.adjust"));
+  $("v-adjust").classList.toggle("on", !!e.adj);
+  $("v-adjust").classList.toggle("open", mode === "adjust");
+  renderFav($("v-fav"));
+  setDisabled($("v-share-video"), !ffmpegReady());
+  // 切り抜き中は切り抜く前の画像を出す。画像調整中は作り直しが速いよう小さめ(a)の画像にする
+  const src = mode === "crop" ? previewUrl(sel, "v", {...e, crop: null}) : previewUrl(sel, mode === "adjust" ? "a" : "v", e);
+  if ($("v-img").dataset.src !== src) { $("v-img").dataset.src = src; $("v-img").src = src; }
+  renderCrop();
+}
+// 編集の操作を切り替える。同じボタンをもう一度押すと閉じる。閉じても編集はそのまま残る
+function setMode(next) {
+  if (mode === "adjust") { clearTimeout(adjTimer); draft = null; }
+  crop = null;
+  mode = next && usable() ? next : null;
+  if (mode === "crop") {
+    const c = editOf(sel.path).crop;                           // 切り抜いてある写真では、その範囲から微調整できる
+    crop = c ? {step: 2, p1: null, hover: null, rect: {...c}, drag: null} : {step: 0, p1: null, hover: null, rect: null, drag: null};
+  }
+  if (mode === "adjust") {
+    draft = {...blankAdj(), ...(editOf(sel.path).adj || {})};
+    renderAdjuster();
+  }
+  renderPreview();
+}
+async function stepPhoto(dir) {                 // dir: +1 = 1枚古い写真、-1 = 1枚新しい写真
+  if (mode) return;
+  const rows = viewerRows();
+  const i = rows.findIndex((p) => p.path === sel.path);
+  const j = i + dir;
+  if (i >= 0 && j >= 0 && j < rows.length) { selectInViewer(rows[j]); return; }
+  if (!byMonth()) return;
+  // 月の端なら、写真のある隣の月へ移る(一覧も一緒にその月にする)。months は新しい順なので、古い方は +1
+  for (let mi = list.months.indexOf(month) + dir; mi >= 0 && mi < list.months.length; mi += dir) {
+    const m = list.months[mi];
+    const r = await get("/api/photos", {month: m});
+    if (!r.photos.length) continue;
+    await loadPhotos(m);
+    selectInViewer(dir > 0 ? list.photos[0] : list.photos[list.photos.length - 1]);
+    return;
+  }
+  showToast(t(dir > 0 ? "viewer.no_older" : "viewer.no_newer"), "neutral");
+}
+function selectInViewer(p) {
+  if (view === "basic") {                       // 一覧の「さらに表示」の先の写真なら、そこまで表示する
+    const k = list.photos.indexOf(p);
+    if (k >= shown) { shown = Math.ceil((k + 1) / PAGE) * PAGE; renderList(false); }
+  }
+  select(p);
+}
+$("v-prev").onclick = () => stepPhoto(1);
+$("v-next").onclick = () => stepPhoto(-1);
+$("v-rot-left").onclick = () => rotateSel(-90);
+$("v-rot-right").onclick = () => rotateSel(90);
+$("v-flip-h").onclick = () => flipSel("h");
+$("v-flip-v").onclick = () => flipSel("v");
+$("v-fav").onclick = toggleFavorite;
+$("v-qr").onclick = () => readQr();
+$("v-share-image").onclick = () => share("image");
+$("v-share-video").onclick = () => share("video");
+$("v-close").onclick = closeViewer;
+$("v-crop").onclick = () => setMode(mode === "crop" ? null : "crop");
+$("v-adjust").onclick = () => setMode(mode === "adjust" ? null : "adjust");
+
+// 画像の枠を、表示できる範囲に収まる大きさ(縦横比はそのまま)にする。切り抜きの座標を画像に合わせるため
+function fitFrame() {
+  const img = $("v-img"), stage = $("v-stage");
+  if (!img.naturalWidth) return;
+  const k = Math.min(stage.clientWidth / img.naturalWidth, stage.clientHeight / img.naturalHeight);
+  $("v-frame").style.width = Math.floor(img.naturalWidth * k) + "px";
+  $("v-frame").style.height = Math.floor(img.naturalHeight * k) + "px";
+}
+$("v-img").onload = fitFrame;
+new ResizeObserver(fitFrame).observe($("v-stage"));
+
+// 画像の欄(画像と右の4段)の高さを決める(§8.5)。横幅は左 2/3 で決まっているので、縦は
+// 「横と同じ(1:1)」を上限、「その 2/3」を下限にして、入る範囲で大きく取る。上限に達したら下に余白を残す。
+// 下限でも入らないウィンドウでは画像の欄ごとスクロールする(上の5個は残す)。
+// 上の5個の高さは右の4段の1段分に合わせる(高さ h の欄を4等分 = (h − 3×すき間) ÷ 4)。
+function fitViewer() {
+  if ($("viewer").hidden) return;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const g = rem * 0.5, pad = rem * 0.75, minTop = rem * 2.25 * 1.5;   // --gap / --pad / --hit-min × 1.5
+  const total = $("viewer").clientHeight - pad * 2;             // 上の5個 + すき間 + 画像の欄
+  // 下の箱はスクロールバーの場所を常に空けている(scrollbar-gutter)ぶん狭いので、上の段もその幅に合わせる。
+  // こうしないと上の5個が画像より少しはみ出し、縦の線がそろわない
+  const inner = $("v-scroll").clientWidth;
+  const w = (inner - g) * 2 / 3;                                // 画像の欄の横幅(左 2/3)
+  if (total <= 0 || w <= 0) return;
+  $("v-top").style.width = inner + "px";
+  // 上の5個を (h − 3g) ÷ 4 にしたときにちょうど収まる高さ: h = (4×total − g) ÷ 5
+  const h = clamp((4 * total - g) / 5, w * 2 / 3, w);
+  // 収まらないときは上の5個が高くなりすぎないよう、制約が無いときの高さ (total − 4g) ÷ 5 で止める
+  const top = clamp((h - 3 * g) / 4, minTop, Math.max(minTop, (total - 4 * g) / 5));
+  $("v-top").style.height = top + "px";
+  $("v-body").style.height = h + "px";
+}
+new ResizeObserver(fitViewer).observe($("viewer"));
+
+// ---- 切り抜き: 2点を押して範囲を決め、枠をドラッグで微調整する。範囲はその場で写真の編集に入れる ----
+function commitCrop() {
+  const r = crop && crop.step === 2 ? crop.rect : null;
+  const whole = r && r.x <= 0 && r.y <= 0 && r.w >= 1 && r.h >= 1;
+  setEdit(sel.path, {crop: r && !whole ? {x: r4(r.x), y: r4(r.y), w: r4(r.w), h: r4(r.h)} : null});
+  renderPreview();
+}
+// 選び直す: 範囲を外して1点目から
+$("crop-retry").onclick = () => { crop = {step: 0, p1: null, hover: null, rect: null, drag: null}; commitCrop(); };
+function framePoint(ev) {
+  const b = $("v-frame").getBoundingClientRect();
+  return {x: clamp((ev.clientX - b.left) / b.width, 0, 1), y: clamp((ev.clientY - b.top) / b.height, 0, 1)};
+}
+function rectFrom(a, b) {
+  const w = Math.max(MIN_CROP, Math.abs(a.x - b.x)), h = Math.max(MIN_CROP, Math.abs(a.y - b.y));
+  return {x: clamp(Math.min(a.x, b.x), 0, 1 - w), y: clamp(Math.min(a.y, b.y), 0, 1 - h), w, h};
+}
+function renderCrop() {
+  const layer = $("crop-layer"), box = $("crop-box"), mark = $("crop-mark");
+  layer.hidden = !crop;
+  if (!crop) return;
+  $("crop-hint").textContent = t(`crop.hint${crop.step + 1}`);
+  $("crop-retry").disabled = crop.step === 0;
+  mark.hidden = crop.step !== 1;
+  if (crop.p1) { mark.style.left = crop.p1.x * 100 + "%"; mark.style.top = crop.p1.y * 100 + "%"; }
+  const r = crop.step === 2 ? crop.rect : crop.step === 1 && crop.hover ? rectFrom(crop.p1, crop.hover) : null;
+  box.hidden = !r;
+  box.classList.toggle("ghost", crop.step !== 2);
+  if (r) Object.assign(box.style, {left: r.x * 100 + "%", top: r.y * 100 + "%", width: r.w * 100 + "%", height: r.h * 100 + "%"});
+}
+$("crop-layer").addEventListener("pointerdown", (ev) => {
+  if (!crop) return;
+  ev.preventDefault();
+  const pt = framePoint(ev);
+  if (crop.step === 0) { crop.p1 = pt; crop.hover = pt; crop.step = 1; }
+  else if (crop.step === 1) { crop.rect = rectFrom(crop.p1, pt); crop.step = 2; commitCrop(); return; }
+  else {
+    const handle = ev.target.closest(".h");
+    if (!handle && !ev.target.closest("#crop-box")) return;
+    crop.drag = {mode: handle ? handle.dataset.h : "move", start: pt, rect: {...crop.rect}};
+    $("crop-layer").setPointerCapture(ev.pointerId);
+  }
+  renderCrop();
+});
+$("crop-layer").addEventListener("pointermove", (ev) => {
+  if (!crop) return;
+  const pt = framePoint(ev);
+  if (crop.step === 1) { crop.hover = pt; renderCrop(); return; }
+  if (crop.step !== 2 || !crop.drag) return;
+  const {mode: how, start, rect: r0} = crop.drag;
+  const dx = pt.x - start.x, dy = pt.y - start.y;
+  if (how === "move") {
+    crop.rect = {...r0, x: clamp(r0.x + dx, 0, 1 - r0.w), y: clamp(r0.y + dy, 0, 1 - r0.h)};
+  } else {
+    let left = r0.x, top = r0.y, right = r0.x + r0.w, bottom = r0.y + r0.h;
+    if (how.includes("w")) left = clamp(left + dx, 0, right - MIN_CROP);
+    if (how.includes("e")) right = clamp(right + dx, left + MIN_CROP, 1);
+    if (how.includes("n")) top = clamp(top + dy, 0, bottom - MIN_CROP);
+    if (how.includes("s")) bottom = clamp(bottom + dy, top + MIN_CROP, 1);
+    crop.rect = {x: left, y: top, w: right - left, h: bottom - top};
+  }
+  renderCrop();
+});
+// ドラッグを終えたら、その範囲を写真の編集に入れる
+const endDrag = () => { if (crop && crop.drag) { crop.drag = null; commitCrop(); } };
+$("crop-layer").addEventListener("pointerup", endDrag);
+$("crop-layer").addEventListener("pointercancel", endDrag);
+
+// ---- 画像調整(§8.6)。[−][＋]で値を変え、その場で写真の編集に入れる。バーは今の値を見るためのもの ----
+// 画面に出す項目 [キー, 最小, 最大, [−][＋]の刻み]。どれも 0 が「変えない」。色相だけは画面に出さない
+const ADJ = [["brightness", -100, 100, 5], ["contrast", -100, 100, 5], ["saturation", -100, 100, 5],
+             ["gamma", -100, 100, 5], ["temperature", -100, 100, 5]];
+const blankAdj = () => ({brightness: 0, contrast: 0, saturation: 0, hue: 0, gamma: 0, temperature: 0, effect: "none"});
+const ADJ_KEYS = Object.keys(blankAdj()).filter((k) => k !== "effect");
+// プリセット: 標準はすべて戻す。他は1つの値だけを付け外しする(もう一度押すと外す)。
+// 暖色・寒色は色温度の項目を ±40 にするので、その項目の値とバーも動く
+const PRESETS = [["standard", null, null], ["mono", "effect", "mono"], ["sepia", "effect", "sepia"],
+                 ["invert", "effect", "invert"], ["warm", "temperature", 40], ["cool", "temperature", -40]];
+const OFF = {effect: "none", temperature: 0};
+let draft = null, adjTimer = 0;          // draft: 画面の値
+const normAdj = (a) => (a.effect === "none" && ADJ_KEYS.every((k) => !a[k]) ? null : {...a});
+const adjText = (k, v) => (k === "gamma" ? (2 ** (v / 100)).toFixed(2) : `${v > 0 ? "+" : ""}${v}`);
+const presetOn = (key, value) => (key ? draft[key] === value : normAdj(draft) === null);
+// [−][＋] は長押しで連続して変える(VR 内では細かく何度も押しにくいため)。
+// 0.4秒押したままにすると始まり、0.1秒ごとに繰り返す。指を離す・押したまま画面の外へ出ると止まる
+const HOLD_DELAY_MS = 400, HOLD_EVERY_MS = 100;
+function holdRepeat(button, step) {
+  let wait = 0, timer = 0;
+  const stop = () => { clearTimeout(wait); clearInterval(timer); wait = timer = 0; };
+  button.addEventListener("pointerdown", (ev) => {
+    if (button.disabled || ev.button !== 0) return;
+    stop();
+    button.setPointerCapture(ev.pointerId);
+    step();                                                     // 1回目はすぐに効かせる
+    wait = setTimeout(() => { timer = setInterval(() => (button.disabled ? stop() : step()), HOLD_EVERY_MS); }, HOLD_DELAY_MS);
+  });
+  for (const kind of ["pointerup", "pointercancel", "lostpointercapture"]) button.addEventListener(kind, stop);
+  // ポインタで押したときは上で効かせているので、キーボード(Enter・Space。detail が 0)のときだけ効かせる
+  button.onclick = (ev) => { if (ev.detail === 0) step(); };
+}
+
+// 値を変えたら写真の編集に入れ、0.15秒待ってから(続けて変えている間は待ち直す)画像を作り直す
+function applyDraft() {
+  if (!draft || !usable()) return;
+  setEdit(sel.path, {adj: normAdj(draft)});
+  renderAdjuster();
+  clearTimeout(adjTimer);
+  adjTimer = setTimeout(renderPreview, 150);
+}
+function buildAdjuster() {
+  $("adj-rows").replaceChildren(...ADJ.map(([k, lo, hi, stepv]) => {
+    const row = el("div", "adj-row");
+    row.dataset.k = k;
+    const minus = el("button", "", "−"), plus = el("button", "", "＋"), reset = el("button", "reset", "↺");
+    minus.setAttribute("aria-label", t("adj." + k) + " −");
+    plus.setAttribute("aria-label", t("adj." + k) + " ＋");
+    reset.title = t("button.adj_reset");
+    reset.setAttribute("aria-label", t("adj." + k) + " " + t("button.adj_reset"));
+    // 1行目: 名前・アナログバー(見るだけ)・値。バーは押しても値が変わらないので、誤操作で写真が変わらない
+    const bar = el("div", "adj-bar");
+    bar.append(el("span", "center"), el("span", "fill"), el("span", "knob"));
+    const head = el("div", "adj-head");
+    head.append(el("span", "name", t("adj." + k)), bar, el("span", "val"));
+    const set = (v) => { draft[k] = clamp(Math.round(v), lo, hi); applyDraft(); };
+    holdRepeat(minus, () => set(draft[k] - stepv));              // 長押しで連続して変える
+    holdRepeat(plus, () => set(draft[k] + stepv));
+    reset.onclick = () => set(0);                                // 0 に戻すだけなので繰り返さない
+    row.append(head, minus, plus, reset);                       // 2行目: [−][＋][↺] を3等分
+    return row;
+  }));
+  $("presets").replaceChildren(...PRESETS.map(([name, key, value]) => {
+    const b = el("button", "", t("preset." + name));
+    b.dataset.preset = name;
+    b.title = t("preset." + name);
+    b.onclick = () => {
+      if (!key) draft = blankAdj();
+      else draft[key] = presetOn(key, value) ? OFF[key] : value;
+      applyDraft();
+    };
+    return b;
+  }));
+  if (draft) renderAdjuster();
+}
+function renderAdjuster() {
+  if (!draft) return;
+  for (const [k, lo, hi] of ADJ) {
+    const row = $("adj-rows").querySelector(`[data-k="${k}"]`);
+    const v = draft[k], pos = (v - lo) / (hi - lo) * 100, zero = (0 - lo) / (hi - lo) * 100;
+    Object.assign(row.querySelector(".fill").style, {left: Math.min(pos, zero) + "%", width: Math.abs(pos - zero) + "%"});
+    row.querySelector(".knob").style.left = pos + "%";
+    row.querySelector(".val").textContent = adjText(k, v);
+    row.querySelector(".reset").disabled = v === 0;
+  }
+  // 付けているプリセットを選択中にする(標準は何も変えていないとき)
+  for (const [name, key, value] of PRESETS) {
+    $("presets").querySelector(`[data-preset="${name}"]`).classList.toggle("on", presetOn(key, value));
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!$("overlay").hidden) return;
+  if (!$("count-overlay").hidden) { if (e.key === "Escape") cancelCapture(); return; }
+  if (!$("ask").hidden) { if (e.key === "Escape") closeAsk(); return; }
+  if (!$("qrscan").hidden) { if (e.key === "Escape") closeQr(); return; }
+  if (viewerOpen) {
+    if (e.key === "Escape") { if (mode) setMode(null); else closeViewer(); }
+    else if (e.key === "ArrowLeft") stepPhoto(1);
+    else if (e.key === "ArrowRight") stepPhoto(-1);
+    return;
+  }
+  if (view === "extras" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { pasteClipboard(); return; }
+  if (e.key === "Escape" && !$("month-list").hidden) { closeMonthList(); $("month").focus(); }
+});
+
+// ---- 共有(共有中は画面の操作を止める) ----
+async function share(kind) {
+  if (!usable()) return;
+  const target = sel;
+  hideToast();
+  showProgress({phase: "converting", kind, name: target.name});
+  const r = await post("/api/send", {kind, path: target.path, edit: editOf(target.path)});
+  if (!r.ok) { showError(t("error.title_share"), r.error, target.name); return; }
+  pollJob();
+}
+$("share-image").onclick = () => share("image");
+$("share-video").onclick = () => share("video");
+$("cancel").onclick = async () => { await post("/api/cancel"); $("overlay").hidden = true; showToast(t("state.cancelled"), "neutral"); };
+
+function showProgress(job) {
+  $("overlay").hidden = false;
+  $("overlay").classList.remove("error");
+  $("overlay-title").textContent = t("phase." + job.phase + (job.kind === "video" && job.phase === "converting" ? "_video" : ""));
+  $("overlay-text").textContent = job.name;
+  $("overlay-text").hidden = false;
+  $("overlay-detail").hidden = true;
+  $("cancel").hidden = false;
+  $("overlay-close").hidden = true;
+  $("cancel").focus();
+}
+
+async function pollJob() {
+  const s = await (await fetch("/api/state")).json();
+  state = s;
+  const job = s.job;
+  if (!job) { $("overlay").hidden = true; return; }
+  if (job.phase === "done") {
+    $("overlay").hidden = true;
+    showToast(t("state.copied", {url: job.url}));
+    if (!viewerOpen) reloadCurrent();
+    else if (view === "history") loadHistory();
+    return;
+  }
+  if (job.phase === "error") { showError(t("error.title_share"), job.error, job.name); renderWarn(); return; }
+  if (job.phase === "cancelled") { $("overlay").hidden = true; return; }
+  showProgress(job);
+  setTimeout(pollJob, 300);
+}
+
+// ---- QRコードの読み取り(ui_viewer.md §4)。元の写真の全体を読み、見つかったものをすべて並べる ----
+let qrSeq = 0;
+async function readQr() {
+  if (!usable()) return;
+  const target = sel, seq = ++qrSeq;
+  hideToast();
+  setText($("qrscan-title"), t("qr.reading"));
+  setHidden($("qrscan-list"), true);
+  setHidden($("qrscan-note"), true);
+  setHidden($("qrscan"), false);
+  $("qrscan-close").focus();
+  let r;
+  try { r = await post("/api/qr", {path: target.path}); } catch (e) { r = {ok: false, error: String(e)}; }
+  if (seq !== qrSeq || $("qrscan").hidden) return;                   // 読み取りの間に閉じた
+  if (!r.ok) { closeQr(); showError(t("error.title_qr"), r.error, target.name); return; }
+  if (!r.codes.length) { closeQr(); showToast(t("qr.none"), "neutral"); return; }
+  setText($("qrscan-title"), t("head.qr", {count: r.codes.length}));
+  syncRows($("qrscan-list"), r.codes, makeQrRow, fillQrRow);
+  $("qrscan-list").scrollTop = 0;
+  setHidden($("qrscan-list"), false);
+  setHidden($("qrscan-note"), !r.codes.some((c) => c.url));
+  const first = $("qrscan-list").querySelector(".acts button:not([hidden])");
+  if (first) first.focus();
+}
+// 行は使い回す。押したときの中身は行の dataset から読む(rendering.md §1)
+function makeQrRow() {
+  const row = el("div", "qrscan-row");
+  row._no = el("span", "no");
+  const body = el("div");
+  row._txt = el("p", "txt");
+  row._kind = el("p", "kind", t("qr.not_url"));
+  body.append(row._txt, row._kind);
+  const acts = el("div", "acts");
+  row._open = el("button", "", t("button.qr_open"));
+  row._copy = el("button", "", t("button.qr_copy"));
+  row._open.onclick = () => openQrUrl(row.dataset.text);
+  row._copy.onclick = () => copyQrText(row.dataset.text);
+  acts.append(row._open, row._copy);
+  row.append(row._no, body, acts);
+  return row;
+}
+function fillQrRow(row, code, i) {
+  setData(row, "text", code.text);
+  setText(row._no, String(i + 1));
+  setText(row._txt, code.text);
+  row._txt.classList.toggle("url", code.url);
+  setHidden(row._kind, code.url);
+  setHidden(row._open, !code.url);
+}
+async function openQrUrl(url) {
+  const r = await post("/api/open_url", {url});
+  if (r.ok) showToast(t("state.qr_opened", {url}), "neutral");
+  else showError(t("error.qr_open"), "", url);                   // エラーは QRコードの画面の上に重ねる(閉じると戻る)
+}
+async function copyQrText(text) {
+  const r = await post("/api/copy_text", {text});
+  if (r.ok) showToast(t("state.qr_copied", {text: text.length > 200 ? text.slice(0, 200) + "…" : text}));
+  else showError(t("error.qr_copy"), "", text);
+}
+function closeQr() { qrSeq++; setHidden($("qrscan"), true); if (viewerOpen) $("v-qr").focus(); }
+$("qrscan-close").onclick = closeQr;
+
+// ---- スマホ(アイデアのみ。読み取れないダミーの二次元コードを描く) ----
+function drawDummyQr() {
+  const n = 29, finder = (x, y) => [[0, 0], [n - 7, 0], [0, n - 7]].some(([fx, fy]) => x >= fx && x < fx + 7 && y >= fy && y < fy + 7);
+  let seed = 20260915, cells = "";
+  const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let on;
+    if (finder(x, y)) {
+      const fx = x < 7 ? x : x - (n - 7), fy = y < 7 ? y : y - (n - 7);
+      const d = Math.max(Math.abs(fx - 3), Math.abs(fy - 3));
+      on = d !== 2;
+    } else on = rand() < 0.45;
+    if (on) cells += `M${x} ${y}h1v1h-1z`;
+  }
+  $("qr").innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path d="${cells}" fill="#000"/></svg>`;
+}
+
+// ---- 設定 ----
+// 設定は変更した時点で保存する(plugin/09_webview_ui/views.md §1.1)。入力中に欄を組み直さないよう、保存だけを行う
+const saver = autoSaver(async () => {
+  const r = await post("/api/config", {config: form});
+  flashSaved($("save-msg"), r.ok ? t("saved") : "");
+  if (r.ok) { await refresh(); await loadPhotos(month, true); }
+});
+function textInput(obj, key, placeholder = "") {
+  const i = el("input"); i.type = "text"; i.value = obj[key]; i.placeholder = placeholder;
+  i.oninput = () => { obj[key] = i.value; saver.later(); };     // 入力が止まってから保存する
+  return i;
+}
+function numInput(obj, key, step, min, max) {
+  const i = el("input"); i.type = "number"; i.step = step; i.min = min; i.max = max; i.value = obj[key]; i.style.width = "7rem";
+  i.onchange = () => { const v = parseFloat(i.value); if (!Number.isNaN(v)) { obj[key] = v; saver.now(); } }; return i;
+}
+function rows(container, pairs) { container.replaceChildren(...pairs.flatMap(([k, c]) => [el("span", "", t(k)), c])); }
+function buildSettings() {
+  const f = form;
+  rows($("folder"), [["label.photo_folder", textInput(f, "photo_folder", state ? state.vrchat_root : "")]]);
+  // 主・副・予備サーバーのアドレス
+  rows($("server"), [...f.servers.map((_, i) => [`label.server.${i}`, textInput(f.servers, i, state ? state.default_servers[i] : "")]),
+                     ["label.maintenance_margin", numInput(f, "maintenance_margin_h", 1, 0, 72)],
+                     ["label.upload_timeout", numInput(f, "upload_timeout_s", 1, 5, 120)]]);
+  rows($("history-settings"), [["label.history_url_hours", numInput(f, "history_url_hours", 1, 1, 168)]]);
+  rows($("capture-settings"), [["label.capture_short", numInput(f, "capture_short_s", 1, 0, 60)],
+                               ["label.capture_long", numInput(f, "capture_long_s", 1, 0, 60)]]);
+  $("capture-hide").checked = f.capture_hide_window;
+  $("capture-hide").onchange = () => { f.capture_hide_window = $("capture-hide").checked; saver.now(); };
+  rows($("video"), [["label.video_seconds", numInput(f, "video_seconds", 1, 5, 600)], ["label.video_fps", numInput(f, "video_fps", 1, 1, 30)]]);
+  $("xs-enabled").checked = f.xsoverlay.enabled;
+  $("xs-enabled").onchange = () => { f.xsoverlay.enabled = $("xs-enabled").checked; saver.now(); };
+  rows($("xsoverlay"), [["label.host", textInput(f.xsoverlay, "host")], ["label.port", numInput(f.xsoverlay, "port", 1, 1, 65535)],
+                        ["label.volume", numInput(f.xsoverlay, "volume", 0.1, 0, 1)], ["label.timeout", numInput(f.xsoverlay, "timeout_s", 1, 1, 30)]]);
+}
+const dateText = (sec) => new Date(sec * 1000).toLocaleString(lang, {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
+// 設定の「サーバーの状態」では、1台ずつの状態(接続できない・メンテナンス)をすべて出す
+function makeServerRow() {
+  const tr = el("tr");
+  const head = el("td");
+  tr._name = el("div");
+  head.appendChild(tr._name);
+  const body = el("td");
+  const st = el("span", "state");
+  tr._dot = el("span", "dot");
+  tr._state = el("span");
+  st.append(tr._dot, tr._state);
+  tr._url = el("div", "small muted mono");
+  tr._error = el("div", "small msg-warn");
+  tr._key = el("div", "small msg-warn");
+  tr._maint = el("div");                 // メンテナンスの予定(0件以上)をこの中で使い回す
+  tr._checked = el("div", "small muted");
+  body.append(st, tr._url, tr._error, tr._key, tr._maint, tr._checked);
+  tr.append(head, body);
+  return tr;
+}
+
+function fillServerRow(tr, s) {
+  setText(tr._name, t(`server.name.${s.index}`));
+  const kind = s.in_maintenance ? "maintenance" : s.reachable === null ? "unchecked" : s.reachable ? "ok" : "down";
+  setClass(tr._dot, "dot" + {ok: " ok", down: " warn", maintenance: "", unchecked: ""}[kind]);
+  setText(tr._state, t("server." + kind) + (s.active ? " " + t("server.active") : ""));
+  setText(tr._url, s.url);
+  const err = kind === "down" && s.error ? s.error : "";
+  setHidden(tr._error, !err);
+  setText(tr._error, err);
+  setHidden(tr._key, s.key !== "expired");
+  setText(tr._key, s.key === "expired" ? t("error.key_expired") : "");
+  syncRows(tr._maint, s.maintenance, () => el("div", "small"), (line, m) => {
+    setClass(line, "small" + (s.avoided ? " msg-warn" : ""));
+    setText(line, t(s.avoided ? "server.maintenance_avoided" : "server.maintenance_planned",
+      {start: dateText(m.start), end: dateText(m.end), hours: state.config.maintenance_margin_h})
+      + (m.message ? ` — ${m.message}` : ""));
+  });
+  setHidden(tr._checked, !s.checked_at);
+  setText(tr._checked, s.checked_at ? t("server.checked", {time: dateText(s.checked_at)}) : "");
+}
+
+function renderServers() {
+  if (!state) return;
+  syncRows($("server-status").querySelector("tbody"), state.servers, makeServerRow, fillServerRow);
+}
+$("check-servers").onclick = async () => { await post("/api/check_servers"); setTimeout(refresh, 1500); setTimeout(refresh, 6000); };
+async function saveConfig(cfg, msgKey) {
+  const r = await post("/api/config", {config: cfg});
+  if (r.ok) { form = clone(r.config); buildSettings(); await refresh(); await loadPhotos(month, true); }
+  $("save-msg").textContent = r.ok ? t(msgKey) : "";
+}
+$("defaults").onclick = () => confirmInline($("defaults"), t("confirm.defaults"), t("button.confirm_defaults"), t("button.cancel"),
+  () => saveConfig(clone(state.defaults), "defaults_restored"));
+
+// ---- 定期更新 ----
+// 警告はキーの期限切れと、3台とも使えないときだけ(本体が決める。1〜2台が使えないだけなら設定の「サーバーの状態」で見せる)
+function renderWarn() {
+  const w = state ? state.warn : "";
+  setHidden($("server-warn"), !w || !PHOTO_VIEWS.includes(view));
+  setText($("server-warn"), w);
+}
+// 2秒ごとに呼ばれるので、書き込みはすべて set*() を通す(../../doc_v2/plugin/09_webview_ui/rendering.md §1.2)
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.lang !== lang) await loadStrings();
+    state = s;
+    setData(document.documentElement, "theme", s.theme);
+    setText($("version"), s.version);
+    setHidden($("no-ffmpeg"), s.ffmpeg);
+    renderCount();
+    if (usable()) setDisabled($("share-video"), !s.ffmpeg);
+    renderWarn();
+    if (view === "settings") renderServers();
+  } catch (e) {}
+}
+
+drawDummyQr();
+showView("basic");
+initToolSettings();
+loadStrings().then(async () => { await refresh(); await loadPhotos(""); renderPreview(); });
+pollWhileVisible(refresh, 2000);
+watchDrops();
+// 履歴を表示している間は、期限を過ぎた URL の「もう一度コピー」を押せなくするため、ときどき読み直す
+pollWhileVisible(() => { if (view === "history" && $("overlay").hidden && $("ask").hidden) loadHistory().catch(() => {}); }, 30000);
+// 撮影した写真を追加する(基本で、選んだフォルダ、または VRChat の写真の表示できる最新の月を表示している間)。
+// 新しい月のフォルダに写真が入ったら、写真を選んでいなければその月へ移る
+pollWhileVisible(async () => {
+  if (view !== "basic" || !list || !$("overlay").hidden || mode === "crop") return;
+  if (list.source === "vrchat" && month !== list.latest) return;
+  try {
+    await loadPhotos(month, true);
+    if (list.source === "vrchat" && list.latest !== month && !sel) await loadPhotos(list.latest);
+    if (viewerOpen && !sel) closeViewer();                        // 表示していた写真が消えた
+    else renderViewer();                                         // 拡大表示の件数・◀▶ を新しい一覧に合わせる
+  } catch (e) {}
+}, 3000);
+</script>
+</body>
+</html>

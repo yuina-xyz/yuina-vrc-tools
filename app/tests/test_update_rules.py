@@ -6,7 +6,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from core.update_rules import (FeedError, blocked_reason, newer, on_start, plan_core, plan_tools, read_feed, verify)
+from core.update_rules import (DAY, DEV_CHANNEL, FeedError, blocked_reason, expiry, newer, on_start, parse_time, plan_core,
+                               plan_tools, read_feed, verify)
 
 PKG = {"url": "https://example.com/x", "size": 10, "sha256": "0" * 64}
 
@@ -122,3 +123,57 @@ def test_plan_tools():
     have = dict.fromkeys(("heart_rate", "mixer", "key_output", "osc_monitor"), "0.1.0")
     assert [t.id for t in plan_tools(f, have, "0.2.0")] == ["heart_rate"]
     assert plan_tools(f, {}, "0.2.0") == []
+
+
+# ---- 期限(16_updater.md §5.1) ----
+T0 = parse_time("2027-01-01T00:00:00Z")
+
+
+def dev_feed(version="0.2.2", base="B1", releases=(), **kw):
+    data = feed_dict(version, base, published_at="2027-01-01T00:00:00Z",
+                     releases=[{"version": v, "released_at": d} for v, d in releases], **kw)
+    data["core"] = {k: v for k, v in data["core"].items() if k != "installer"}
+    return read_feed({**data, "channel": DEV_CHANNEL}, DEV_CHANNEL)
+
+
+def test_old_update_information_warns_then_stops():
+    f = read_feed(feed_dict(published_at="2027-01-01T00:00:00Z"), "stable")
+    assert f.published == T0
+    states = [expiry(f, T0, "0.3.0", T0 + d * DAY).state for d in (-5, 0, 119, 120, 239, 240, 999)]
+    assert states == ["ok", "ok", "ok", "warn", "warn", "stop", "stop"]
+    e = expiry(f, T0, "0.3.0", T0 + 130 * DAY)
+    assert (e.reason, e.days, e.left) == ("stale", 130, 110)
+    assert expiry(None, T0, "0.3.0", T0 + 240 * DAY).state == "stop"    # 一度も受け取れていなくても数える
+    assert expiry(None, None, "0.3.0", T0).state == "ok"
+
+
+def test_days_can_be_changed_by_the_feed_but_not_too_short():
+    def days(value):
+        return read_feed(feed_dict(expiry=value), "stable").expiry
+    assert days({"warn_days": 200, "stop_days": 400}) == (200, 400)
+    for bad in ({"warn_days": 1, "stop_days": 2}, {"warn_days": 90, "stop_days": 80}, {"warn_days": 0, "stop_days": 90},
+                {"stop_days": 300}, {"warn_days": "1", "stop_days": 300}, {"warn_days": True, "stop_days": 300}, 5, None):
+        assert days(bad) == (120, 240)
+
+
+def test_dev_app_counts_from_the_first_version_not_installed():
+    f = dev_feed(releases=[("0.2.0", "2026-12-01T00:00:00Z"), ("0.2.1", "2027-01-01T00:00:00Z"),
+                           ("0.2.2", "2027-01-13T00:00:00Z")])
+    def at(d, version="0.2.0"):
+        return expiry(f, T0, version, T0 + d * DAY)
+    assert [at(d).state for d in (6, 7, 13, 14)] == ["ok", "warn", "warn", "stop"]      # 0.2.2 が出ても延びない
+    assert at(14).reason == "behind" and at(14, "0.2.1").state == "ok"
+    assert at(99, "0.2.2").state == "ok"                    # 最新を入れていれば数えない
+    stable = read_feed(feed_dict("0.2.2", releases=[{"version": "0.2.2", "released_at": "2027-01-01T00:00:00Z"}]), "stable")
+    assert expiry(stable, T0, "0.2.0", T0 + 50 * DAY).state == "ok"    # 通常版では数えない
+
+
+def test_dev_app_needs_a_new_installer_when_the_base_changes():
+    f = dev_feed(base="B2")
+    plan = plan_core(f, "0.2.0", "B1", {})
+    assert plan.kind == "manual" and not plan.automatic and not plan.appliable and plan.package is None
+    assert plan_core(f, "0.2.0", "B2", {}).kind == "small"
+    without = feed_dict()
+    del without["core"]["installer"]
+    with pytest.raises(FeedError):                          # 通常版では、インストーラーが無いフィードを受け付けない
+        read_feed(without, "stable")

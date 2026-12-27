@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 
 from ..localization import Msg
-from ..update_rules import CorePlan, Feed, FeedError, ToolRelease, blocked_reason, newer, usable
+from ..update_rules import CorePlan, Expiry, Feed, FeedError, ToolRelease, blocked_reason, newer, usable
 from ..updater import Cancelled, UpdateError, vrchat_running
 
 CHECK_MS = 6 * 60 * 60 * 1000
@@ -42,6 +42,7 @@ class UpdateService(QObject):
         self.busy: Msg | None = None                 # 進めている更新の文言
         self.busy_tool: str | None = None            # 進めているツール
         self.plan = CorePlan("none", False)
+        self.expiry = updater.expiry(self.feed) if enabled else Expiry()     # 期限(§5.1)。使っている途中では止めない
         self.tools: list[ToolRelease] = []
         self.pending: CorePlan | None = None         # 終了したら入れ替える
         self._background: threading.Thread | None = None
@@ -74,6 +75,8 @@ class UpdateService(QObject):
         return Msg.of("update.tools_available", count=len(self.tools))
 
     def offer_size(self) -> int:
+        if self.plan.kind == "manual":
+            return 0
         if self.plan.kind != "none":
             return 0 if self.updater.is_ready(self.plan) else self.plan.package.size
         return sum(t.package.size for t in self.tools)
@@ -93,7 +96,18 @@ class UpdateService(QObject):
             out.append(Msg.of("update.format_unsupported"))
         if self.warning:
             out.append(self.warning)
+        if self.expiry_text() is not None:
+            out.append(self.expiry_text())
         return out
+
+    def expiry_text(self) -> Msg | None:
+        """期限が近いことの知らせ。「止める」になっていても、使っている間は残り0日の警告として出す。"""
+        e = self.expiry
+        if e.state == "ok":
+            return None
+        if e.reason == "behind":
+            return Msg.of("update.behind", left=e.left)
+        return Msg.of("update.expiring", days=e.days, left=e.left)
 
     def additions(self) -> list[tuple[ToolRelease, bool]]:
         """まだ入っていないツールと、いま追加できるか(§4.4)。"""
@@ -144,6 +158,7 @@ class UpdateService(QObject):
         if feed is not None:
             self.feed, self.checked_at = feed, datetime.now()
         self._background_failed = False
+        self.expiry = self.updater.expiry(self.feed)
         self._recompute()
 
     def _recompute(self) -> None:
@@ -198,7 +213,7 @@ class UpdateService(QObject):
 
     # ---- 押したときの更新(§3) ----
     def start(self) -> None:
-        if self.busy or not self.has_offer:
+        if self.busy or not self.has_offer or self.plan.kind == "manual":
             return
         self.warning = None
         if self.plan.kind != "none":

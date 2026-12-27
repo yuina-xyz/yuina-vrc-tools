@@ -127,9 +127,6 @@ class MainWindow(QMainWindow):
     def refresh_title_bar(self) -> None:
         m = self.model
         self.title_bar.set_left(StatusSummary(m))
-        # タイトルバーの表示だけを変える。ウィンドウの名前は多重起動の判定(winproc.py)が使うので変えない
-        dev = m.state.update["channel"] == "dev"
-        self.title_bar.set_title(m.tr("ui.title_dev", app=APP_NAME) if dev else APP_NAME)
         mark = self.title_bar.buttons["update"]
         offered = m.updates is not None and m.updates.has_offer
         mark.setVisible(offered)

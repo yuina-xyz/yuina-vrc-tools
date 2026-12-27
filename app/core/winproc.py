@@ -13,8 +13,10 @@ import win32gui
 import win32job
 import winerror
 
-MUTEX_NAME = r"Global\YuinaVrcTools_SingleInstance"
-APP_ID = "yuina.YuinaVrcTools"          # installer\\setup.iss のショートカットと同じにする
+from . import DEV
+
+MUTEX_NAME = r"Global\YuinaVrcTools_SingleInstance"      # 通常版と開発用で共通。同時に動かさない
+APP_ID = "yuina.YuinaVrcTools.Dev" if DEV else "yuina.YuinaVrcTools"          # installer\\setup.iss のショートカットと同じにする
 CREATE_SUSPENDED = 0x00000004
 CREATE_NO_WINDOW = 0x08000000
 
@@ -33,6 +35,15 @@ class SingleInstance:
 def set_app_id() -> None:
     """タスクバーで Python ではなくこのアプリとして扱わせる(アイコンと、ピン留めしたときの起動先)。"""
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+
+
+def window_exists(title: str) -> bool:
+    return bool(win32gui.FindWindow(None, title))
+
+
+def tell(title: str, text: str) -> None:
+    """本体の画面を作る前に、1つだけ伝える。"""
+    win32gui.MessageBox(0, text, title, win32con.MB_OK | win32con.MB_ICONINFORMATION | win32con.MB_SETFOREGROUND)
 
 
 def bring_existing_to_front(title: str) -> bool:

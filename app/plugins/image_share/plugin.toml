@@ -1,0 +1,28 @@
+[plugin]
+id          = "image_share"
+name        = "Image Share"
+name_i18n   = { ja = "画像共有", "en-GB-x-owo" = "Image Shawe" }
+version     = "0.1.0"
+dev_only    = true
+api_version = 1
+description = "Uploads VRChat photos (as JPEG or a still-picture video) to the share server and copies the URL. Prototype."
+description_i18n = { ja = "VRChatの写真をJPEGまたは静止画の動画にして共有サーバーへアップロードし、URLをコピーする(試作)" }
+
+[process]
+exec = "python"
+args = ["main.py"]
+autostart_default = false
+
+[dependencies]
+requirements = "requirements.txt"
+
+[[external_programs]]
+id          = "ffmpeg"
+url         = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.1/ffmpeg-9.0.1-essentials_build.zip"
+sha256      = "fec81ae03971d9dd4be3ebe02e263bd2ec1d789483f931bdba5f5715e65da2e9"
+archive     = "zip"
+reason      = "To turn a photo into a video that VRChat's video players can show."
+reason_i18n = { ja = "写真をVRChatの動画プレイヤーで映せる動画に変換するため" }
+
+[ui]
+mode = "webview"

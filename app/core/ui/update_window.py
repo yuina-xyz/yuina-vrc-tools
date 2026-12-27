@@ -9,16 +9,18 @@ import threading
 import time
 import webbrowser
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QProgressBar, QVBoxLayout
 
-from .. import APP_NAME
+from .. import APP_NAME, DEV
 from ..localization import Msg
-from ..update_rules import CorePlan, Feed, FeedError, blocked_reason
+from ..update_rules import CorePlan, Expiry, Feed, FeedError, blocked_reason
 from ..updater import DOWNLOAD_PAGE, FEED_TIMEOUT_SEC, Cancelled, UpdateError, vrchat_running
 from .widgets import button, label
 
+RETRY = 2                           # BlockedWindow で「もう一度確かめる」を押した(QDialog の 0・1 と重ならない値)
 STARTUP_LIMIT_SEC = 30              # 起動時の取得を打ち切るまで(本体とツールの合計)
 
 
@@ -103,15 +105,15 @@ class UpdateWindow(QDialog):
 
 
 class BlockedWindow(QDialog):
-    """使用停止の版(§5)。本体は起動せず、更新するか入れ直してもらう。"""
+    """使用停止の版(§5)と、期限切れ(§5.1)。本体は起動せず、更新するか入れ直してもらう。"""
 
-    def __init__(self, i18n, tokens, reason: str, can_update: bool) -> None:
+    def __init__(self, i18n, tokens, title: str, reason: str, can_update: bool, retry: bool = False) -> None:
         super().__init__(None, Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
         self.setWindowTitle(APP_NAME)
         v = QVBoxLayout(self)
         v.setContentsMargins(*[tokens.px(24)] * 4)
         v.setSpacing(tokens.d("pad"))
-        v.addWidget(label(i18n.tr("update.core_blocked"), "rowTitle", wrap=True))
+        v.addWidget(label(title, "rowTitle", wrap=True))
         if reason:
             v.addWidget(label(reason, None, wrap=True))
         self.note = label("", "small", "error", wrap=True)
@@ -120,16 +122,28 @@ class BlockedWindow(QDialog):
         h = QHBoxLayout()
         h.addStretch(1)
         h.addWidget(button(i18n.tr("ui.window_close"), None, self.reject))
-        h.addWidget(button(i18n.tr("ui.update_open_page"), None, lambda: webbrowser.open(DOWNLOAD_PAGE)))
+        if not DEV:                     # ダウンロードページにあるのは通常版だけ
+            h.addWidget(button(i18n.tr("ui.update_open_page"), None, lambda: webbrowser.open(DOWNLOAD_PAGE)))
+        self.again = button(i18n.tr("ui.update_retry"), None, lambda: self.done(RETRY))
+        self.again.setVisible(retry)
+        h.addWidget(self.again)
         self.go = button(i18n.tr("ui.update_go"), "primary", self.accept)
         self.go.setVisible(can_update)
         h.addWidget(self.go)
         v.addLayout(h)
-        self.setFixedWidth(tokens.px(520))
+        self.setFixedWidth(tokens.px(720))           # ボタン4つが、英語でも切れずに並ぶ幅
+        self._fit()
+
+    def _fit(self) -> None:
+        """折り返した文がすべて見える高さにする(任せると、折り返す前の高さで切れる)。"""
+        self.ensurePolished()
+        self.layout().activate()
+        self.setFixedHeight(self.layout().totalHeightForWidth(self.width()))
 
     def show_error(self, text: str) -> None:
         self.note.setText(text)
         self.note.show()
+        self._fit()
 
 
 def reason_text(i18n, reason: dict | None) -> str:
@@ -152,11 +166,20 @@ def _apply(updater, i18n, tokens, plan: CorePlan, deadline: float | None) -> Non
         win.deleteLater()
 
 
-def core_stage(updater, i18n, tokens, log) -> Startup:
-    """フィードを取り、使用停止と本体の更新を片付ける。標準プラグインの配置より前に呼ぶ。"""
-    out = Startup(found=updater.note_start())
-    if "notice" in out.found:
-        out.warning = Msg.of(out.found["notice"])
+def expiry_texts(i18n, ex: Expiry, plan: CorePlan) -> tuple[str, str]:
+    """期限切れの窓の (見出し, 説明)。"""
+    if ex.reason == "behind":
+        key = "update.handover" if plan.kind == "manual" else "update.behind_help"
+        return (i18n.tr("update.behind_stopped", days=ex.days), i18n.tr(key, version=plan.release.version))
+    date = datetime.fromtimestamp(ex.since).strftime("%Y-%m-%d")
+    parts = [i18n.tr("update.expired_help", date=date, days=ex.days)]
+    if DEV:
+        parts.append(i18n.tr("update.expired_dev"))
+    return i18n.tr("update.expired"), "\n\n".join(parts)
+
+
+def _fetch(updater, out: Startup, log) -> None:
+    out.fetched = out.unsupported = False
     try:
         out.feed = _Job().run(lambda _p: updater.fetch_feed(), FEED_TIMEOUT_SEC)
         out.fetched = True
@@ -166,29 +189,57 @@ def core_stage(updater, i18n, tokens, log) -> Startup:
     except (OSError, ImportError) as e:                 # つながらない・時間切れ(TimeoutError を含む)
         log.core("INFO", "update", f"could not check for updates: {e!r}")
     out.deadline = time.monotonic() + STARTUP_LIMIT_SEC
-    known = out.feed or updater.cached_feed()
-    plan = updater.plan_core(known)
+    if not out.fetched:
+        out.feed = updater.cached_feed()
 
-    reason = blocked_reason(known, "core", updater.version)
-    if reason is not None:
-        log.core("ERROR", "update", f"version {updater.version} is blocked", "update.core_blocked")
-        win = BlockedWindow(i18n, tokens, reason_text(i18n, reason), plan.kind != "none")
-        while win.exec() == QDialog.Accepted:
-            try:
-                _apply(updater, i18n, tokens, plan, None)
-                break
-            except (UpdateError, Cancelled) as e:
-                log.core("ERROR", "update", f"update failed: {e}")
-                win.show_error(i18n.tr(getattr(e, "msg_id", "update.download_failed")))
-        out.exit = True
-        return out
 
-    out.feed = known
+def _ask(updater, i18n, tokens, log, plan: CorePlan, win: BlockedWindow) -> bool:
+    """止まった画面を出す。「もう一度確かめる」なら True、閉じたか更新を始めたなら False。"""
+    while (answer := win.exec()) == QDialog.Accepted:
+        try:
+            _apply(updater, i18n, tokens, plan, None)
+            break
+        except (UpdateError, Cancelled) as e:
+            log.core("ERROR", "update", f"update failed: {e}")
+            win.show_error(i18n.tr(getattr(e, "msg_id", "update.download_failed")))
+    return answer == RETRY
+
+
+def core_stage(updater, i18n, tokens, log) -> Startup:
+    """フィードを取り、使用停止・本体の更新・期限を片付ける。標準プラグインの配置より前に呼ぶ。"""
+    out = Startup(found=updater.note_start())
+    if "notice" in out.found:
+        out.warning = Msg.of(out.found["notice"])
+    retried = False
+    while True:
+        _fetch(updater, out, log)
+        plan = updater.plan_core(out.feed)
+        reason = blocked_reason(out.feed, "core", updater.version)
+        if reason is not None:
+            log.core("ERROR", "update", f"version {updater.version} is blocked", "update.core_blocked")
+            win = BlockedWindow(i18n, tokens, i18n.tr("update.core_blocked"), reason_text(i18n, reason), plan.appliable)
+        else:
+            _update(updater, i18n, tokens, log, plan, out)
+            ex = Expiry() if out.exit else updater.expiry(out.feed)      # まず更新を試し、それでも過ぎていれば止める
+            if ex.state != "stop":
+                return out
+            log.core("ERROR", "update", f"stopped: {ex.reason} for {ex.days} days")
+            win = BlockedWindow(i18n, tokens, *expiry_texts(i18n, ex, plan), plan.appliable, retry=True)
+            if retried and not out.fetched:
+                win.show_error(i18n.tr("update.check_failed"))
+        if not _ask(updater, i18n, tokens, log, plan, win):
+            out.exit = True
+            return out
+        retried = True
+
+
+def _update(updater, i18n, tokens, log, plan: CorePlan, out: Startup) -> None:
+    """本体の自動更新。入れ替え役を起動したら out.exit を立てる。"""
     out.vrchat = plan.kind != "none" and vrchat_running()
     if not out.fetched or not plan.automatic or out.vrchat:
-        return out
+        return
     if plan.kind == "large" and not updater.is_ready(plan):
-        return out                                      # 使っている間に裏で取る(§2.1)
+        return                                          # 使っている間に裏で取る(§2.1)
     try:
         _apply(updater, i18n, tokens, plan, out.deadline)
         out.exit = True
@@ -197,7 +248,6 @@ def core_stage(updater, i18n, tokens, log) -> Startup:
     except UpdateError as e:
         log.core("ERROR", "update", f"update failed: {e}", e.msg_id)
         out.warning = Msg.of(e.msg_id)
-    return out
 
 
 def tool_stage(updater, i18n, tokens, log, startup: Startup) -> None:

@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import topics
+from . import DEV, paths, topics
 from .localization import Msg
 
 SUPPORTED_API = 1
@@ -56,6 +56,7 @@ class Manifest:
     name_i18n: dict = field(default_factory=dict)
     version: str = ""
     api_version: str = "1"
+    dev_only: bool = False         # 開発中。通常版では起動しない
     author: str = ""
     description: str = ""
     description_i18n: dict = field(default_factory=dict)
@@ -145,6 +146,11 @@ def api_supported(api_version) -> bool:
     return major == SUPPORTED_API
 
 
+def dev_tools_allowed() -> bool:
+    """開発中のツール(dev_only)を動かしてよいか。開発用のアプリと開発環境だけ(build/05_distribution.md §4.2)。"""
+    return DEV or not paths.installed()
+
+
 def load(plugin_dir: Path, log=None, known_domains: set | None = None) -> Manifest:
     pid = plugin_dir.name
     m = Manifest(dir=plugin_dir, id=pid, name=pid)
@@ -161,6 +167,8 @@ def load(plugin_dir: Path, log=None, known_domains: set | None = None) -> Manife
             m.error = Msg.of("plugin.id_invalid", id=m.id)
         elif not api_supported(m.api_version):
             m.error = Msg.of("plugin.api_version_unsupported", required=m.api_version, supported=SUPPORTED_API)
+        elif m.dev_only and not dev_tools_allowed():
+            m.error = Msg.of("plugin.dev_only")
     if m.error is None and known_domains is not None and log:
         for p in m.ports:
             d = topics.domain_of(p.topic)
@@ -183,6 +191,7 @@ def _fill(m: Manifest, doc: dict, log) -> None:
     m.id, m.name, m.version = plugin["id"], plugin["name"], plugin["version"]
     m.name_i18n = _i18n(plugin, "name")
     m.api_version = str(plugin.get("api_version", "1"))
+    m.dev_only = plugin.get("dev_only") is True
     m.author = str(plugin.get("author", ""))
     m.description = str(plugin.get("description", ""))
     m.description_i18n = _i18n(plugin, "description")

@@ -16,13 +16,14 @@ import urllib.error
 import urllib.request
 import zipfile
 from datetime import datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path, PurePosixPath
 
 import psutil
 
 from . import bundled, paths
-from .update_rules import (CHANNELS, CorePlan, Feed, FeedError, Package, ToolRelease, newer, on_start,
-                           plan_core, plan_tools, read_feed, verify)
+from .update_rules import (CHANNELS, CorePlan, Expiry, Feed, FeedError, Package, ToolRelease, expiry, newer, on_start,
+                           parse_time, plan_core, plan_tools, read_feed, verify)
 
 FEED_URL = "https://yuina-xyz.github.io/yuina-vrc-tools/feed/v1/{channel}.json"
 DOWNLOAD_PAGE = "https://yuina-xyz.github.io/yuina-vrc-tools/"
@@ -102,6 +103,8 @@ class Updater:
         info = version_info() if info is None else info
         self.version = str(info.get("version", "0.0.0"))
         self.base = str(info.get("base") or "")
+        self.built = parse_time(str(info.get("build") or "")[:10])      # 本体を作った日。時刻と後ろの注記は使わない
+        self._clock: tuple[float, float] | None = None   # 最後に受け取ったサーバーの時刻と、そのときの monotonic
         self.channel = channel if channel in CHANNELS else "stable"
         self._status_lock = threading.Lock()
         self.status = self._load_status()
@@ -175,13 +178,31 @@ class Updater:
         self.save_status(serial={**(self.status.get("serial") or {}), channel: feed.serial})
         return feed
 
-    def cached_feed(self) -> Feed | None:
+    def cached_feed(self, channel: str | None = None) -> Feed | None:
         """前回受け取ったフィード。使うたびに検証する。"""
+        channel = channel or self.channel
         try:
-            raw = (self.dir / f"feed-{self.channel}.json").read_bytes()
-            return read_feed(verify(raw, self.keys), self.channel, self._serial(self.channel))
+            raw = (self.dir / f"feed-{channel}.json").read_bytes()
+            return read_feed(verify(raw, self.keys), channel, self._serial(channel))
         except (OSError, FeedError, ImportError):
             return None
+
+    # ---- 期限(§5.1) ----
+    def now(self) -> float:
+        """サーバーから受け取った時刻が分かればそれを、無ければ PC の時計を使う。"""
+        if self._clock is None:
+            return time.time()
+        return self._clock[0] + time.monotonic() - self._clock[1]
+
+    def last_update(self, feed: Feed | None) -> float | None:
+        """最終更新。更新情報の日付と、本体を作った日の新しいほう。どちらも分からなければ None。"""
+        known = [feed.published if feed else None, self.built]
+        if feed is None:                                 # 系統を変えた直後で、まだ受け取っていない
+            known += [f.published for c in CHANNELS if (f := self.cached_feed(c)) is not None]
+        return max((t for t in known if t is not None), default=None)
+
+    def expiry(self, feed: Feed | None) -> Expiry:
+        return expiry(feed, self.last_update(feed), self.version, self.now())
 
     def _open(self, url: str, timeout: float, headers: dict | None = None):
         # 版や利用者の情報は送らない(既定の User-Agent には Python の版が入る)
@@ -192,6 +213,10 @@ class Updater:
     def _get(self, url: str) -> bytes:
         with self._open(url, FEED_TIMEOUT_SEC) as r:
             raw = r.read(FEED_MAX_BYTES + 1)
+            try:
+                self._clock = parsedate_to_datetime(r.headers["Date"]).timestamp(), time.monotonic()
+            except (TypeError, ValueError):              # Date が無い・読めない
+                pass
         if len(raw) > FEED_MAX_BYTES:
             raise FeedError("feed is too large")
         return raw

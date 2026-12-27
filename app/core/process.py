@@ -301,7 +301,8 @@ class ProcessManager:
                 if m.error:
                     p.state, p.error = "error", m.error
                 elif p.error and p.error.id.startswith("plugin.") and p.error.id in (
-                        "plugin.manifest_invalid", "plugin.id_invalid", "plugin.api_version_unsupported"):
+                        "plugin.manifest_invalid", "plugin.id_invalid", "plugin.api_version_unsupported",
+                        "plugin.dev_only"):
                     p.state, p.error = "idle", None
         for pid in list(self.plugins):
             if pid not in found and not self.plugins[pid].alive and self.plugins[pid].state != "starting":

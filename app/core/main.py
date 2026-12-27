@@ -16,9 +16,25 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core import APP_NAME, paths  # noqa: E402
+from core import APP_NAME, APP_NAMES, DEV, paths  # noqa: E402
 from core.applog import AppLog  # noqa: E402
-from core.winproc import SingleInstance, bring_existing_to_front, set_app_id  # noqa: E402
+from core.winproc import SingleInstance, bring_existing_to_front, set_app_id, tell, window_exists  # noqa: E402
+
+
+def show_running() -> None:
+    """もう動いている窓を前に出す。通常版と開発用の、もう一方が動いているときは、閉じるように伝える。"""
+    if bring_existing_to_front(APP_NAME):
+        return
+    other = next(n for n in APP_NAMES if n != APP_NAME)
+    if not window_exists(other):
+        return
+    from core.localization import Localizer
+    from core.state import StateStore
+    state = StateStore(paths.STATE_FILE)
+    state.load()
+    i18n = Localizer([paths.CORE_I18N_DIR, paths.USER_I18N_DIR])
+    i18n.set_current(i18n.resolve_setting(state.window["language"]))
+    tell(APP_NAME, i18n.tr("app.other_edition_running", app=other))
 
 
 def main() -> int:
@@ -33,7 +49,7 @@ def main() -> int:
 
     instance = SingleInstance()
     if instance.already_running:
-        bring_existing_to_front(APP_NAME)
+        show_running()
         return 0
 
     paths.ensure_user_dirs()
@@ -48,12 +64,13 @@ def main() -> int:
     from core.localization import Localizer, Msg
     from core.process import ProcessManager
     from core.state import StateStore
+    from core.ui import first_run
     from core.ui.model import AppModel, deploy_bundled
     from core.ui.tokens import Tokens
     from core.ui.update_service import UpdateService
     from core.ui.update_window import core_stage, reason_text, tool_stage
     from core.ui.window import MainWindow
-    from core.update_rules import blocked_reason
+    from core.update_rules import DEV_CHANNEL, blocked_reason
     from core.updater import Updater
 
     state = StateStore(paths.STATE_FILE, log)
@@ -67,11 +84,18 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(QIcon(str(paths.ICON_FILE)))
 
+    source = paths.normal_settings()              # 開発用のアプリの最初の起動だけ、通常版の設定を写すか尋ねる
+    if source is not None and first_run.wanted(source, paths.ROAMING):
+        first_run.offer(source, paths.ROAMING, i18n, log)
+        state.load()
+        i18n.set_current(i18n.resolve_setting(state.window["language"]))
+
     # 更新(16_updater.md §2)。本体の入れ替え → 標準プラグインの配置 → ツールの更新 の順に、ツールを起動する前に行う。
     # 開発環境では動かさない。試すときだけ、環境変数で更新情報の URL と公開鍵のファイルを渡す(画面の確認だけができる)
     installed = paths.installed()
-    trial_url = "" if installed else os.environ.get("YUINA_VRC_TOOLS_FEED_URL", "")
-    updater = Updater(log, state.update["channel"], **({"feed_url": trial_url} if trial_url else {}))
+    trial_url = "" if paths.installed() else os.environ.get("YUINA_VRC_TOOLS_FEED_URL", "")
+    channel = DEV_CHANNEL if DEV else state.update["channel"]
+    updater = Updater(log, channel, **({"feed_url": trial_url} if trial_url else {}))
     startup = None
     if installed:
         tokens = Tokens(state.window["size_preset"], state.window["theme"])

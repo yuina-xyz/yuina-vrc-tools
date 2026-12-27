@@ -1,11 +1,22 @@
 ; インストーラー(doc_v2/build/01_packaging.md §7)。build.py から /DAppVersion /DStage /DOutDir を渡して作る
+;   /DDev     開発用のアプリとして作る(doc_v2/build/05_distribution.md §3.1)。名前・場所・目印が違う
 ;   /DFast   圧縮を弱くする   /DTrial   別のアプリとして作る(自動テスト用。本物のインストールに触れない)
 ; AppId は公開後に変えない(二重に入るため)
 #define Id "9DD5E56E-AABC-4245-877E-1C114B873C6F"
 #define Name "Yuina VRC tools"
+#define Folder "YuinaVrcTools"
+#define UserModelId "yuina.YuinaVrcTools"
+#define Icon "icon.ico"
+#ifdef Dev
+  #define Id "F16D414D-3955-4009-88F3-A423C76900F4"
+  #define Name "Yuina VRC tools (Dev)"
+  #define Folder "YuinaVrcTools-Dev"
+  #define UserModelId "yuina.YuinaVrcTools.Dev"
+  #define Icon "icon-dev.ico"
+#endif
 #ifdef Trial
-  #define Id "YuinaVrcTools-Trial"
-  #define Name "Yuina VRC tools (trial)"
+  #define Id Folder + "-Trial"
+  #define Name Name + " (trial)"
 #endif
 #define Exe "YuinaVrcTools.exe"
 
@@ -24,7 +35,7 @@ VersionInfoVersion={#AppVersion}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
-DefaultDirName={userpf}\YuinaVrcTools
+DefaultDirName={userpf}\{#Folder}
 DisableDirPage=yes
 DirExistsWarning=no
 DisableProgramGroupPage=yes
@@ -32,12 +43,16 @@ DisableReadyPage=yes
 ; 稼働中かどうかは [Code] で確かめる
 CloseApplications=no
 ShowLanguageDialog=no
-SetupIconFile=..\app\core\data\icon.ico
+SetupIconFile=..\app\core\data\{#Icon}
 UninstallDisplayName={#Name}
+#ifdef Dev
+UninstallDisplayIcon={app}\app\core\data\{#Icon}
+#else
 UninstallDisplayIcon={app}\{#Exe}
+#endif
 WizardStyle=modern
 OutputDir={#OutDir}
-OutputBaseFilename=YuinaVrcTools-setup
+OutputBaseFilename={#Folder}-setup
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 #ifdef Fast
@@ -71,15 +86,24 @@ ja.UninstallNext=次へ
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"
 
 [Files]
+#ifdef Dev
+; 入れ替えと起動より前に置く。app\ と base\ の外なので、小さい更新では消えない
+Source: "dev-edition.txt"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 ; app\ と base\ は隣へすべて展開してから入れ替える(§7.3)。最後の exe を隣に置いた直後に SwapFolders が動く
 Source: "{#Stage}\base\*"; DestDir: "{app}\base.new"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#Stage}\app\*"; DestDir: "{app}\app.new"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#Stage}\{#Exe}"; DestDir: "{app}"; DestName: "{#Exe}.new"; Flags: ignoreversion uninsneveruninstall; AfterInstall: SwapFolders
 
 [Icons]
-Name: "{userprograms}\{#Name}"; Filename: "{app}\{#Exe}"; WorkingDir: "{app}"; AppUserModelID: "yuina.YuinaVrcTools"
+#ifdef Dev
+  #define IconFile "{app}\app\core\data\" + Icon
+#else
+  #define IconFile "{app}\" + Exe
+#endif
+Name: "{userprograms}\{#Name}"; Filename: "{app}\{#Exe}"; WorkingDir: "{app}"; IconFilename: "{#IconFile}"; AppUserModelID: "{#UserModelId}"
 ; 更新では作らない(利用者が消したものを戻さないため)
-Name: "{userdesktop}\{#Name}"; Filename: "{app}\{#Exe}"; WorkingDir: "{app}"; AppUserModelID: "yuina.YuinaVrcTools"; Tasks: desktopicon; Check: not IsUpdate
+Name: "{userdesktop}\{#Name}"; Filename: "{app}\{#Exe}"; WorkingDir: "{app}"; IconFilename: "{#IconFile}"; AppUserModelID: "{#UserModelId}"; Tasks: desktopicon; Check: not IsUpdate
 
 [Run]
 Filename: "{app}\{#Exe}"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall skipifsilent
@@ -310,7 +334,7 @@ begin
   DropLock;
   { 更新では、成功しても失敗しても本体を起動する(core/16_updater.md §4.1) }
   if IsUpdate then
-    Exec(ExpandConstant('{param:DIR|{userpf}\YuinaVrcTools}\{#Exe}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+    Exec(ExpandConstant('{param:DIR|{userpf}\{#Folder}}\{#Exe}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 { ---- アンインストール ---- }
@@ -322,9 +346,9 @@ begin
   if Home <> '' then begin
     if Roaming then Result := Home + '\roaming' else Result := Home + '\local';
   end else if Roaming then
-    Result := ExpandConstant('{userappdata}\YuinaVrcTools')
+    Result := ExpandConstant('{userappdata}\{#Folder}')
   else
-    Result := ExpandConstant('{localappdata}\YuinaVrcTools');
+    Result := ExpandConstant('{localappdata}\{#Folder}');
 end;
 
 function AskOptions: Boolean;

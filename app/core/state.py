@@ -12,6 +12,8 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+from . import DEV
+
 SCHEMA_VERSION = 2
 DEBOUNCE_SEC = 0.5
 NOTICE_ROTATE_CHOICES = (0, 2, 3, 5, 10)      # 通知の切り替え間隔(秒)。0 は切り替えない
@@ -27,7 +29,7 @@ def initial_state() -> dict:
         "tools_order": [],
         "window": {"size_preset": "M", "theme": "dark", "language": "auto", "notice_rotate_sec": 3,
                    "activity_blink_ms": 1600},
-        "update": {"channel": "stable", "dev_unlocked": False},
+        "update": {"channel": "dev" if DEV else "stable"},
     }
 
 
@@ -68,11 +70,10 @@ def _normalise(data: dict) -> dict:
             or isinstance(out["window"]["activity_blink_ms"], bool)):
         out["window"]["activity_blink_ms"] = base["window"]["activity_blink_ms"]
     update = data.get("update") if isinstance(data.get("update"), dict) else {}
-    unlocked = update.get("dev_unlocked") is True
-    channel = update.get("channel")
-    if channel not in ("stable", "preview", "dev") or (channel == "dev" and not unlocked):
-        channel = "stable"
-    out["update"] = {"channel": channel, "dev_unlocked": unlocked}
+    if not DEV and update.get("channel") in ("stable", "preview"):      # 開発用のアプリは、いつも開発者版を受け取る
+        out["update"] = {"channel": update["channel"]}
+    else:
+        out["update"] = base["update"]
     return out
 
 
