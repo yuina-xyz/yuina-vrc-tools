@@ -28,9 +28,9 @@ reason_i18n = { ja = "映像と音声を取り込み、符号化して送り出�
 
 [[external_programs]]
 id          = "mpv"
-url         = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20260926/mpv-x86_64-20260926-git-35af06172b.7z"
-sha256      = "a9aaf0cff587473551199a30db717d92c4f75fd06fa64c2e9689800e48f48939"
-archive     = "7z"
+url         = "https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-w64-mingw32-full.zip"
+sha256      = "c7d4ff6a67dd33659f71d81efa56335fea2213c7522fd67235f3abf0d9ea1dbd"
+archive     = "zip"
 reason      = "To play video files and open cameras for streaming."
 reason_i18n = { ja = "動画ファイルの再生とカメラの映像を配信に取り込むため" }
 
