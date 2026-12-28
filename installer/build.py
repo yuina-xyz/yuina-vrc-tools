@@ -1,6 +1,6 @@
 """インストーラー・コードの zip・ツールの zip を dist\\ に作る(doc_v2/build/01_packaging.md §6)。
 
-    python prototype\\installer\\build.py [--clean] [--fast] [--tool <id> | --dev [--code-only]]
+    python src\\installer\\build.py [--clean] [--fast] [--tool <id> | --dev [--code-only]]
 
 --dev は開発用のアプリ(05_distribution.md §3.1)。インストーラーは公開側に置かないので、GitHub Actions では作らない。
 --code-only は、更新用の zip だけを作る。
@@ -29,12 +29,12 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PROTOTYPE = HERE.parent
-APP = PROTOTYPE / "app"
-DIST = (PROTOTYPE.parent if PROTOTYPE.name == "prototype" else PROTOTYPE) / "dist"      # 公開側は一番上が prototype\ の中身
+SRC = HERE.parent
+APP = SRC / "app"
+DIST = (SRC.parent if (SRC.parent / "doc_v2").is_dir() else SRC) / "dist"      # 公開側は一番上が src\ の中身
 CACHE = DIST / "cache"
 STAGE = DIST / "stage"
-LAUNCHER = PROTOTYPE / "launcher"
+LAUNCHER = SRC / "launcher"
 ICON = APP / "core" / "data" / "icon.ico"
 CONSTRAINTS = HERE / "constraints.txt"
 CORE_REQUIREMENTS = APP / "core" / "requirements.txt"
@@ -333,7 +333,7 @@ def write_own_license(dest: Path, tag: str) -> None:
 
 
 def git(*args) -> str:
-    r = subprocess.run(["git", "-C", str(PROTOTYPE), *args], capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run(["git", "-C", str(SRC), *args], capture_output=True, text=True, encoding="utf-8")
     return r.stdout.strip() if r.returncode == 0 else ""
 
 

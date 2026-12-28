@@ -1,6 +1,6 @@
 """Qt と、その中の Chromium などのライセンス文を集め、licenses\\qt-third-party.txt を作る。
 
-    python prototype\\installer\\collect_qt_notices.py
+    python src\\installer\\collect_qt_notices.py
 
 PySide6 の wheel には入っていないので、Qt の公式文書から取る。PySide6 を上げたら動かし直す(版が違うとビルドが止まる)。
 """

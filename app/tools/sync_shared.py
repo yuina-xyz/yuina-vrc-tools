@@ -11,8 +11,8 @@ r"""共通のファイルを原本から配り直す(doc_v2/AI_GUIDE.md §3)。
 プラグインは1つずつ配布・削除できる独立したフォルダでなければならないため、
 共通の置き場所を参照させず、どちらも実体をコピーしている。
 
-    python prototype\app\tools\sync_shared.py            配り直す
-    python prototype\app\tools\sync_shared.py --check     ずれを報告するだけ(直さない)
+    python src\app\tools\sync_shared.py            配り直す
+    python src\app\tools\sync_shared.py --check     ずれを報告するだけ(直さない)
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def main() -> int:
         print(f"{n}個のプラグインすべてが原本と同じです。")
         return 0
     if check:
-        print(f"{len(drift)}件ずれています。`python prototype\\app\\tools\\sync_shared.py` で配り直してください。")
+        print(f"{len(drift)}件ずれています。`python src\\app\\tools\\sync_shared.py` で配り直してください。")
         return 1
     print(f"{len(drift)}件を配り直しました({n}個のプラグイン)。")
     return 0

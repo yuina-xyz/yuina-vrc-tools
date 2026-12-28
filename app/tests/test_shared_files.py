@@ -1,6 +1,6 @@
 """共通のファイルが原本とずれていないこと(doc_v2/AI_GUIDE.md §3)。
 
-ずれていたら `python prototype\\app\\tools\\sync_shared.py` で配り直す。
+ずれていたら `python src\\app\\tools\\sync_shared.py` で配り直す。
 """
 
 import sys
@@ -22,7 +22,7 @@ def test_shared_file_matches_master(rel):
     assert not drifted, (
         f"{rel} が原本とずれています: {', '.join(drifted)}。"
         f"原本 plugins\\_shared\\{rel} を直して "
-        f"`python prototype\\app\\tools\\sync_shared.py` で配り直してください"
+        f"`python src\\app\\tools\\sync_shared.py` で配り直してください"
     )
 
 

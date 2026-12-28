@@ -26,7 +26,6 @@ OLD_RECORD = ".bundled.sha256"       # 以前の記録。ハッシュだけを�
 # 同梱をやめた標準プラグイン。配置先に残っていて手が加えられていなければ、起動時に取り除く(設定は残す)
 RETIRED = ("analog_mixer", "digital_mixer")
 # 配らないもの(実行時のデータ・ビルドの中間物)。開発中のフォルダには残っている。
-# 配布用 zip(prototype\share\make_zip.ps1)と同じにする
 SKIP_NAMES = ("__pycache__", ".pytest_cache", "_data", "_cache")
 SKIP_PATHS = (("native", "build"),)
 

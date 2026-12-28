@@ -1,0 +1,235 @@
+/* 画像共有だけの見た目。共通の見た目は common.css(配り直しの対象)にある */
+/* 上段: 左 1/4 がプレビュー、右 3/4 に操作。基本・お気に入り・履歴・追加機能で共通。下段はサムネイルに使う */
+.top { background: var(--bg); padding-bottom: var(--gap);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--gap); align-items: stretch; }
+/* 基本・お気に入り・履歴ではスクロールしても上に残す。追加機能では見出し・説明と一緒にスクロールする(§8.2) */
+.top.stick { position: sticky; top: 0; z-index: 5; }
+/* プレビューは枠1つだけで、写真専用に使う。正方形に固定し、縦長・横長の写真を選んでも上段の高さが変わらないようにする。
+   押すと拡大表示(§8.5)を開く */
+.preview { position: relative; align-self: start; aspect-ratio: 1 / 1; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius); display: flex; align-items: center; justify-content: center; overflow: hidden; text-align: center; }
+.preview.can-open { cursor: zoom-in; }
+.preview.can-open:hover { border-color: var(--accent); }
+.preview img { width: 100%; height: 100%; object-fit: contain; }
+.preview span { padding: var(--gap); }
+.preview .zoom { position: absolute; right: 0.25rem; bottom: 0.25rem; padding: 0.125rem 0.375rem; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 80%, transparent); font-size: var(--font-small); }
+.preview .badges { position: absolute; left: 0.25rem; top: 0.25rem; display: flex; gap: 0.25rem; padding: 0; }
+.preview .badges span { padding: 0 0.375rem; border-radius: 999px; font-size: var(--font-small); background: var(--bg);
+  color: var(--accent); border: 1px solid var(--accent); }
+/* 操作: 1段目(月・場所。履歴では履歴の操作)、2段目(お気に入り・回転・共有)、3段目(警告・確認。出すときだけ)
+   1段目・2段目はプレビューの高さを分け合い、どちらも通常のボタンの2倍強以上の高さにする */
+.controls { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+/* 1段目・2段目とも5等分し、10個のボタンをすべて同じ大きさにする。履歴の1段目は3等分 */
+.controls .btnrow { flex: 1 1 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap);
+  min-height: calc(var(--hit-min) * 2.25); }
+.controls .btnrow.quad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.controls .btnrow .wide { grid-column: span 2; }           /* 追加機能の「貼り付け」は2つ分の幅にする */
+.controls .btnrow > * { min-height: 0; height: auto; }
+.controls .btnrow.blank > * { visibility: hidden; }        /* お気に入り: 1段目は使わないが、2段目の位置を基本とそろえるため場所だけ取る */
+/* 月の操作3つ(◀・月の一覧・▶)。一覧を3つ分の幅で開くために囲むが、中の3つは他のボタンと同じ幅にする */
+.btnrow .monthnav { grid-column: span 3; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.btnrow button, .tb { padding: 0.25rem; white-space: pre-line; line-height: 1.25; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 0.125rem; overflow: hidden; }
+/* 月の一覧のボタン: 年と月を2行に分ける(幅が狭いため)。年と月は同じ大きさ */
+.btnrow #month { gap: 0; line-height: 1.15; }
+.btnrow #month .yr, .btnrow #month .mo { font-size: var(--font-head); font-weight: 700; }
+.btnrow #month .caret { font-size: var(--font-small); color: var(--text-muted); margin-left: 0.25rem; }
+.btnrow #month:disabled .caret { color: var(--text-disabled); }
+/* 月の一覧: 標準の select は開いたときの行の間隔を変えられないので、ボタンと一覧を自前で出す。VR 内で選びやすいよう行を広く・文字を大きく。
+   高さの上限は開くときにウィンドウの下端(の余白)までにする(openMonthList) */
+.month-list { position: absolute; top: calc(100% + 0.25rem); left: 0; right: 0; z-index: 20; max-height: 60vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 12px rgb(0 0 0 / 0.4); }
+.month-list button { flex: none; min-height: calc(var(--hit-min) * 2.25); font-size: var(--font-head); font-weight: 700; }
+.month-list button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+/* 記号(◀ ⟲ ★ など)を大きく出す。文言は言語ファイルの1行目が記号、2行目以降が文字 */
+.btnrow button .big, .tb .big { font-size: var(--font-head); line-height: 1; }
+.btnrow button .sub, .tb .sub { font-size: var(--font-small); }
+/* 共有の2つは同格に強調する。塗りつぶしは「選択中」(場所のボタン)だけに使い、見分けられるようにする */
+button.share { border: 2px solid var(--accent); color: var(--accent); font-weight: 700; }
+button.share:disabled { border-color: var(--border); color: var(--text-disabled); }
+button.danger:disabled { color: var(--text-disabled); }
+.is-fav .big { color: var(--accent); }
+button:disabled .big { color: var(--text-disabled); }
+.messages { display: flex; flex-direction: column; gap: 0.25rem; }
+.messages p { margin: 0; }
+.messages:not(:has(> :not([hidden]))) { display: none; }   /* 何も出していないときは段ごと詰める */
+.messages > .confirm { align-self: flex-start; }
+.messages .msg-warn { border: 1px solid var(--status-warn); border-radius: var(--radius); padding: 0.375rem var(--gap); }
+.grid-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); margin-bottom: var(--gap); }
+.grid-head .path { flex: 1 1 12rem; min-width: 0; font-size: var(--font-small); word-break: break-all; }
+.grid-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--gap); }
+.tile { position: relative; padding: 0; border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.tile img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--bg); display: block; }
+.tile .cap { font-size: var(--font-small); color: var(--text-muted); padding: 0.125rem 0.375rem; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .star { position: absolute; top: 0.25rem; right: 0.25rem; padding: 0 0.375rem; border-radius: 999px; font-size: var(--font-small);
+  background: var(--bg); color: var(--accent); border: 1px solid var(--accent); }
+.tile .gone { width: 100%; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--bg);
+  font-size: var(--font-small); color: var(--text-muted); }
+.tile.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
+.tile.folder .icon { width: 100%; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center;
+  background: var(--surface-alt); font-size: calc(var(--font-head) * 1.5); color: var(--text-muted); }
+.tile.folder .cap { color: var(--text); }
+/* フォルダ選択 */
+/* 見出し: 大きめの太字と下の区切り線で、一覧の区切りがひと目で分かるようにする */
+.picker .sec { display: flex; align-items: center; gap: var(--gap); margin: calc(var(--pad) * 1.5) 0 var(--gap);
+  padding: 0.25rem 0; border-bottom: 1px solid var(--border); }
+.picker .sec h3 { font-size: var(--font-head); font-weight: 700; color: var(--text); }
+.picker .places { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.picker .places button { min-height: calc(var(--hit-min) * 1.5); background: var(--surface-alt); font-weight: 700; }
+.picker .places button:hover { background: var(--surface-hover); }
+.folder-list { display: flex; flex-direction: column; gap: var(--gap); }
+.folder-item { display: flex; gap: var(--gap); align-items: stretch; }
+/* フォルダのボタン: 📁 + フォルダ名(太字)+ フルパス(小さく) + ›。入力欄に見えないよう、塗り・影・矢印を付ける。
+   フルパスが入り切らないときは頭の方を省略する(direction: rtl で省略記号を左に出す) */
+.folder-item .path-btn { flex: 1 1 auto; min-width: 0; min-height: calc(var(--hit-min) * 1.5); display: flex; align-items: center;
+  gap: var(--gap); padding: 0.25rem 0.625rem; text-align: left; background: var(--surface-alt);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+.folder-item .path-btn:hover { background: var(--surface-hover); }
+.folder-item .path-btn .ic { flex: none; font-size: var(--font-head); }
+.folder-item .path-btn .txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.folder-item .path-btn .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-item .path-btn .full { direction: rtl; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--font-small); color: var(--text-muted); }
+.folder-item .path-btn .go { flex: none; font-size: var(--font-head); color: var(--accent); }
+.folder-item .path-btn.missing { box-shadow: none; }
+.folder-item .path-btn.missing .nm, .folder-item .path-btn.missing .go { color: var(--text-disabled); }
+.folder-item .side { flex: none; }
+/* 共有中とエラー。拡大表示・画像調整の上に出す */
+.overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 80%, transparent); display: flex;
+  align-items: center; justify-content: center; z-index: 60; }
+.overlay .card { min-width: 18rem; max-width: 90%; text-align: center; }
+.overlay .card p { margin: var(--gap) 0; word-break: break-all; }
+.overlay.error .card { border-color: var(--status-error); }
+.overlay.error h2 { color: var(--status-error); }
+/* 画面取り込みのカウントダウン。残りの秒数だけを大きく出す(1秒に1回しか変わらない) */
+.count-left { font-size: calc(var(--font-head) * 3); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* ポップアップ(共有した・キャンセルした)。3秒か、押すと消える。レイアウトを動かさないよう、画面の中央に重ねる */
+.toast { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; max-width: min(36rem, 90vw);
+  padding: var(--pad) calc(var(--pad) * 1.5); background: var(--surface); border: 2px solid var(--status-ok); border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); font-size: var(--font-base); text-align: center; white-space: pre-line; word-break: break-all; cursor: pointer; }
+.toast.neutral { border-color: var(--border); }
+/* 確認(履歴をすべて削除)。共有中の表示と同じく画面を覆い、大きなボタンで選ぶ */
+.overlay.ask .card { border: 2px solid var(--status-error); padding: calc(var(--pad) * 1.5); max-width: min(34rem, 92%); }
+.overlay.ask h2 { font-size: var(--font-head); line-height: 1.5; }
+.overlay.ask p { font-size: var(--font-base); line-height: 1.6; word-break: normal; }
+.ask-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pad); margin-top: var(--pad); }
+.ask-buttons button { min-height: calc(var(--hit-min) * 2.25); font-size: var(--font-head); font-weight: 700; }
+button.danger-fill { background: var(--status-error); border-color: var(--status-error); color: var(--accent-text); }
+button.danger-fill:hover { background: color-mix(in srgb, var(--status-error) 85%, var(--text)); }
+/* QRコードの読み取り結果(ui_viewer.md §4)。共有中の表示と同じく画面を覆い、閉じるまで残す。
+   ボタンは VR 内で押しやすいよう大きくする */
+.overlay.qrscan .card { width: min(44rem, 92%); max-width: 92%; max-height: 90vh; display: flex; flex-direction: column;
+  gap: var(--gap); padding: calc(var(--pad) * 1.5); text-align: left; }
+.overlay.qrscan h2 { flex: none; font-size: var(--font-head); }
+.overlay.qrscan .note { flex: none; margin: 0; font-size: var(--font-base); line-height: 1.6; }
+.qrscan-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap); }
+.qrscan-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap) var(--pad); align-items: start;
+  padding: var(--gap); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); }
+.qrscan-row .no { font-size: var(--font-head); font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.qrscan-row p.txt { margin: 0; font-size: var(--font-base); line-height: 1.5; word-break: break-all; white-space: pre-wrap; }
+.qrscan-row p.txt.url { color: var(--accent); }
+.qrscan-row p.kind { margin: 0; font-size: var(--font-small); color: var(--text-muted); }
+.qrscan-row .acts { grid-column: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.qrscan-row .acts button, #qrscan-close { min-height: calc(var(--hit-min) * 1.5); font-size: var(--font-base); font-weight: 700; }
+.qrscan-row .acts button:last-child { grid-column: 2; }   /* 「ブラウザで開く」が無い行でも、コピーは右にそろえる */
+.settings .grid input[type="text"] { width: 100%; }
+.settings h3 { margin-bottom: var(--gap); }
+#server-status td { height: auto; padding-top: 0.375rem; padding-bottom: 0.375rem; white-space: normal; }
+#server-status td:first-child { width: 7rem; }
+.phone { display: flex; flex-wrap: wrap; gap: var(--pad); align-items: flex-start; }
+.phone .qr { flex: none; width: 12rem; max-width: 100%; background: #FFFFFF; padding: 0.75rem; border-radius: var(--radius); }
+.phone .text { flex: 1 1 14rem; min-width: 0; }
+.phone .text p { line-height: 1.6; margin: 0 0 var(--gap); }
+/* ドラッグ&ドロップの受け皿(§5.11)。画面のどこへ落としても受け付けるが、
+   落とせることが分かるように点線の欄を置く。ドロップは本体が受け取るので、この欄は反応しない */
+.dropzone { display: flex; align-items: center; gap: var(--pad); padding: var(--pad);
+  border: 3px dashed var(--border); border-radius: var(--radius); background: var(--bg); }
+.dropzone .ic { flex: none; font-size: calc(var(--font-head) * 2.5); line-height: 1; color: var(--text-muted); }
+.dropzone .text { flex: 1 1 14rem; min-width: 0; }
+.dropzone .text p { line-height: 1.6; margin: 0 0 var(--gap); }
+.dropzone .text p:last-child { margin: 0; }
+
+/* ---- 拡大表示(§8.5): 上に操作の5個(全幅を5等分)、その下に左 2/3 の画像と右 1/3 の写真の切り替え・回転・反転
+   (編集中はその操作)。画像の欄の高さは横幅の 2/3〜1:1 の間に収め、入り切らないときだけ下をスクロールする ---- */
+.screen { position: fixed; inset: 0; z-index: 30; background: var(--bg); padding: var(--pad);
+  display: flex; flex-direction: column; gap: var(--gap); }
+/* 上の5個(閉じる・画像で共有・動画で共有・切り抜き・画像調整)。左3個は下の画像の幅、右2個は下の右の欄の幅に
+   合わせ、縦の線をそろえる。高さは右の4段の1段分に合わせる(fitViewer) */
+.viewer .topbar { flex: none; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); gap: var(--gap); min-height: calc(var(--hit-min) * 1.5); }
+.viewer .topbar > div { display: grid; gap: var(--gap); }
+.viewer .topbar .tb-main { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.viewer .topbar .tb-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.viewer .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+.viewer .body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--gap); }
+.viewer .stage { grid-column: 1; grid-row: 1; }
+.viewer .side, .viewer .panel { grid-column: 2; grid-row: 1; min-height: 0; }
+.viewer .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.viewer .side > button { min-height: 0; }
+.viewer .side > .nav .big { font-size: calc(var(--font-head) * 2); }
+/* 閉じる: 濃い地色で塗りつぶし、他のボタンより目立たせる(アクセント色の塗りは「選択中」の意味なので使わない) */
+.viewer button.close { background: var(--text-muted); color: var(--bg); border-color: var(--text-muted); font-weight: 700; }
+.viewer button.close:hover { background: var(--text); border-color: var(--text); }
+/* 編集のボタン: 編集が入っている写真では塗りつぶし(.on)、その編集の操作を開いている間は太い黄色の枠(.open)。
+   開いている操作の欄も同じ黄色の枠で囲み、どのボタンで閉じるかを分かるようにする */
+.viewer .topbar button.open { border: 3px solid var(--status-warn); }
+.viewer .panel { display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; padding: var(--gap);
+  background: var(--surface); border: 3px solid var(--status-warn); border-radius: var(--radius); }
+.viewer .panel h3 { font-size: var(--font-head); padding-bottom: 0.25rem; border-bottom: 1px solid var(--border); }
+.viewer .panel .note { margin: 0; font-size: var(--font-base); line-height: 1.6; color: var(--text); }
+.viewer .stage { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center;
+  background: #000; border-radius: var(--radius); overflow: hidden; }
+.viewer .frame { position: relative; flex: none; }
+.viewer .frame img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.viewer .pos { position: absolute; left: 0.375rem; top: 0.375rem; z-index: 2; padding: 0.125rem 0.5rem; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 80%, transparent); font-size: var(--font-small); }
+.crop-panel .hint { padding: var(--gap); background: var(--bg); border-radius: var(--radius); font-size: var(--font-base); line-height: 1.5; }
+.crop-panel #crop-retry { min-height: calc(var(--hit-min) * 2.25); }
+/* 切り抜きの枠。2点を押して範囲を決め、枠の中のドラッグで移動、つまみのドラッグで大きさを変える */
+.crop-layer { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.crop-mark { position: absolute; width: 1.5rem; height: 1.5rem; margin: -0.75rem 0 0 -0.75rem; pointer-events: none;
+  border: 3px solid var(--status-warn); border-radius: 50%; }
+.crop-box { position: absolute; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.55); outline: 2px solid #FFFFFF; cursor: move; }
+.crop-box.ghost { cursor: crosshair; outline-style: dashed; pointer-events: none; }
+.crop-box .h { position: absolute; width: 2.5rem; height: 2.5rem; margin: -1.25rem 0 0 -1.25rem; background: var(--accent);
+  border: 2px solid #FFFFFF; border-radius: 0.375rem; opacity: 0.9; }
+.crop-box.ghost .h { display: none; }
+.crop-box .h[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.crop-box .h[data-h="n"] { left: 50%; top: 0; cursor: ns-resize; }
+.crop-box .h[data-h="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.crop-box .h[data-h="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+.crop-box .h[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.crop-box .h[data-h="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+.crop-box .h[data-h="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+.crop-box .h[data-h="w"] { left: 0; top: 50%; cursor: ew-resize; }
+
+/* ---- 画像調整(§8.6): 右 1/3 の欄に、調整の項目(1項目2行)とプリセット。欄の高さに合わせて伸び縮みする ---- */
+/* 欄に空きがあれば項目を広げ、低いときは項目もプリセットも --adj-btn まで一緒に縮む。
+   どれも下限まで縮めても入り切らないときだけ欄をスクロールする */
+.adjust-panel { --adj-btn: 1.75rem; }                      /* ボタンの高さの下限(欄が低いときの高さ) */
+.adj-rows { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--gap); }
+/* 1行目: 名前 アナログバー 値、2行目: [−][＋][↺] を3等分。2行目の高さを欄に合わせる */
+.adj-row { flex: 1 1 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto minmax(var(--adj-btn), 1fr); align-items: stretch; gap: 0.125rem 0.375rem; }
+.adj-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; line-height: 1.1; }
+/* 名前が残りの幅をすべて取り、バーと値は固定幅。名前の長さが違ってもバーの幅と位置がすべての項目でそろう */
+.adj-head .name { flex: 1 1 0; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adj-head .val { flex: none; width: 3.5rem; text-align: right; font-size: var(--font-head); font-weight: 700;
+  line-height: 1; font-variant-numeric: tabular-nums; }
+.adj-row button { min-width: 0; min-height: 0; height: auto; padding: 0; line-height: 1;
+  font-size: calc(var(--font-head) * 1.25); }
+.adj-row .reset { font-size: var(--font-head); }
+/* アナログバー: 今の値を見るためだけのもの(押しても値は変わらない)。0 の位置に線を引き、0 から今の値までを塗る */
+.adj-bar { position: relative; flex: none; width: 6rem; height: 0.75rem; background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.adj-bar .center { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--text-disabled); }
+.adj-bar .fill { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.adj-bar .knob { position: absolute; top: 0; bottom: 0; width: 0.25rem; margin-left: -0.125rem; background: var(--accent); }
+/* プリセットは欄に空きがあれば通常のボタンの1.5倍(height)で置き、欄が低いときは項目と一緒に --adj-btn まで縮む */
+.presets { flex: 0 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(var(--adj-btn), 1fr)); gap: var(--gap);
+  height: calc(var(--hit-min) * 3 + var(--gap) * 2 + 1px); padding-top: var(--gap); border-top: 1px solid var(--border); }
+.presets button { min-width: 0; min-height: 0; padding: 0 0.25rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

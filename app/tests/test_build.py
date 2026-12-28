@@ -19,8 +19,8 @@ from core.winproc import SingleInstance
 
 from test_updater import exes  # noqa: F401  起動用の exe と、起動されたことを書き残す身代わりの pythonw.exe
 
-PROTOTYPE = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("yuina_build", PROTOTYPE / "installer" / "build.py")
+SRC = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("yuina_build", SRC / "installer" / "build.py")
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
 
@@ -103,7 +103,7 @@ def setup(tmp_path_factory, exes):                           # noqa: F811
     """中身がダミーで、別のアプリとして入る試験用のインストーラーを作る関数。"""
     entry = build.load_toml(build.HERE / "runtime.toml")["innosetup"]
     if not (build.CACHE / f"innosetup-{entry['version']}" / "ISCC.exe").exists():
-        pytest.skip("Inno Setup がまだ無い(prototype\\build.ps1 を1回動かすと入る)")
+        pytest.skip("Inno Setup がまだ無い(src\\build.ps1 を1回動かすと入る)")
     instance = SingleInstance()
     instance.release()
     if instance.already_running:
@@ -114,7 +114,7 @@ def setup(tmp_path_factory, exes):                           # noqa: F811
         stage = d / "stage"
         (stage / "app" / "core").mkdir(parents=True)
         (stage / "app" / "core" / "data").mkdir()
-        (stage / "app" / "core" / "data" / "icon-dev.ico").write_bytes((PROTOTYPE / "app/core/data/icon-dev.ico").read_bytes())
+        (stage / "app" / "core" / "data" / "icon-dev.ico").write_bytes((SRC / "app/core/data/icon-dev.ico").read_bytes())
         (stage / "app" / "core" / "main.py").write_text(body)
         (stage / "app" / "version.json").write_text(json.dumps({"version": version, "base": body}))
         (stage / "base" / "runtime" / "python").mkdir(parents=True)
@@ -239,7 +239,7 @@ def test_edition_is_decided_by_the_mark(tmp_path):
     code = ("import sys; sys.path.insert(0, sys.argv[1])\n"
             "import core.paths as p, core.winproc as w\n"
             "print(p.ROAMING.name, p.LOCAL.name, p.ICON_FILE.name, w.APP_ID, w.MUTEX_NAME, sep='|')\n")
-    shutil.copytree(PROTOTYPE / "app" / "core", tmp_path / "app" / "core", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(SRC / "app" / "core", tmp_path / "app" / "core", ignore=shutil.ignore_patterns("__pycache__"))
     env = {k: v for k, v in os.environ.items() if k != "YUINA_VRC_TOOLS_HOME"}
 
     def seen():
@@ -275,8 +275,8 @@ def test_public_tag_cannot_build_dev_only_tools():
 
 
 def test_edition_names_match_everywhere():
-    iss = (PROTOTYPE / "installer" / "setup.iss").read_text(encoding="utf-8")
-    cs = (PROTOTYPE / "launcher" / "YuinaVrcTools.cs").read_text(encoding="utf-8")
+    iss = (SRC / "installer" / "setup.iss").read_text(encoding="utf-8")
+    cs = (SRC / "launcher" / "YuinaVrcTools.cs").read_text(encoding="utf-8")
     assert all(f'#define Name "{n}"' in iss and f'"{n}"' in cs for n in APP_NAMES)
-    assert (PROTOTYPE / "installer" / DEV_MARK).exists()
+    assert (SRC / "installer" / DEV_MARK).exists()
     assert f'Source: "{DEV_MARK}"' in iss and f'"{DEV_MARK}"' in cs

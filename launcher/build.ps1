@@ -1,5 +1,5 @@
 # 起動用の exe をビルドする(doc_v2/build/01_packaging.md §6)
-#   powershell -File prototype\launcher\build.ps1 [-Out <出力先の exe>]
+#   powershell -File src\launcher\build.ps1 [-Out <出力先の exe>]
 param([string]$Out = (Join-Path $PSScriptRoot '..\..\dist\YuinaVrcTools.exe'))
 $ErrorActionPreference = 'Stop'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

@@ -1,4 +1,5 @@
 """配布の状況早見表(doc_v2/build/05_distribution.md §5.4)。"""
+import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -54,3 +55,29 @@ def test_warnings():
     for part in ("40 日前", "`video` は安定版に載っている", "開発版の本体(0.2.5)が、先行版(0.3.0)より古い", "番号は 0.3.0 のまま",
                  "`new` が `distribution.toml` に無い"):
         assert part in text
+
+
+def test_changed_follows_the_renamed_source_folder(tmp_path, monkeypatch):
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    for p in ("a", "b"):
+        (tmp_path / "prototype" / p).mkdir(parents=True)
+        (tmp_path / "prototype" / p / "x.py").write_text(p)
+    git("add", "-A")
+    git("commit", "-qm", "1")
+    git("tag", "v1")
+    git("mv", "prototype", "src")
+    git("commit", "-qm", "2")
+    monkeypatch.setattr(status, "ROOT", tmp_path)
+    assert status.changed("v0", "a") is None
+    assert status.changed("v1", "a", "b") is False           # 名前が変わっただけ
+    (tmp_path / "src" / "b" / "x.py").write_text("new")
+    assert status.changed("v1", "a") is False
+    assert status.changed("v1", "b") is True                 # コミット前
+    git("commit", "-qam", "3")
+    assert status.changed("v1", "b") is True
+    git("tag", "v2")
+    assert status.changed("v2", "a", "b") is False

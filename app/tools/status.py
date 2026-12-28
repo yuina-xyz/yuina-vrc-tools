@@ -1,7 +1,7 @@
 """配布の状況早見表 doc_v2\\STATUS.md を作る(doc_v2/build/05_distribution.md §5.4)。
 
-    python prototype\\app\\tools\\status.py                 # 公開中の更新情報から作る
-    python prototype\\app\\tools\\status.py --site <フォルダ>   # プッシュする前の GitHub Pages のフォルダから作る
+    python src\\app\\tools\\status.py                 # 公開中の更新情報から作る
+    python src\\app\\tools\\status.py --site <フォルダ>   # プッシュする前の GitHub Pages のフォルダから作る
 
 どの系統でどの版が動くかは、更新情報(フィード)と、それが指すコードの zip から読む。
 手元の版と、公開した後に変わったかは、ソースと Git のタグから読む。表を手で直さない。
@@ -32,7 +32,8 @@ from core.update_rules import DEV_CHANNEL, Feed, newer, parse_version, read_feed
 ROOT = APP.parent.parent
 OUT = ROOT / "doc_v2" / "STATUS.md"
 CHANNELS = (("stable", "安定版"), ("preview", "先行版"), (DEV_CHANNEL, "開発版"))
-CORE_PATHS = ("prototype/app/core", "prototype/launcher", "prototype/installer")
+SRC_NAME, OLD_SRC_NAME = "src", "prototype"            # v0.2.1 までのタグは、ソースのフォルダが古い名前
+CORE_PATHS = ("app/core", "launcher", "installer")     # ソースのフォルダからの相対
 AGE_NOTICE = 35             # .github/check_feed_age.py と同じ
 NO_EXPIRY = "0.1.1"         # この版までの本体には、期限の仕組みが無い
 
@@ -67,15 +68,21 @@ def bundled(feed: Feed, site: Path | None) -> dict[str, str]:
 
 
 def changed(tag: str, *paths: str) -> bool | None:
-    """タグの後に変わったか(コミット前の変更も含む)。タグが無ければ None。"""
+    """タグの後に変わったか(コミット前の変更も含む)。タグが無ければ None。paths はソースのフォルダからの相対。
+
+    フォルダの名前が変わっても比べられるように、パスの差分ではなく中身(tree)の番号を比べる。"""
     def git(*a):
-        return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True).returncode
-    if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}"):
+        return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True)
+
+    def tree(rev: str, name: str, path: str) -> str:
+        return git("rev-parse", "-q", "--verify", f"{rev}:{name}/{path}").stdout.strip()
+
+    if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}").returncode:
         return None
-    code = git("diff", "--quiet", tag, "--", *paths)
+    code = git("diff", "--quiet", "HEAD", "--", *(f"{SRC_NAME}/{p}" for p in paths)).returncode
     if code not in (0, 1):
-        raise SystemExit(f"git diff {tag} に失敗した")
-    return code == 1
+        raise SystemExit("git diff に失敗した")
+    return code == 1 or any((tree(tag, SRC_NAME, p) or tree(tag, OLD_SRC_NAME, p)) != tree("HEAD", SRC_NAME, p) for p in paths)
 
 
 # ---- 判定(通信もファイルも使わない) -------------------------------------------
@@ -182,9 +189,9 @@ def render(feeds: dict, bundles: dict, dist: dict, core: str, core_changed: bool
                      source_state(version, published, is_changed) if pid in local else "**ソースが無い**"])
     return "\n".join([
         "# 配布の状況早見表", "",
-        "**自動で作ったもの。手で直さない。** 作り直すには `python prototype\\app\\tools\\status.py` を実行する。", "",
+        "**自動で作ったもの。手で直さない。** 作り直すには `python src\\app\\tools\\status.py` を実行する。", "",
         f"- 作った日時: {now:%Y-%m-%d %H:%M}(これより後の公開や変更は入っていない)",
-        f"- 読んだもの: {source}、`prototype\\app\\distribution.toml`、手元のソースと Git のタグ", "",
+        f"- 読んだもの: {source}、`src\\app\\distribution.toml`、手元のソースと Git のタグ", "",
         "## 気をつけること", "", *([f"- {n}" for n in notes] or ["無し"]), "",
         "## 本体", "",
         *table(["", *names], [
@@ -222,7 +229,7 @@ def main() -> int:
         pid, version = plugin["id"], plugin["version"]
         is_changed = None
         if any(t.get(pid) == version for t in tools.values()):
-            path = f"prototype/app/plugins/{pid}"
+            path = f"app/plugins/{pid}"
             is_changed = changed(f"tool-{pid}-v{version}", path)
             if is_changed is None:              # 本体と一緒に出しただけなら、自分のタグは無い
                 host = next(feeds[c].core.version for c in tools if tools[c].get(pid) == version)

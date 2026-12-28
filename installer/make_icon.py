@@ -1,6 +1,6 @@
 """アイコンを描いて app\\core\\data\\ の icon.ico と icon-dev.ico(開発用のアプリ)に書く。形を変えるときだけ動かす。
 
-    python prototype\\installer\\make_icon.py
+    python src\\installer\\make_icon.py
 
 Yuina の Y の字で、3つのツールが1か所につながる形。色は本体の配色(core\\ui\\tokens.py のダーク)に合わせる。
 """

@@ -1,5 +1,5 @@
 # 開発 PC のグローバル Python に入れるもの(詳細は doc_v2/build/04_dev_environment.md)
-#   python -m pip install -r prototype\requirements-dev.txt
+#   python -m pip install -r src\requirements-dev.txt
 # プラグインの依存は各プラグインの venv に本体が入れる。ここに書くのは、
 # 本体・テスト・ツールをグローバル Python から動かすぶんだけ。
 # 版は core・各プラグインの requirements.txt とそろえる(tests\test_deps.py がずれを検出する)。
@@ -32,7 +32,7 @@ starlette>=0.39
 uvicorn
 httpx
 
-# --- 静的解析(python -m ruff check prototype) ---
+# --- 静的解析(python -m ruff check src) ---
 ruff==0.17.8
 
 # --- デバッグ・品質(任意) ---

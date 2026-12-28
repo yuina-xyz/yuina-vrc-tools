@@ -1,23 +1,23 @@
 """更新情報(フィード)を作って署名する(doc_v2/build/06_update_feed.md、手順は 05_distribution.md §5)。
 
 鍵を作る(1回だけ)。公開鍵は core\\data\\update_keys.json へ書き、秘密鍵はパスフレーズ付きで --out へ書く:
-    python prototype\\app\\tools\\publish_feed.py keygen k1 --out D:\\keys\\k1.pem
+    python src\\app\\tools\\publish_feed.py keygen k1 --out D:\\keys\\k1.pem
 
 秘密鍵(控えから取り出したものなど)が開けて、登録した公開鍵と対になっているかを確かめる。鍵の中身は表示しない:
-    python prototype\\app\\tools\\publish_feed.py checkkey k1 --key-file D:\\keys\\k1.pem
+    python src\\app\\tools\\publish_feed.py checkkey k1 --key-file D:\\keys\\k1.pem
 
 フィードを作る。GitHub で公開したリリースの実物を取得し、大きさとハッシュを計算して <site>\\feed\\v1\\<系統>.json へ書く:
-    python prototype\\app\\tools\\publish_feed.py make preview --site <GitHub Pages のフォルダ> --key-file D:\\keys\\k1.pem ^
+    python src\\app\\tools\\publish_feed.py make preview --site <GitHub Pages のフォルダ> --key-file D:\\keys\\k1.pem ^
         --core 0.2.0 --notes notes.json --tool heart_rate=0.2.1
 
 昇格(ほかの系統に載っている本体・ツールをそのまま載せる):
-    python prototype\\app\\tools\\publish_feed.py make stable --from preview --site ... --key-file ...
+    python src\\app\\tools\\publish_feed.py make stable --from preview --site ... --key-file ...
 
 開発用のアプリへ出す。手元で作った zip(build.py --dev)を <site> へ写し、そのアドレスを載せる:
-    python prototype\\app\\tools\\publish_feed.py make dev-app --zip dist\\YuinaVrcTools-Dev-code.zip --notes ... --site ... --key-file ...
+    python src\\app\\tools\\publish_feed.py make dev-app --zip dist\\YuinaVrcTools-Dev-code.zip --notes ... --site ... --key-file ...
 
 中身を変えずに、すべての系統の日付を新しくする。新しい版が無い月も、期限(16_updater.md §5.1)のために行う:
-    python prototype\\app\\tools\\publish_feed.py refresh --site ... --key-file ...
+    python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ...
 
 notes.json は {"core": {"en-GB": "…", "ja": "…"}, "heart_rate": {…}}。--news / --blocked は、その項目を丸ごと置き換える JSON の配列。
 GitHub Pages へのコミットとプッシュは行わない。差分を見てから手で行う。

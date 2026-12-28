@@ -17,10 +17,10 @@
 **ここだけを直して、配り直す。** 各プラグインの中のコピーを直接書き換えないこと。
 
 ```powershell
-python prototype\app\tools\sync_shared.py          # 全プラグインへ配り直す
-python prototype\app\tools\sync_shared.py --check  # ずれていないか確かめるだけ(直さない)
+python src\app\tools\sync_shared.py          # 全プラグインへ配り直す
+python src\app\tools\sync_shared.py --check  # ずれていないか確かめるだけ(直さない)
 ```
 
-`python -m pytest prototype\app\tests\test_shared_files.py` がずれを検出する。
+`python -m pytest src\app\tests\test_shared_files.py` がずれを検出する。
 
 このフォルダは `_` で始まるので、本体のプラグイン走査からも標準プラグインの配置からも外れる。

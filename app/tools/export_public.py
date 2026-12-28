@@ -1,12 +1,12 @@
 """公開用のリポジトリへ、公開してよいものだけを書き出す(doc_v2/build/05_distribution.md §2)。
 
-    python prototype\\app\\tools\\export_public.py --out <公開用のリポジトリ>
-    python prototype\\app\\tools\\export_public.py --accept               公開するファイルの一覧を今の状態に合わせる
-    python prototype\\app\\tools\\export_public.py --draft <空のフォルダ>  問題があっても書き出して中身を見る
-    python prototype\\app\\tools\\export_public.py --site <Pages のフォルダ>   ダウンロードページ(prototype\\site\\)を写す
+    python src\\app\\tools\\export_public.py --out <公開用のリポジトリ>
+    python src\\app\\tools\\export_public.py --accept               公開するファイルの一覧を今の状態に合わせる
+    python src\\app\\tools\\export_public.py --draft <空のフォルダ>  問題があっても書き出して中身を見る
+    python src\\app\\tools\\export_public.py --site <Pages のフォルダ>   ダウンロードページ(src\\site\\)を写す
 
-- `prototype\\` の中身が公開側の一番上になる。`prototype\\public\\` の中身も一番上へ重ねる。
-- 書き出すのは `prototype\\public_files.txt` に載っているファイルだけ。範囲の中に載っていないものがあれば止まる。
+- `src\\` の中身が公開側の一番上になる。`src\\public\\` の中身も一番上へ重ねる。
+- 書き出すのは `src\\public_files.txt` に載っているファイルだけ。範囲の中に載っていないものがあれば止まる。
 - コミット済みの中身を使う(--draft だけは git add した中身)。コミットとプッシュは行わない。差分を見てから手で行う。
 - Pages のフォルダは、公開用のリポジトリの gh-pages ブランチを取り出したもの。更新情報(`feed\\`)には触れない。
 """
@@ -21,14 +21,14 @@ import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
 
-PROTOTYPE = Path(__file__).resolve().parents[2]
-LIST = PROTOTYPE / "public_files.txt"
+SRC = Path(__file__).resolve().parents[2]
+LIST = SRC / "public_files.txt"
 PUBLIC_REPO = "yuina-xyz/yuina-vrc-tools"
 PAGES_BRANCH = "gh-pages"
 FEED = "feed/"                                           # publish_feed.py が書く場所
 LICENSE = "installer/licenses/GPL-3.0.txt"
 
-# 公開する範囲(prototype\ からの相対)。配るツールは distribution.toml から足す
+# 公開する範囲(src\ からの相対)。配るツールは distribution.toml から足す
 SCOPE = ("app/core/*", "app/tools/*", "app/tests/*", "app/plugins/_shared/*", "app/distribution.toml", "app/version.json",
          "installer/*", "launcher/*", "public/*", "build.ps1", "requirements-dev.txt", "ruff.toml")
 
@@ -145,8 +145,8 @@ def main() -> int:
     g.add_argument("--accept", action="store_true")
     a = ap.parse_args()
     try:
-        dist = tomllib.loads((PROTOTYPE / "app" / "distribution.toml").read_text(encoding="utf-8"))
-        tracked = git(PROTOTYPE, "ls-files", "-z").decode("utf-8").split("\0")
+        dist = tomllib.loads((SRC / "app" / "distribution.toml").read_text(encoding="utf-8"))
+        tracked = git(SRC, "ls-files", "-z").decode("utf-8").split("\0")
         scope = in_scope([f for f in tracked if f], dist)
         listed = LIST.read_text(encoding="utf-8").splitlines() if LIST.exists() else []
         if a.accept:
@@ -155,18 +155,18 @@ def main() -> int:
             LIST.write_text("\n".join(scope) + "\n", encoding="utf-8", newline="\n")
             print(f"{LIST.name}: {len(scope)} ファイル。差分を確かめてからコミットしてください。")
             return 0
-        if not a.draft and git(PROTOTYPE, "status", "--porcelain", "--", ".").strip():
+        if not a.draft and git(SRC, "status", "--porcelain", "--", ".").strip():
             raise ExportError("開発側にコミットしていない変更がある")
         if a.site:
             names = [f.removeprefix("site/") for f in tracked if f.startswith("site/")]
-            site = {n: git(PROTOTYPE, "show", f"HEAD:./site/{n}") for n in names}
+            site = {n: git(SRC, "show", f"HEAD:./site/{n}") for n in names}
             if found := [p for n, d in site.items() for p in content_problems(n, d)] + site_problems(site):
                 raise ExportError("公開できない:\n  - " + "\n  - ".join(found))
             out = a.site.resolve()
             check_target(out, PAGES_BRANCH)
             publish(out, site, keep=FEED)
             return 0
-        tree = build_tree(scope, lambda n: git(PROTOTYPE, "show", f"{'' if a.draft else 'HEAD'}:./{n}"))
+        tree = build_tree(scope, lambda n: git(SRC, "show", f"{'' if a.draft else 'HEAD'}:./{n}"))
         found = list_problems(scope, listed) + [p for n, d in tree.items() for p in content_problems(n, d)]
         if a.draft:
             if a.draft.exists() and any(a.draft.iterdir()):
