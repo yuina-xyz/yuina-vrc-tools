@@ -78,6 +78,7 @@ async function loadStrings() {
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll("[data-t]")) setLabel(e, t(e.dataset.t));
   renderUsage($("usage"), strings);
+  renderChanges($("changes"), strings);
   $("qr").setAttribute("aria-label", t("phone.qr_label"));
   buildAdjuster();
   if (form) buildSettings();

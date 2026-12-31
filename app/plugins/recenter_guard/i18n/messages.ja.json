@@ -42,6 +42,8 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインが使用している OSS とそのライセンス。\nこのほか、次のプロジェクトのソースコードを参考にしました(ソースコードは含んでいません)。\n・SlimeVR(MIT License または Apache License 2.0): HMD の姿勢を Raw 座標で扱う方法\n・OVR Advanced Settings(GNU General Public License v3.0): IVRChaperoneSetup でプレイスペースの原点を変える方法" },
   "usage.1.title": { "text": "正面リセット補償でできること" },
   "usage.1.body": { "text": "SteamVR で意図しない正面リセット(リセンター)が起きたときに、リセット前の向き・位置・高さへ自動で戻すツールです。Quest を Virtual Desktop 経由で SteamVR に繋いでいるときに、勝手に正面がずれるのを防ぎます。\n・SteamVR が必要です。SteamVR が起動していなければ、起動するまで待ちます(このツールが SteamVR を起動することはありません)。\n・リセットの合図(SteamVR のイベント)が来たときだけ戻します。OVR Advanced Settings でのプレイスペースの移動のように、合図を伴わない変更はそのまま受け入れます。" },

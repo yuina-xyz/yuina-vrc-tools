@@ -2,7 +2,7 @@
 id          = "recenter_guard"
 name        = "Recentre Guard"
 name_i18n   = { ja = "正面リセット補償" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Detects unintended recentres in SteamVR and restores the previous heading, position and height."
 description_i18n = { ja = "SteamVRで意図しない正面リセットを検出し、リセット前の向き・位置・高さへ戻す" }

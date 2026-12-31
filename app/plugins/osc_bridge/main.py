@@ -22,7 +22,7 @@ from pythonosc.osc_packet import OscPacket, ParseError
 from launcher_client import Catalog, Launcher, WebServer
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 DEFAULT_CONFIG = {"recv_port": 9001, "send_port": 9000}
 SEND_HOST = "127.0.0.1"
 TOPIC_PREFIX = b"osc.out.vrc"

@@ -46,6 +46,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and its licence." },
   "usage.1.title": { "text": "What OSC Forwarder does" },
   "usage.1.body": { "text": "VRChat's OSC ports are taken by OSC Bridge, so other OSC apps (heart-rate monitors, face tracking and so on) cannot talk to VRChat directly. This tool passes OSC between them.\n・Inputs: pass OSC sent by other apps on to VRChat.\n・Destinations: pass OSC from VRChat on to other apps.\nAdd as many inputs and destinations as you need. OSC Bridge must be running." },

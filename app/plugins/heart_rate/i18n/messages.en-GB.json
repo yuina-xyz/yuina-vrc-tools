@@ -62,6 +62,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and their licences." },
   "usage.1.title": { "text": "What Bluetooth Heart Rate does" },
   "usage.1.body": { "text": "A tool that receives the heart rate from a Bluetooth monitor and sends it to your VRChat avatar as an integer (Int).\n・By default it sends to /avatar/parameters/VRCOSC/Heartrate/Value (change it in Settings).\n・Any device with the standard Heart Rate Service works. No pairing is needed.\n・Several devices can be registered; one working device is chosen automatically.\nOSC Bridge must be running." },

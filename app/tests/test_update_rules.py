@@ -51,6 +51,17 @@ def test_signature():
             verify(bad, keys)
 
 
+def test_dev_key_is_only_for_the_dev_app():
+    d1 = Ed25519PrivateKey.generate()
+    keys = {"d1": public(d1)}
+    assert verify(envelope(feed_dict(channel=DEV_CHANNEL), d1, "d1"), keys)["serial"] == 5
+    for channel in ("stable", "preview", "dev", None):      # 漏れても、通常版には何も配れない
+        with pytest.raises(FeedError):
+            verify(envelope(feed_dict(channel=channel), d1, "d1"), keys)
+    with pytest.raises(FeedError):                          # 開発版の更新情報だと偽っても、通常版は読まない
+        read_feed(verify(envelope(feed_dict(channel=DEV_CHANNEL), d1, "d1"), keys), "stable")
+
+
 def test_read_feed_rejects_unusable_content():
     assert read_feed(feed_dict(future="ignored"), "stable", 5).serial == 5
     with pytest.raises(FeedError) as e:

@@ -2,7 +2,7 @@
 id          = "mixer"
 name        = "Mixer"
 name_i18n   = { ja = "ミキサー" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Wires the values tools put out to the input ports of other tools, combining several sources where needed. Analogue and digital are on separate tabs."
 description_i18n = { ja = "ツールが出す値を別のツールの入力口へ繋ぎ、必要なら複数を合成する。アナログとデジタルをタブで切り替える" }

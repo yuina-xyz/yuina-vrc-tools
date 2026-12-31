@@ -6,20 +6,24 @@
 秘密鍵(控えから取り出したものなど)が開けて、登録した公開鍵と対になっているかを確かめる。鍵の中身は表示しない:
     python src\\app\\tools\\publish_feed.py checkkey k1 --key-file D:\\keys\\k1.pem
 
+開発版だけに使う鍵 d1。keygen で作った PC には、そのまま保存される(Windows の暗号化)。ほかの PC では、控えから1回だけ取り込む:
+    python src\\app\\tools\\publish_feed.py keygen d1 --out D:\\keys\\d1.pem
+    python src\\app\\tools\\publish_feed.py importkey d1 --key-file D:\\keys\\d1.pem
+
 フィードを作る。GitHub で公開したリリースの実物を取得し、大きさとハッシュを計算して <site>\\feed\\v1\\<系統>.json へ書く:
     python src\\app\\tools\\publish_feed.py make preview --site <GitHub Pages のフォルダ> --key-file D:\\keys\\k1.pem ^
-        --core 0.2.0 --notes notes.json --tool heart_rate=0.2.1
+        --core 0.2.0 --tool heart_rate=0.2.1
 
 昇格(ほかの系統に載っている本体・ツールをそのまま載せる):
     python src\\app\\tools\\publish_feed.py make stable --from preview --site ... --key-file ...
 
-開発用のアプリへ出す。手元で作った zip(build.py --dev)を <site> へ写し、そのアドレスを載せる:
-    python src\\app\\tools\\publish_feed.py make dev-app --zip dist\\YuinaVrcTools-Dev-code.zip --notes ... --site ... --key-file ...
+開発用のアプリへ出す。手元で作った zip(build.py --dev)を <site> へ写し、そのアドレスを載せる。ふだんは release_dev.py が呼ぶ:
+    python src\\app\\tools\\publish_feed.py make dev-app --zip dist\\YuinaVrcTools-Dev-code.zip --site ... --key d1
 
 中身を変えずに、すべての系統の日付を新しくする。新しい版が無い月も、期限(16_updater.md §5.1)のために行う:
     python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ...
 
-notes.json は {"core": {"en-GB": "…", "ja": "…"}, "heart_rate": {…}}。--news / --blocked は、その項目を丸ごと置き換える JSON の配列。
+変更点の文は、zip に入っている更新履歴(changes.json)から、その版のものを取る。--news / --blocked は、その項目を丸ごと置き換える JSON の配列。
 GitHub Pages へのコミットとプッシュは行わない。差分を見てから手で行う。
 """
 
@@ -40,14 +44,20 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP))
+sys.path.insert(0, str(APP / "tools"))
 
+import key_store  # noqa: E402
+
+from core import changes  # noqa: E402
 from core.manifest import SUPPORTED_API  # noqa: E402
-from core.update_rules import (CHANNELS, DEV_CHANNEL, FORMAT, STOP_DAYS_MIN, FeedError, newer, parse_version, read_feed,  # noqa: E402
-                               verify)
+from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, STOP_DAYS_MIN, FeedError, newer,  # noqa: E402
+                               parse_version, read_feed, verify)
 
 RELEASES = "https://github.com/yuina-xyz/yuina-vrc-tools/releases/download"
 KEYS_FILE = APP / "core" / "data" / "update_keys.json"
 LANGS = ("en-GB", "ja")
+CORE_CHANGES = "core/data/changes.json"
+KEYS_IN_ZIP = "core/data/update_keys.json"
 LEGACY = "dev"                       # 0.1.1 で開発者版を選んだ人だけが読む。安定版の写しにする
 ALL = (*CHANNELS, LEGACY)
 PAGES = "https://yuina-xyz.github.io/yuina-vrc-tools"
@@ -79,26 +89,36 @@ def package(url: str, data: bytes) -> dict:
 
 
 # ---- 中身を作る ---------------------------------------------------------------
-def core_entry(version: str, notes: dict, get=download) -> dict:
+def notes_in(z: zipfile.ZipFile, name: str, version: str) -> dict:
+    """zip の中の更新履歴から、その版の文を取る。"""
+    notes = changes.notes_of(changes.parse(z.read(name)) if name in z.namelist() else [], version)
+    if not notes:
+        raise PublishError(f"zip の {name} に {version} の変更点が無い")
+    return notes
+
+
+def core_entry(version: str, get=download) -> dict:
     code_url, setup_url = f"{RELEASES}/v{version}/YuinaVrcTools-code.zip", f"{RELEASES}/v{version}/YuinaVrcTools-setup.exe"
     code, setup = get(code_url), get(setup_url)
     with zipfile.ZipFile(io.BytesIO(code)) as z:
         info = json.loads(z.read("version.json"))
-    if info.get("version") != version:
-        raise PublishError(f"コードの zip の版が {info.get('version')} で、{version} ではない")
+        if info.get("version") != version:
+            raise PublishError(f"コードの zip の版が {info.get('version')} で、{version} ではない")
+        notes = notes_in(z, CORE_CHANGES, version)
     if not info.get("base"):
         raise PublishError("コードの zip の version.json に土台の番号(base)が無い")
     return {"version": version, "base": info["base"], "code": package(code_url, code),
             "installer": package(setup_url, setup), "notes": notes}
 
 
-def dev_entry(data: bytes, notes: dict) -> dict:
+def dev_entry(data: bytes) -> dict:
     """開発用のアプリの更新。zip は手元のもので、インストーラーは公開側に置かない(05_distribution.md §3.1)。"""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         info = json.loads(z.read("version.json"))
         if not any(n.startswith("plugins_bundled/") for n in z.namelist()):
             raise PublishError("本体のコードの zip ではない")
-    version, commit = str(info.get("version")), str(info.get("commit") or "")
+        version, commit = str(info.get("version")), str(info.get("commit") or "")
+        notes = notes_in(z, CORE_CHANGES, version)
     if parse_version(version) is None or not info.get("base"):
         raise PublishError("zip の version.json に、版か土台の番号が無い")
     if not info.get("dev"):
@@ -113,13 +133,14 @@ def dev_zip_name(version: str) -> str:
     return f"YuinaVrcTools-Dev-code-{version}.zip"
 
 
-def tool_entry(pid: str, version: str, min_core: str, notes: dict, get=download) -> dict:
+def tool_entry(pid: str, version: str, min_core: str, get=download) -> dict:
     url = f"{RELEASES}/tool-{pid}-v{version}/{pid}-{version}.zip"
     data = get(url)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         plugin = tomllib.loads(z.read("plugin.toml").decode("utf-8"))["plugin"]
-    if plugin.get("id") != pid or plugin.get("version") != version:
-        raise PublishError(f"{url} の plugin.toml は {plugin.get('id')} {plugin.get('version')}")
+        if plugin.get("id") != pid or plugin.get("version") != version:
+            raise PublishError(f"{url} の plugin.toml は {plugin.get('id')} {plugin.get('version')}")
+        notes = notes_in(z, "changes.json", version)
 
     def texts(key):
         return {"en-GB": plugin.get(key, ""), **plugin.get(f"{key}_i18n", {})}
@@ -199,14 +220,17 @@ def load_private(path: Path, passphrase: str):
         raise PublishError(f"秘密鍵を読めない(パスフレーズ違いなど): {e}") from e
 
 
-def keygen(name: str, out: Path, passphrase: str, keys_file: Path = KEYS_FILE) -> None:
+def keygen(name: str, out: Path, passphrase: str, keys_file: Path = KEYS_FILE, replace: bool = False):
+    """秘密鍵を out へ書き、公開鍵を登録する。作った鍵を返す。"""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import (BestAvailableEncryption, Encoding, PrivateFormat,
                                                               PublicFormat)
     keys = json.loads(keys_file.read_text(encoding="utf-8"))
     if name not in keys:
         raise PublishError(f"鍵の名前は {' / '.join(keys)} のどれか")
-    if keys[name]:
+    if replace and name not in DEV_KEYS:
+        raise PublishError(f"{name} は替えられない。替えると、配った本体に更新が届かなくなる")
+    if keys[name] and not replace:
         raise PublishError(f"{name} の公開鍵はもう {keys_file.name} にある。配ったあとで替えると更新が届かなくなる")
     if not passphrase:
         raise PublishError("パスフレーズを空にしない")
@@ -216,6 +240,7 @@ def keygen(name: str, out: Path, passphrase: str, keys_file: Path = KEYS_FILE) -
         f.write(pem)
     keys[name] = base64.b64encode(key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
     keys_file.write_text(json.dumps(keys, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return key
 
 
 def check_key(name: str, private_key, keys: dict) -> None:
@@ -223,6 +248,33 @@ def check_key(name: str, private_key, keys: dict) -> None:
     public = base64.b64encode(private_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
     if public != keys.get(name):
         raise PublishError(f"開けたが、登録してある {name} の公開鍵と対になっていない")
+
+
+def signing_key(a):
+    """署名に使う秘密鍵。開発版の鍵はこの PC に保存したものを使い、ほかはファイルとパスフレーズで開く。"""
+    if a.key_file is None:
+        if a.key not in DEV_KEYS:
+            raise PublishError(f"{a.key} には --key-file が要る")
+        return key_store.load(a.key)
+    return load_private(Path(a.key_file), getpass.getpass("パスフレーズ: "))
+
+
+def knows_key(data: bytes, name: str, keys: dict) -> bool:
+    """そのコードの zip の本体が、この鍵の署名を受け付けるか。"""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return KEYS_IN_ZIP in z.namelist() and json.loads(z.read(KEYS_IN_ZIP)).get(name) == keys.get(name)
+
+
+def dev_key_problem(name: str, folder: Path, old: dict | None, new_zip: bytes | None, keys: dict) -> str:
+    """開発版の鍵で署名してはいけない理由。今出ている版が鍵を知らないと、協力者に更新が届かなくなる。"""
+    if name not in DEV_KEYS or old is None:
+        return ""
+    now = folder / DEV_CHANNEL / dev_zip_name(old["core"]["version"])
+    if not now.exists() or not knows_key(now.read_bytes(), name, keys):
+        return f"今出ている {old['core']['version']} は {name} を知らないので、更新が届かなくなる。この回は k1 で署名する"
+    if new_zip is not None and not knows_key(new_zip, name, keys):
+        return f"出そうとしている zip に {name} の公開鍵が入っていない"
+    return ""
 
 
 # ---- コマンド -----------------------------------------------------------------
@@ -260,7 +312,6 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     folder = Path(a.site) / "feed" / "v1"
     current = _current(folder, keys)
     old, dist = current.get(a.channel), distribution()
-    notes = _json(a.notes) if a.notes else {}
     new = {"format": FORMAT, "channel": a.channel, "serial": (old["serial"] if old else 0) + 1,
            "published_at": _now(),
            "core": old["core"] if old else None, "blocked": old.get("blocked", []) if old else [],
@@ -280,10 +331,12 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         moved = [t for t in src.get("tools", []) if allowed(dist, t["id"], a.channel)]
         new["tools"] = [t for t in new["tools"] if t["id"] not in {x["id"] for x in moved}] + moved
     if a.core:
-        new["core"] = core_entry(a.core, notes.get("core", {}), get)
+        new["core"] = core_entry(a.core, get)
     data = Path(a.zip).read_bytes() if a.zip else None
     if data is not None:
-        new["core"] = dev_entry(data, notes.get("core", {}))
+        new["core"] = dev_entry(data)
+    if problem := dev_key_problem(a.key, folder, old, data, keys) if a.channel == DEV_CHANNEL else "":
+        raise PublishError(problem)
     if new["core"] is None:
         raise PublishError("最初の1回は --core か --from で本体の版を指定する")
     if a.channel == DEV_CHANNEL:                         # 新しい版を入れない日数を、本体が数えるため(16_updater.md §5.1)
@@ -293,7 +346,7 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         new["releases"] = releases[-RELEASES_MAX:]
     for spec in a.tool:
         pid, _, version = spec.partition("=")
-        entry = tool_entry(pid, version, a.min_core or new["core"]["version"], notes.get(pid, {}), get)
+        entry = tool_entry(pid, version, a.min_core or new["core"]["version"], get)
         new["tools"] = [t for t in new["tools"] if t["id"] != pid] + [entry]
     new["tools"] = sorted((t for t in new["tools"] if t["id"] not in a.remove_tool), key=lambda t: t["id"])
     if a.news:
@@ -342,15 +395,19 @@ def main() -> int:
     k = sub.add_parser("keygen")
     k.add_argument("name")
     k.add_argument("--out", required=True)
+    k.add_argument("--replace", action="store_true", help="開発版の鍵を作り直す(漏れたとき)。次に出す版は k1 で署名する")
     c = sub.add_parser("checkkey")
-    c.add_argument("name", choices=("k1", "k2"))
-    c.add_argument("--key-file", required=True)
+    c.add_argument("name", choices=("k1", "k2", *DEV_KEYS))
+    c.add_argument("--key-file", help="省略できるのは、この PC に保存した開発版の鍵だけ")
+    i = sub.add_parser("importkey")
+    i.add_argument("name", choices=DEV_KEYS)
+    i.add_argument("--key-file", required=True)
     m = sub.add_parser("make")
     r = sub.add_parser("refresh")
     for p in (m, r):
         p.add_argument("--site", required=True)
         p.add_argument("--key", default="k1")
-        p.add_argument("--key-file", required=True)
+        p.add_argument("--key-file", help="開発版の鍵では要らない")
         p.add_argument("--warn-days", type=int, help="期限の警告までの日数。書かなければ、前のまま")
         p.add_argument("--stop-days", type=int, help="期限の停止までの日数")
     m.add_argument("channel", choices=ALL)
@@ -360,7 +417,6 @@ def main() -> int:
     m.add_argument("--tool", action="append", default=[], metavar="ID=版")
     m.add_argument("--min-core", help="--tool で載せるツールに必要な本体の版(省略時は、このフィードの本体の版)")
     m.add_argument("--remove-tool", action="append", default=[], metavar="ID")
-    m.add_argument("--notes")
     m.add_argument("--news")
     m.add_argument("--blocked")
     a = ap.parse_args()
@@ -369,17 +425,24 @@ def main() -> int:
             first = getpass.getpass("新しいパスフレーズ: ")
             if first != getpass.getpass("もう一度: "):
                 raise PublishError("パスフレーズが一致しない")
-            keygen(a.name, Path(a.out), first)
+            key = keygen(a.name, Path(a.out), first, replace=a.replace)
             print(f"秘密鍵: {a.out}\n公開鍵を {KEYS_FILE} に書きました")
+            if a.name in DEV_KEYS:
+                print(f"この PC に保存しました: {key_store.save(a.name, key)}\n"
+                      f"{a.out} は控えです。パスフレーズと一緒に KeePassXC へ入れてから、ファイルを消してください。")
             return 0
         keys = {k: v for k, v in _json(KEYS_FILE).items() if v}
-        if a.command == "checkkey":
-            check_key(a.name, load_private(Path(a.key_file), getpass.getpass("パスフレーズ: ")), keys)
+        if a.command in ("checkkey", "importkey"):
+            a.key = a.name
+            private = signing_key(a)
+            check_key(a.name, private, keys)
+            if a.command == "importkey":
+                print(f"この PC に保存しました: {key_store.save(a.name, private)}")
             print(f"問題ありません。開けて、登録してある {a.name} の公開鍵と対になっています。")
             return 0
-        private = load_private(Path(a.key_file), getpass.getpass("パスフレーズ: "))
+        private = signing_key(a)
         made = refresh(a, keys, private) if a.command == "refresh" else [make(a, keys, private)]
-    except (PublishError, FeedError, OSError, KeyError, ValueError) as e:
+    except (PublishError, key_store.KeyStoreError, FeedError, OSError, KeyError, ValueError) as e:
         print(f"中止しました: {e}", file=sys.stderr)
         return 1
     for new in made:

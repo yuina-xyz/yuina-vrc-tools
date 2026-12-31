@@ -2,7 +2,7 @@
 id          = "heart_rate"
 name        = "Bluetooth Heart Rate"
 name_i18n   = { ja = "Bluetooth Heart Rate", "en-GB-x-owo" = "Bwuetooth Heawt Wate" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Receives the heart rate from Bluetooth LE monitors and sends it to the VRChat avatar as an integer."
 description_i18n = { ja = "Bluetooth LEの心拍計から心拍数を受け取り、VRChatのアバターへ整数で送る" }

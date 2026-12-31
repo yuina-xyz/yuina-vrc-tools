@@ -17,6 +17,7 @@ from .manifest import ID_RE, api_supported
 FORMAT = 1
 DEV_CHANNEL = "dev-app"             # 開発用のアプリが読む系統。通常版は読まない(build/06_update_feed.md)
 CHANNELS = ("stable", "preview", DEV_CHANNEL)
+DEV_KEYS = ("d1",)                  # 開発用のアプリの更新情報だけに使える鍵。ほかの系統では、署名が合っていても受け付けない
 # 期限(16_updater.md §5.1)。警告と停止の日数は、フィードの expiry に書いてあればそちらを使う
 WARN_DAYS, STOP_DAYS = 120, 240
 STOP_DAYS_MIN = 60                  # 書き間違いで全員を止めないための下限
@@ -69,6 +70,8 @@ def verify(raw: bytes, keys: dict[str, str]) -> dict:
         raise FeedError(f"payload is not JSON: {e}") from e
     if not isinstance(data, dict):
         raise FeedError("payload is not an object")
+    if name in DEV_KEYS and data.get("channel") != DEV_CHANNEL:
+        raise FeedError(f"key {name!r} is only for {DEV_CHANNEL!r}")
     return data
 
 
@@ -256,7 +259,7 @@ class CorePlan:
 
 
 def plan_core(feed: Feed | None, version: str, base: str, status: dict) -> CorePlan:
-    """本体の更新があるか、大小どちらか、自動で進めてよいか。VRChat の起動中かどうかは呼ぶ側で見る。"""
+    """本体の更新があるか、大小どちらか、自動で進めてよいか。"""
     if feed is None or not newer(feed.core.version, version) or blocked_reason(feed, "core", feed.core.version) is not None:
         return CorePlan("none", False)
     kind = "small" if base and feed.core.base == base else "large"

@@ -780,6 +780,8 @@
   "info.version": {
     "text": "バージョン"
   },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": {
     "text": "このプラグインは GNU General Public License v2.0 以降で配布します。画面の取り込み(native\\wgc_pipe.dll)に OBS Studio(libobs)のコードを含むためです。原本は native\\ に同梱しています。FFmpeg は外部プログラムとして取得し、別のプロセスとして実行します(同梱していません)。配信用ブラウザは PC に入っている Microsoft Edge を使います。WebView2 で埋め込むときは、同梱の native\\WebView2Loader.dll(WebView2 SDK 1.0.3485.44・Microsoft が再配布を認めているもの)と、PC に入っている WebView2 ランタイムを使います。"
   },

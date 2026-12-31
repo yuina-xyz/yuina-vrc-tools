@@ -4,7 +4,7 @@
     python src\\app\\tools\\status.py --site <フォルダ>   # プッシュする前の GitHub Pages のフォルダから作る
 
 どの系統でどの版が動くかは、更新情報(フィード)と、それが指すコードの zip から読む。
-手元の版と、公開した後に変わったかは、ソースと Git のタグから読む。表を手で直さない。
+手元の版と、公開した後の変更は、ソースと Git のタグから読む。表を手で直さない。
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ CHANNELS = (("stable", "安定版"), ("preview", "先行版"), (DEV_CHANNEL, "�
 SRC_NAME, OLD_SRC_NAME = "src", "prototype"            # v0.2.1 までのタグは、ソースのフォルダが古い名前
 CORE_PATHS = ("app/core", "launcher", "installer")     # ソースのフォルダからの相対
 AGE_NOTICE = 35             # .github/check_feed_age.py と同じ
+CORE = "本体"
 NO_EXPIRY = "0.1.1"         # この版までの本体には、期限の仕組みが無い
 
 
@@ -67,22 +68,50 @@ def bundled(feed: Feed, site: Path | None) -> dict[str, str]:
     return {p["id"]: p["version"] for p in found}
 
 
+def git(*a) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True, encoding="utf-8")
+
+
+def has_tag(tag: str) -> bool:
+    return git("rev-parse", "-q", "--verify", f"refs/tags/{tag}").returncode == 0
+
+
+def tree(rev: str, path: str) -> str:
+    """中身の番号。ソースのフォルダの名前が変わっても比べられる。"""
+    return next((t for n in (SRC_NAME, OLD_SRC_NAME)
+                 if (t := git("rev-parse", "-q", "--verify", f"{rev}:{n}/{path}").stdout.strip())), "")
+
+
+def uncommitted(*paths: str) -> bool:
+    code = git("diff", "--quiet", "HEAD", "--", *(f"{SRC_NAME}/{p}" for p in paths)).returncode
+    if code not in (0, 1):
+        raise SystemExit("git diff に失敗した")
+    return code == 1
+
+
 def changed(tag: str, *paths: str) -> bool | None:
     """タグの後に変わったか(コミット前の変更も含む)。タグが無ければ None。paths はソースのフォルダからの相対。
 
     フォルダの名前が変わっても比べられるように、パスの差分ではなく中身(tree)の番号を比べる。"""
-    def git(*a):
-        return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True)
-
-    def tree(rev: str, name: str, path: str) -> str:
-        return git("rev-parse", "-q", "--verify", f"{rev}:{name}/{path}").stdout.strip()
-
-    if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}").returncode:
+    if not has_tag(tag):
         return None
-    code = git("diff", "--quiet", "HEAD", "--", *(f"{SRC_NAME}/{p}" for p in paths)).returncode
-    if code not in (0, 1):
-        raise SystemExit("git diff に失敗した")
-    return code == 1 or any((tree(tag, SRC_NAME, p) or tree(tag, OLD_SRC_NAME, p)) != tree("HEAD", SRC_NAME, p) for p in paths)
+    return uncommitted(*paths) or any(tree(tag, p) != tree("HEAD", p) for p in paths)
+
+
+def commits(tag: str, *paths: str) -> list[tuple[int, str, str]]:
+    """タグの後に paths の中身を変えたコミットの (時刻, 短い番号, 題名)。フォルダの名前を変えただけのものは除く。"""
+    names = [f"{n}/{p}" for n in (SRC_NAME, OLD_SRC_NAME) for p in paths]
+    r = git("log", "--no-merges", "--format=%ct%x09%h%x09%s", f"{tag}..HEAD", "--", *names)
+    if r.returncode:
+        raise SystemExit(f"git log に失敗した: {r.stderr.strip()}")
+    found = [(int(t), h, title) for t, h, title in (x.split("\t", 2) for x in r.stdout.splitlines())]
+    return [c for c in found if any(tree(c[1], p) != tree(f"{c[1]}^", p) for p in paths)]
+
+
+def published_tag(pid: str, version: str, tools: dict, feeds: dict) -> str:
+    """その版のツールを出したときのタグ。本体と一緒に出しただけなら、自分のタグは無い。"""
+    own = f"tool-{pid}-v{version}"
+    return own if has_tag(own) else f"v{next(feeds[c].core.version for c in tools if tools[c].get(pid) == version)}"
 
 
 # ---- 判定(通信もファイルも使わない) -------------------------------------------
@@ -147,14 +176,25 @@ def warnings(feeds: dict, tools: dict, dist: dict, core: str, core_changed: bool
     return out
 
 
+def merge_changes(found: dict[str, list[tuple[int, str, str]]]) -> list[tuple[int, str, str, list[str]]]:
+    """対象ごとのコミットを、コミットごとの (時刻, 番号, 題名, 対象) にまとめる。新しい順。"""
+    out: dict[str, tuple] = {}
+    for target, rows in found.items():
+        for when, commit, title in rows:
+            out.setdefault(commit, (when, commit, title, []))[3].append(target)
+    return sorted(out.values(), key=lambda r: r[0], reverse=True)
+
+
 # ---- 書く ---------------------------------------------------------------------
 def table(head: list[str], rows: list[list[str]]) -> list[str]:
     return ["| " + " | ".join(r) + " |" for r in (head, ["---"] * len(head), *rows)]
 
 
 def render(feeds: dict, bundles: dict, dist: dict, core: str, core_changed: bool | None,
-           local: dict[str, tuple[str, bool | None]], now: datetime, source: str) -> str:
-    """local は手元のツールの {id: (版, 公開後に変わったか)}。"""
+           local: dict[str, tuple[str, bool | None]], now: datetime, source: str,
+           found: dict[str, list[tuple[int, str, str]]] | None = None, dirty: list[str] | None = None) -> str:
+    """local は手元のツールの {id: (版, 公開後に変わったか)}。found は公開後のコミットを {対象: 一覧} で、
+    dirty はコミット前の変更がある対象を渡す。対象は "本体" かツールの id。"""
     tools = running(feeds, bundles)
 
     def day(feed, days=0):
@@ -187,6 +227,17 @@ def render(feeds: dict, bundles: dict, dist: dict, core: str, core_changed: bool
         published = [t[pid] for t in tools.values() if pid in t]
         rows.append([f"`{pid}`", kind(dist, pid), *(cell(pid, c) for c, _ in CHANNELS), version,
                      source_state(version, published, is_changed) if pid in local else "**ソースが無い**"])
+    every = {p for p in found or {} if p != CORE}
+
+    def targets(names):
+        """公開済みのツールすべてにかかるものは、1つにまとめる。"""
+        ids = [p for p in names if p != CORE]
+        label = [f"全ツール({len(every)}個)"] if len(every) > 1 and set(ids) == every else [f"`{p}`" for p in ids]
+        return " / ".join([CORE] * (CORE in names) + label)
+
+    listed = [["コミット前", "(まだコミットしていない変更)", targets(dirty)]] if dirty else []
+    listed += [[f"{datetime.fromtimestamp(t):%Y-%m-%d}", f"{title.replace('|', chr(92) + '|')}(`{commit}`)", targets(names)]
+               for t, commit, title, names in merge_changes(found or {})]
     return "\n".join([
         "# 配布の状況早見表", "",
         "**自動で作ったもの。手で直さない。** 作り直すには `python src\\app\\tools\\status.py` を実行する。", "",
@@ -201,6 +252,10 @@ def render(feeds: dict, bundles: dict, dist: dict, core: str, core_changed: bool
             row("使用停止にした版", blocked), row("更新情報の番号(serial)", lambda f: str(f.serial))]), "",
         f"手元のソース: **{core}**({source_state(core, cores, core_changed)})", "",
         "「動いている想定の版」は、更新を受け取り終えた人の版。まだ更新していない人は、これより古い。", "",
+        "## 公開後の変更", "",
+        "手元のソースにあり、まだどの系統にも出していないもの。本体・ツールごとに、最も新しい公開版と比べる。", "",
+        *(table(["日付", "変更", "対象"], listed) if listed else ["無し"]), "",
+        "公開した版の変更点は、本体は `src\\public\\CHANGELOG.md`、ツールは各フォルダの `changes.json` にある。", "",
         "## ツール", "",
         *table(["ツール", "扱い", *names, "手元", "手元の状態"], rows), "",
         "- **番号**: その系統で使える版。追加ツールは、通常版では「ツールを追加」から入れた人だけが使う。",
@@ -223,20 +278,27 @@ def main() -> int:
     dist, tools = distribution(), running(feeds, bundles)
     core = json.loads((APP / "version.json").read_text(encoding="utf-8"))["version"]
 
+    last = max((f.core.version for f in feeds.values() if f), key=parse_version)
+    scope = {CORE: CORE_PATHS}                  # 対象ごとの、ソースのフォルダからの相対パス
+    found = {CORE: commits(f"v{last}", *CORE_PATHS)} if has_tag(f"v{last}") else {}
     local = {}
     for f in sorted((APP / "plugins").glob("*/plugin.toml")):
         plugin = tomllib.loads(f.read_text(encoding="utf-8"))["plugin"]
         pid, version = plugin["id"], plugin["version"]
-        is_changed = None
-        if any(t.get(pid) == version for t in tools.values()):
-            path = f"app/plugins/{pid}"
-            is_changed = changed(f"tool-{pid}-v{version}", path)
-            if is_changed is None:              # 本体と一緒に出しただけなら、自分のタグは無い
-                host = next(feeds[c].core.version for c in tools if tools[c].get(pid) == version)
-                is_changed = changed(f"v{host}", path)
+        is_changed, path = None, f"app/plugins/{pid}"
+        published = [t[pid] for t in tools.values() if pid in t]
+        if published:
+            newest = max(published, key=parse_version)
+            tag = published_tag(pid, newest, tools, feeds)
+            if has_tag(tag):
+                scope[pid], found[pid] = (path,), commits(tag, path)
+            if version in published:
+                is_changed = changed(published_tag(pid, version, tools, feeds), path)
         local[pid] = (version, is_changed)
+    dirty = [target for target, paths in scope.items() if uncommitted(*paths)]
     source = "手元の GitHub Pages のフォルダの更新情報(**プッシュ前のことがある**)" if a.site else "公開中の更新情報"
-    text = render(feeds, bundles, dist, core, changed(f"v{core}", *CORE_PATHS), local, datetime.now(), source)
+    text = render(feeds, bundles, dist, core, changed(f"v{core}", *CORE_PATHS), local, datetime.now(), source,
+                  found, dirty)
     OUT.write_text(text, encoding="utf-8", newline="\n")
     print(f"書いた: {OUT}")
     return 0

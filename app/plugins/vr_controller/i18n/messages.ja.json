@@ -40,6 +40,8 @@
   "info.name": {"text": "名前"},
   "info.id": {"text": "ID"},
   "info.version": {"text": "バージョン"},
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": {"text": "このプラグインが使用している OSS とそのライセンス。"},
   "usage.1.title": {"text": "VRコントローラーでできること"},
   "usage.1.body": {"text": "SteamVR から手に持つコントローラー(Quest の Touch コントローラーなど)の入力を読み、ミキサーの結線元として出すツールです。\n・SteamVR が必要です。SteamVR が起動していなければ、起動するまで待ちます(このツールが SteamVR を起動することはありません)。\n・出す入力: 左右のトリガー・グリップ(0〜1)、スティックの X / Y(-1〜1)、スティックの押し込み、A / B / X / Y、左のメニューボタン。\n・右の Oculus ボタンは SteamVR が使うため出しません。\n・コントローラーの入力は VRChat にもそのまま届きます。このツールは入力を横取りしません。\n・どのボタンをどの出力に割り当てるかは、SteamVR の「設定 → コントローラー → バインドを管理」で「Yuina VRC tools - VRコントローラー」を選ぶと変えられます(このツールを起動している間だけ一覧に出ます)。"},

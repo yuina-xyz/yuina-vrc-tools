@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QProgressBar, QVBoxLayout
 from .. import APP_NAME, DEV
 from ..localization import Msg
 from ..update_rules import CorePlan, Expiry, Feed, FeedError, blocked_reason
-from ..updater import DOWNLOAD_PAGE, FEED_TIMEOUT_SEC, Cancelled, UpdateError, vrchat_running
+from ..updater import DOWNLOAD_PAGE, FEED_TIMEOUT_SEC, Cancelled, UpdateError
 from .widgets import button, label
 
 RETRY = 2                           # BlockedWindow で「もう一度確かめる」を押した(QDialog の 0・1 と重ならない値)
@@ -33,7 +33,6 @@ class Startup:
     found: dict = field(default_factory=dict)
     warning: Msg | None = None
     unsupported: bool = False
-    vrchat: bool = False
     deadline: float = 0.0
 
 
@@ -235,8 +234,7 @@ def core_stage(updater, i18n, tokens, log) -> Startup:
 
 def _update(updater, i18n, tokens, log, plan: CorePlan, out: Startup) -> None:
     """本体の自動更新。入れ替え役を起動したら out.exit を立てる。"""
-    out.vrchat = plan.kind != "none" and vrchat_running()
-    if not out.fetched or not plan.automatic or out.vrchat:
+    if not out.fetched or not plan.automatic:
         return
     if plan.kind == "large" and not updater.is_ready(plan):
         return                                          # 使っている間に裏で取る(§2.1)
@@ -255,7 +253,7 @@ def tool_stage(updater, i18n, tokens, log, startup: Startup) -> None:
     if not startup.fetched:
         return
     tools = updater.plan_tools(startup.feed)
-    if not tools or vrchat_running():
+    if not tools:
         return
     win = UpdateWindow(i18n, tokens, i18n.tr("ui.update_window_tools"))
     win.set_text("update.checking")

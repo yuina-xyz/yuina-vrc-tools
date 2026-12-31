@@ -57,6 +57,18 @@ def test_warnings():
         assert part in text
 
 
+def test_changes_after_release_are_grouped_by_commit():
+    a, b, c = (1_798_000_000, "aaa", "両方|直す"), (1_798_100_000, "bbb", "本体だけ"), (1_798_200_000, "ccc", "片方")
+    found = {status.CORE: [b, a], "mixer": [a], "heart": [c, a]}
+    text = status.render({"stable": None, "preview": None, "dev-app": None}, {}, DIST, "0.3.0", True, {}, NOW, "試験",
+                         found, ["heart"])
+    rows = text.split("## 公開後の変更")[1].split("## ツール")[0].splitlines()
+    rows = [r.split(" | ", 1)[1] for r in rows if r.startswith("| ")][2:]
+    assert rows == ["(まだコミットしていない変更) | `heart` |", "片方(`ccc`) | `heart` |", "本体だけ(`bbb`) | 本体 |",
+                    r"両方\|直す(`aaa`) | 本体 / 全ツール(2個) |"]
+    assert "\n無し\n" in make(None).split("## 公開後の変更")[1].split("## ツール")[0]
+
+
 def test_changed_follows_the_renamed_source_folder(tmp_path, monkeypatch):
     def git(*a):
         subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com",
@@ -77,7 +89,9 @@ def test_changed_follows_the_renamed_source_folder(tmp_path, monkeypatch):
     (tmp_path / "src" / "b" / "x.py").write_text("new")
     assert status.changed("v1", "a") is False
     assert status.changed("v1", "b") is True                 # コミット前
-    git("commit", "-qam", "3")
+    assert status.uncommitted("b") and not status.uncommitted("a")
+    git("commit", "-qam", "3つ目")
+    assert [c[2] for c in status.commits("v1", "b")] == ["3つ目"] and status.commits("v1", "a") == []
     assert status.changed("v1", "b") is True
     git("tag", "v2")
     assert status.changed("v2", "a", "b") is False

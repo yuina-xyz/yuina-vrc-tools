@@ -1,0 +1,32 @@
+[
+  {
+    "version": "0.2.3",
+    "en-GB": "An update for the development app.\n・The app and each tool now show their version history below the version information.\n・Updates are now downloaded in the background as soon as they are found, so there is less to wait for when you update.\n・Updates now also run while VRChat is running.",
+    "ja": "開発用のアプリの更新です。\n・本体と各ツールのバージョン情報の下に、更新履歴を出すようにしました。\n・見つかった更新を裏で先に取得し、更新するときの待ち時間を短くしました。\n・VRChat の起動中も更新するようにしました。"
+  },
+  {
+    "version": "0.2.2",
+    "en-GB": "An update for the development app. The internals of video streaming and image sharing were reorganised. Nothing changes in how you use them.",
+    "ja": "開発用のアプリの更新です。動画配信と画像共有の中の作りを整理しました。使い方と機能は変わりません。"
+  },
+  {
+    "version": "0.2.1",
+    "en-GB": "A fix for the development app. mpv, which video streaming needs, could not be downloaded and the tool did not start. This is fixed.",
+    "ja": "開発用のアプリの修正です。動画配信に使う mpv を取得できず、ツールが起動しないのを直しました。"
+  },
+  {
+    "version": "0.2.0",
+    "en-GB": "・If no new update information arrives for a long time, the app now tells you so that you do not keep using an old version. It warns you 120 days after the last update and stops working after 240 days. Updating, or installing with a new installer, makes it work again. It never stops while you are using it.\n・The developer channel was removed from \"Update channel\". If you had selected it, you are back on the stable channel. Your settings and tools stay as they are.\n・Tools still in development do not start in this app. If you add one, the list shows the reason.",
+    "ja": "・新しい更新情報が長く届かないと、古いまま使い続けないように知らせます。最後の更新から120日で警告を出し、240日で使えなくなります。更新するか、新しいインストーラーを入れれば、また使えます。使っている途中で止まることはありません。\n・「受け取る更新」から開発者版を無くしました。選んでいた場合は安定版に戻ります。設定とツールはそのまま残ります。\n・開発中のツールは、このアプリでは起動しません。置いた場合は、一覧に理由を表示します。"
+  },
+  {
+    "version": "0.1.1",
+    "en-GB": "A release to check that automatic updates arrive. It works the same as 0.1.0.",
+    "ja": "自動更新が届くことを確かめるための版です。機能は 0.1.0 と同じです。"
+  },
+  {
+    "version": "0.1.0",
+    "en-GB": "The first public release.",
+    "ja": "最初の公開版です。"
+  }
+]

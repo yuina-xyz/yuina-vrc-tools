@@ -144,6 +144,8 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインが使用している OSS とそのライセンス。" },
   "usage.1.title": { "text": "SlimeVR操作でできること" },
   "usage.1.body": { "text": "動作中の SlimeVR Server へ、公式GUIと同じ SolarXR プロトコルで繋いで操作するツールです。SlimeVR Server 本体は一切変更しません。\n・トラッカーの割り当ての組み合わせ(プロファイル)を、再起動なしで切り替えます。\n・ヨー・フル・マウンティングの各リセットを、全体でも、足だけのような部位指定でも実行します。\n・取り付け向きを、公式GUIの8方向より細かく微調整します。\n・以上をアバターのギミックから OSC で操作できます(VRを脱がずに切り替えられます)。" },

@@ -45,6 +45,8 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインが使用している OSS とそのライセンス。" },
   "usage.1.title": { "text": "キー出力でできること" },
   "usage.1.body": { "text": "ミキサーなどから届いた「押している / 離している」の信号を、実際のキーボード入力として送るツールです。\nここで登録したキーだけが、ミキサー(デジタル)の結線先に「キー出力 / 表示名」として並びます。\nキーは送り先ウィンドウ(既定は VRChat.exe)へ送ります。前面になければ前面にしてから送ります。" },

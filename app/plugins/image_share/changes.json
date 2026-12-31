@@ -1,0 +1,17 @@
+[
+  {
+    "version": "0.2.0",
+    "en-GB": "The version history is now shown below the version information.",
+    "ja": "バージョン情報の下に、更新履歴を出すようにしました。"
+  },
+  {
+    "version": "0.1.1",
+    "en-GB": "The internals were reorganised. Nothing changes in how you use the tool.",
+    "ja": "中の作りを整理しました。使い方と機能は変わりません。"
+  },
+  {
+    "version": "0.1.0",
+    "en-GB": "The first version.",
+    "ja": "最初の版です。"
+  }
+]

@@ -2,7 +2,7 @@
 id          = "hmd_battery"
 name        = "HMD Battery"
 name_i18n   = { ja = "HMDバッテリー", "en-GB-x-owo" = "HMD Battewy" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Reads the headset's battery level from SteamVR and notifies through XSOverlay while it keeps dropping."
 description_i18n = { ja = "SteamVRからHMDのバッテリー残量を読み、下がり続けているときにXSOverlayで通知する" }

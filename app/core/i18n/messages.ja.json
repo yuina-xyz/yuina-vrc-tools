@@ -608,6 +608,12 @@
   "ui.info_api": {
     "text": "プラグインAPI"
   },
+  "ui.info_changes": {
+    "text": "更新履歴"
+  },
+  "ui.info_changes_all": {
+    "text": "すべて表示(全{count}件)"
+  },
   "ui.info_oss": {
     "text": "本体が使用しているOSS"
   },
@@ -811,9 +817,6 @@
   },
   "update.tool_blocked": {
     "text": "重大な不具合があるため、更新するまで使えません"
-  },
-  "update.vrchat_running": {
-    "text": "VRChat の起動中です。通信が重くなることがあります"
   },
   "update.waiting_stable": {
     "text": "安定版が {version} になるまで今の版を使います"

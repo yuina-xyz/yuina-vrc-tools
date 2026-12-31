@@ -22,7 +22,7 @@ import forward_logic as F
 from launcher_client import Catalog, Launcher, WebServer
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 RX_PREFIX = "osc.out.vrc"
 TX_TOPIC = "osc.in.vrc"
 DEFAULT_BRIDGE_PORTS = (9001, 9000)

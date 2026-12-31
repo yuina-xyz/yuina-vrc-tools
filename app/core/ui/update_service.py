@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import threading
-import time
 from datetime import datetime
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -14,12 +13,11 @@ from PySide6.QtWidgets import QApplication
 
 from ..localization import Msg
 from ..update_rules import CorePlan, Expiry, Feed, FeedError, ToolRelease, blocked_reason, newer, usable
-from ..updater import Cancelled, UpdateError, vrchat_running
+from ..updater import Cancelled, UpdateError
 
 CHECK_MS = 6 * 60 * 60 * 1000
 FIRST_RETRY_MS = 60 * 1000          # 起動時に確認できなかったとき
-BACKGROUND_MS = 60 * 1000           # 裏の取得を始められるかを見る間隔(VRChat の終了を待つ)
-VRCHAT_POLL_SEC = 5
+BACKGROUND_MS = 60 * 1000           # 途中で止めた裏の取得を、再開できるかを見る間隔
 
 
 class UpdateService(QObject):
@@ -79,7 +77,7 @@ class UpdateService(QObject):
             return 0
         if self.plan.kind != "none":
             return 0 if self.updater.is_ready(self.plan) else self.plan.package.size
-        return sum(t.package.size for t in self.tools)
+        return sum(t.package.size for t in self.tools if not self.updater.tool_ready(t))
 
     def waiting_stable(self) -> str | None:
         """安定版が追いつくのを待っているか(系統を変えても版は下げない。§7)。"""
@@ -177,39 +175,47 @@ class UpdateService(QObject):
             self._maybe_background()
         threading.Thread(target=work, name="update-plan", daemon=True).start()
 
-    # ---- 大きい更新を裏で取る(§2.1) ----
+    # ---- 更新を裏で取る(§2.1) ----
     def _maybe_background(self) -> None:
-        plan = self.plan
-        if (not self.can_apply or plan.kind != "large" or not plan.automatic or self.busy or self._background_failed
-                or (self._background and self._background.is_alive()) or self.updater.is_ready(plan)):
+        """取得だけをしておく。展開と入れ替えは、押したときか次の起動で行う。"""
+        plan, tools, up = self.plan, list(self.tools), self.updater
+        if self.busy or self._background_failed or (self._background and self._background.is_alive()):
+            return
+        core = self.can_apply and plan.appliable and plan.automatic and not up.is_ready(plan)
+        jobs = [(plan.package, up.file_for(plan), plan.release.version)] if core else []
+        jobs += [(t.package, up.tool_file(t), None) for t in tools if not up.tool_ready(t)]
+        if not jobs:
             return
         self._stop_background.clear()
-        seen = [0.0]
-
-        def cancelled() -> bool:
-            if self._stop_background.is_set():
-                return True
-            if time.monotonic() - seen[0] >= VRCHAT_POLL_SEC:
-                seen[0] = time.monotonic()
-                return vrchat_running()
-            return False
 
         def work():
-            if cancelled():
-                return
             try:
-                self.updater.prune(plan)
-                self.updater.download(plan.package, self.updater.file_for(plan), None, cancelled)
-            except Cancelled:
-                return
-            except (UpdateError, OSError) as e:      # 知らせない。次の確認でまた試す
-                self.log.core("INFO", "update", f"background download failed: {e}")
-                self._post.emit(lambda: setattr(self, "_background_failed", True))
-                return
-            self.log.core("INFO", "update", f"downloaded {plan.release.version}; it will be installed on the next start")
-            self._post.emit(lambda: self.model.core_op(Msg.of("update.ready", version=plan.release.version)))
+                up.prune(plan, tools)
+            except OSError as e:                     # 消せなくても取得はできる
+                self.log.core("INFO", "update", f"could not remove old downloads: {e}")
+            for pkg, dest, version in jobs:
+                if self._stop_background.is_set():
+                    return
+                try:
+                    up.download(pkg, dest, None, self._stop_background.is_set)
+                except Cancelled:
+                    return
+                except (UpdateError, OSError) as e:  # 知らせない。次の確認でまた試す
+                    self.log.core("INFO", "update", f"background download failed: {e}")
+                    self._post.emit(lambda: setattr(self, "_background_failed", True))
+                    continue
+                self.log.core("INFO", "update", f"downloaded {dest.name} in the background")
+                if version is not None:
+                    self._post.emit(lambda v=version: self.model.core_op(Msg.of("update.ready", version=v)))
+                self._post.emit(self.changed.emit)
         self._background = threading.Thread(target=work, name="update-background", daemon=True)
         self._background.start()
+
+    def _join_background(self) -> None:
+        """裏の取得が止まるまで待つ(同じファイルへ2か所から書かない)。ワーカーから呼ぶ。"""
+        self._stop_background.set()
+        if self._background:
+            self._background.join()
 
     # ---- 押したときの更新(§3) ----
     def start(self) -> None:
@@ -245,13 +251,11 @@ class UpdateService(QObject):
         if not self.can_apply:
             return
         self._set_busy(Msg.of("update.checking"))
-        self._stop_background.set()
 
         def work():
             error = None
             try:
-                if self._background:
-                    self._background.join()          # 同じファイルへ2か所から書かない
+                self._join_background()
                 self.updater.fetch_core(plan, self._progress())
             except (UpdateError, Cancelled, OSError) as e:
                 error = e
@@ -284,6 +288,7 @@ class UpdateService(QObject):
 
         def work():
             errors, count = [], 0
+            self._join_background()
             for tool in tools:
                 try:
                     staged = self.updater.fetch_tool(tool, self._progress(tool.id))
@@ -319,6 +324,7 @@ class UpdateService(QObject):
 
         def work():
             errors = []
+            self._join_background()
             try:
                 staged = self.updater.fetch_tool(tool, self._progress(tool.id))
                 if tool.id in self.updater.installed_ids():     # 取得している間に利用者が置いた

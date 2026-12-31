@@ -113,6 +113,7 @@
       <tr><td data-t="info.version"></td><td id="version"></td></tr>
     </table>
   </div>
+  <div id="changes"></div>
 
   <h2 class="help-head" data-t="help.head_oss"></h2>
   <div class="card">
@@ -148,6 +149,7 @@ async function loadStrings() {
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
   renderUsage($("usage"), strings);
+  renderChanges($("changes"), strings);
   if (form) buildSettings();
 }
 

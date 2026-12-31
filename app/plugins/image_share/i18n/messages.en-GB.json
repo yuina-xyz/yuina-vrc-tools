@@ -69,6 +69,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and their licences. The core downloads FFmpeg on first start." },
   "usage.1.title": { "text": "What Image Share does (prototype)" },
   "usage.1.body": { "text": "A tool that uploads photos taken in VRChat to a share server and copies the download URL to the clipboard.\n・Images are converted to JPEG, aiming for 2048 px or less on the long side and 1 MB or less. Information such as where the photo was taken (metadata) is removed.\n・Share as video turns the photo into an MP4 (a still picture, 60 seconds by default) that VRChat's video players can show.\n・Uploaded files are deleted after a set period (a server setting, 7 days by default)." },

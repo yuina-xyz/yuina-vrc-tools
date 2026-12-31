@@ -42,6 +42,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and its licence.\nThe source code of the following projects was also studied as a reference (none of it is included).\n・SlimeVR (MIT License or Apache License 2.0): handling the HMD pose in raw coordinates\n・OVR Advanced Settings (GNU General Public License v3.0): changing the play space origin with IVRChaperoneSetup" },
   "usage.1.title": { "text": "What Recentre Guard does" },
   "usage.1.body": { "text": "When SteamVR recentres unintentionally, this tool automatically restores your previous heading, position and height. It stops your forward direction from jumping when you use a Quest with SteamVR through Virtual Desktop.\n・SteamVR is required. If SteamVR is not running, the tool waits for it to start (it never starts SteamVR itself).\n・It only restores when SteamVR signals a recentre. Changes made without that signal, such as moving your play space with OVR Advanced Settings, are accepted as they are." },

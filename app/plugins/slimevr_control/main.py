@@ -20,7 +20,7 @@ from launcher_client import Catalog, Launcher, WebServer
 from solarxr_client import SolarXR
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 MOUNT_COALESCE_S = 0.05                  # 連打をまとめてから送る(§5.6)
 BRIDGE_TOPIC = "state.out.vrc.osc"       # OSCブリッジの存在確認に使う固定トピック(§5.9)
 BRIDGE_STALE_S = 3.0                     # ブリッジの state は1Hz。これより古ければ届いていないとみなす

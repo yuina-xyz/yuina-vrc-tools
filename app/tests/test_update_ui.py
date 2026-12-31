@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey 
 from PySide6.QtCore import QObject, Signal  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QLabel  # noqa: E402
 from test_update_rules import envelope, feed_dict, public  # noqa: E402
-from test_updater import _code_zip, _core_feed, pkg, server, updater  # noqa: E402, F401
+from test_updater import _code_zip, _core_feed, _plugin_zip, _tool_feed, pkg, server, updater  # noqa: E402, F401
 
 from core import paths  # noqa: E402
 from core.applog import AppLog  # noqa: E402
@@ -40,7 +40,6 @@ def prepared(app, tmp_path, server, monkeypatch):  # noqa: F811
     release = _core_feed(server, _code_zip()).core
     u.finished = []
     monkeypatch.setattr(u, "finish_core", u.finished.append)
-    monkeypatch.setattr(update_window, "vrchat_running", lambda: False)
 
     def publish(**kw):
         server.files["/stable.json"] = envelope(feed_dict(**kw), key)
@@ -58,10 +57,7 @@ def test_small_update_is_applied_at_startup(prepared):
     assert (prepared.root / "app.new" / "core" / "main.py").exists()
 
 
-def test_startup_waits_for_vrchat_and_for_large_downloads(prepared, monkeypatch):
-    monkeypatch.setattr(update_window, "vrchat_running", lambda: True)
-    assert not stage(prepared).exit
-    monkeypatch.setattr(update_window, "vrchat_running", lambda: False)
+def test_startup_does_not_wait_for_large_downloads(prepared):
     prepared.publish(base="B2")                             # 大きい更新で、まだ取得していない
     out = stage(prepared)
     assert not out.exit and out.fetched and not prepared.finished
@@ -203,17 +199,37 @@ def test_large_update_is_downloaded_in_the_background(prepared, app, server, mon
     core = base.core.__class__("0.3.0", "B2", base.core.code, pkg(server.url + "/setup", data))
     feed = base.__class__("stable", 5, core, {}, (), ())
     monkeypatch.undo()                                      # 取得は本物を使う
-    playing = [True]
-    monkeypatch.setattr(update_service, "vrchat_running", lambda: playing[0])
     model = Model()
     s = update_service.UpdateService(prepared, model, AppLog(None), enabled=True, can_apply=True,
                                      startup=update_window.Startup(feed=feed, fetched=True))
-    spin(app, lambda: s.plan.kind == "large" and s._background is not None and not s._background.is_alive())
-    assert not prepared.is_ready(s.plan) and s.has_offer    # VRChat の起動中は取らない。印は出す
-    playing[0] = False
-    s._maybe_background()
     spin(app, lambda: "update.ready" in model.ops)
-    assert prepared.file_for(s.plan).read_bytes() == data
+    assert prepared.file_for(s.plan).read_bytes() == data and s.has_offer and s.offer_size() == 0
+
+
+def test_small_and_tool_updates_are_downloaded_in_the_background(prepared, app, server, monkeypatch):  # noqa: F811
+    base, good = _core_feed(server, _code_zip()), _tool_feed(server, _plugin_zip()).tools["heart_rate"]
+    lost = good.__class__("lost", good.version, good.min_core, pkg(server.url + "/lost", b"x"))
+    monkeypatch.undo()                                      # 取得は本物を使う
+    monkeypatch.setattr(prepared, "plan_tools", lambda feed: [lost, good])
+    model = Model()
+    s = update_service.UpdateService(prepared, model, AppLog(None), enabled=True, can_apply=True,
+                                     startup=update_window.Startup(feed=base, fetched=True))
+    spin(app, lambda: s._background is not None and not s._background.is_alive() and s._background_failed)
+    assert s.plan.kind == "small" and prepared.is_ready(s.plan) and "update.ready" in model.ops
+    assert prepared.tool_ready(good) and not prepared.tool_ready(lost)      # 1つ失敗しても、残りは取る
+    assert not (prepared.root / "app.new").exists()         # 入れ替えの準備は、押すまでしない
+    server.seen.clear()                                     # 押したときは、取得済みのものを使う
+    prepared.fetch_tool(good)
+    prepared.fetch_core(s.plan)
+    assert not server.seen
+
+
+def test_held_version_is_not_downloaded_in_the_background(prepared, app, server):  # noqa: F811
+    prepared.status["hold"] = "0.3.0"                       # 前の版へ戻した直後
+    s = update_service.UpdateService(prepared, Model(), AppLog(None), enabled=True, can_apply=True,
+                                     startup=update_window.Startup(feed=_core_feed(server, _code_zip()), fetched=True))
+    spin(app, lambda: s.plan.kind == "small")
+    assert s._background is None and s.has_offer and s.offer_size() > 0
 
 
 def test_redeploy_goes_through_replace_and_reports_failures(app, monkeypatch):

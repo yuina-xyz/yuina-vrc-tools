@@ -780,6 +780,8 @@
   "info.version": {
     "text": "Version"
   },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": {
     "text": "This plugin is distributed under the GNU General Public Licence v2.0 or later, because its screen capture (native\\wgc_pipe.dll) contains code from OBS Studio (libobs). The source is bundled in native\\. FFmpeg is fetched as an external program and run as a separate process (it is not bundled). The streaming browser uses the Microsoft Edge already installed on the PC. When it embeds WebView2, it uses the bundled native\\WebView2Loader.dll (WebView2 SDK 1.0.3485.44, redistributable under Microsoft's terms) together with the WebView2 runtime installed on the PC."
   },

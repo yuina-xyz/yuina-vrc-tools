@@ -47,6 +47,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and its licence." },
   "status.vigem_missing": { "text": "Cannot create the virtual pad. Install the ViGEmBus driver." },
   "log.connected": { "text": "Virtual pad connected" },

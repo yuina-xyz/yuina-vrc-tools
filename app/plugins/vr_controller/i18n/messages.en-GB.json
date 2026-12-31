@@ -40,6 +40,8 @@
   "info.name": {"text": "Name"},
   "info.id": {"text": "ID"},
   "info.version": {"text": "Version"},
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": {"text": "Open-source software used by this plugin and its licence."},
   "usage.1.title": {"text": "What VR Controller does"},
   "usage.1.body": {"text": "Reads the hand controllers (such as Quest Touch controllers) from SteamVR and offers their inputs as sources in the mixer.\n・SteamVR is required. If it is not running, the tool waits for it to start (it never starts SteamVR itself).\n・Inputs: left and right trigger and grip (0 to 1), stick X / Y (-1 to 1), stick click, A / B / X / Y, and the left menu button.\n・The right Oculus button is used by SteamVR and is not offered.\n・Controller input still reaches VRChat as usual. This tool does not take it away.\n・To change which button feeds which output, open SteamVR Settings → Controllers → Manage Controller Bindings and choose \"Yuina VRC tools - VR Controller\" (it is listed only while this tool is running)."},

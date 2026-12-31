@@ -389,6 +389,7 @@ async function loadStrings() {
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
   renderUsage($("usage"), strings);
+  renderChanges($("changes"), strings);
 }
 
 async function loadState() {

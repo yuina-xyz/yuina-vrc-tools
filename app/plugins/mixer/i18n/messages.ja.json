@@ -86,5 +86,7 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインは Python の標準ライブラリだけを使用しています。" }
 }

@@ -13,7 +13,7 @@ from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QLayout, QScrollArea, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .. import APP_NAME, DEV, linkmap, paths, topics
+from .. import APP_NAME, DEV, changes, linkmap, paths, topics
 from ..localization import Msg
 from ..manifest import SUPPORTED_API
 from ..process import FLOOD_RATE, FLOOD_SEC, _load_known_domains
@@ -112,6 +112,7 @@ class CorePanel(QWidget):
         self.sampler: ResourceSampler | None = None
         self._res_tick = 0
         self.known_domains = _load_known_domains()
+        self.changes_all = False                 # 更新履歴の「すべて表示」を押したか
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -234,7 +235,7 @@ class CorePanel(QWidget):
         v.addLayout(head)
         if u.busy:
             v.addWidget(label(m.tr(u.busy), "small"))
-        elif u.plan.kind == "large" and u.plan.automatic and u.updater.is_ready(u.plan):
+        elif u.plan.appliable and u.plan.automatic and u.updater.is_ready(u.plan):
             v.addWidget(label(m.tr("update.ready", version=u.plan.release.version), "small"))
         elif u.plan.kind == "manual":
             v.addWidget(label(m.tr("update.handover", version=u.plan.release.version), "small", wrap=True))
@@ -865,6 +866,7 @@ class CorePanel(QWidget):
         self._help_usage()
         self._help_head("ui.help_head_version")
         self._help_version()
+        self._help_changes()
         self._help_head("ui.help_head_oss")
         self._help_licences()
 
@@ -931,6 +933,35 @@ class CorePanel(QWidget):
             links.addWidget(button(m.tr("ui.update_open_page"), "small", lambda: webbrowser.open(DOWNLOAD_PAGE)))
             links.addStretch(1)
             self.body.addLayout(links)
+
+    def _help_changes(self) -> None:
+        """更新履歴。新しい順に数版だけ出し、残りは「すべて表示」で出す(13_ui_core_panel/other_tabs.md §4.2.1)。"""
+        m, t = self.model, self.model.tokens
+        entries = changes.load(paths.CHANGES_FILE)
+        if not entries:
+            return
+        c = card()
+        v = QVBoxLayout(c)
+        v.setContentsMargins(*[t.d("pad")] * 4)
+        v.setSpacing(t.d("gap"))
+        v.addWidget(label(m.tr("ui.info_changes"), "rowTitle"))
+        for e in entries if self.changes_all else entries[:changes.SHOWN]:
+            box = QVBoxLayout()
+            box.setSpacing(t.px(4))
+            box.addWidget(label(e["version"], "mono", "muted"))
+            for para in m.i18n.pick(e["en-GB"], e).split("\n"):
+                box.addWidget(label(para, None, None, wrap=True))
+            v.addLayout(box)
+        if not self.changes_all and len(entries) > changes.SHOWN:
+            line = QHBoxLayout()
+            line.addWidget(button(m.tr("ui.info_changes_all", count=len(entries)), None, self._show_all_changes))
+            line.addStretch(1)
+            v.addLayout(line)
+        self.body.addWidget(c)
+
+    def _show_all_changes(self) -> None:
+        self.changes_all = True
+        self.rebuild()
 
     def _help_licences(self) -> None:
         m, t = self.model, self.model.tokens

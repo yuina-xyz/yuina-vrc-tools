@@ -2,7 +2,7 @@
 id          = "vrc_pedal"
 name        = "VRC Pedal Controller"
 name_i18n   = { ja = "VRCペダルコントローラー" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Turns the pedal gimmick's OSC into controller axes and meter values, and copies preset text on request from the avatar."
 description_i18n = { ja = "アバターのペダルギミックのOSCをコントローラー用の軸とメーター値へ変換し、アバターからの合図で定型文をコピーする" }

@@ -33,6 +33,8 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインが使用している OSS とそのライセンス。" },
   "usage.1.title": { "text": "HMDバッテリーでできること" },
   "usage.1.body": { "text": "SteamVR から HMD のバッテリー残量を読み、残量が下がり続けているときに XSOverlay で通知するツールです。\n・SteamVR と XSOverlay が必要です。SteamVR が起動していなければ、起動するまで待ちます(このツールが SteamVR を起動することはありません)。\n・充電中かどうかの情報は不安定なため使いません。残量の増減だけで判断します。" },

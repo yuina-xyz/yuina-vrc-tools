@@ -19,6 +19,8 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインが使用している OSS とそのライセンス。" },
   "status.bind_failed": { "text": "受信ポート {port} を使用できません" },
   "error.port_range": { "text": "ポート番号は 1〜65535 で指定してください" },

@@ -19,8 +19,6 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path, PurePosixPath
 
-import psutil
-
 from . import bundled, paths
 from .update_rules import (CHANNELS, CorePlan, Expiry, Feed, FeedError, Package, ToolRelease, expiry, newer, on_start,
                            parse_time, plan_core, plan_tools, read_feed, verify)
@@ -46,14 +44,7 @@ class UpdateError(Exception):
 
 
 class Cancelled(Exception):
-    """取得を途中でやめた(VRChat の起動・時間切れ・本体の終了)。失敗として知らせない。"""
-
-
-def vrchat_running() -> bool:
-    for p in psutil.process_iter(["name"]):
-        if (p.info["name"] or "").lower() == "vrchat.exe":
-            return True
-    return False
+    """取得を途中でやめた(時間切れ・系統の切り替え・本体の終了など)。失敗として知らせない。"""
 
 
 def version_info() -> dict:
@@ -155,12 +146,15 @@ class Updater:
             if not newer(version, self.version):
                 f.unlink(missing_ok=True)
 
-    def prune(self, plan: CorePlan) -> None:
-        """今の計画と違う版のファイル(取りかけを含む)を消す。"""
-        keep = self.file_for(plan).name if plan.release else ""
-        for f in self.dir.glob("core-*"):
-            if not keep or not f.name.startswith(keep):
-                f.unlink(missing_ok=True)
+    def prune(self, plan: CorePlan, tools: list[ToolRelease]) -> None:
+        """今の計画に無い版のファイル(取りかけを含む)を消す。"""
+        keep = [self.tool_file(t).name for t in tools]
+        if plan.appliable:
+            keep.append(self.file_for(plan).name)
+        for pattern in ("core-*", "tool-*"):
+            for f in self.dir.glob(pattern):
+                if f.name.removesuffix(".part") not in keep:
+                    f.unlink(missing_ok=True)
 
     # ---- フィード ----
     def _serial(self, channel: str) -> int:
@@ -247,10 +241,20 @@ class Updater:
         ext = "zip" if plan.kind == "small" else "exe"
         return self.dir / f"core-{plan.release.version}-{plan.package.sha256[:12]}.{ext}"
 
+    def tool_file(self, tool: ToolRelease) -> Path:
+        return self.dir / f"tool-{tool.id}-{tool.version}-{tool.package.sha256[:12]}.zip"
+
     def is_ready(self, plan: CorePlan) -> bool:
         """取得済みか(大きさだけを見る。中身は使う直前に確かめる)。"""
+        return self._has(self.file_for(plan), plan.package)
+
+    def tool_ready(self, tool: ToolRelease) -> bool:
+        return self._has(self.tool_file(tool), tool.package)
+
+    @staticmethod
+    def _has(path: Path, pkg: Package) -> bool:
         try:
-            return self.file_for(plan).stat().st_size == plan.package.size
+            return path.stat().st_size == pkg.size
         except OSError:
             return False
 
@@ -388,7 +392,7 @@ class Updater:
     # ---- ツール ----
     def fetch_tool(self, tool: ToolRelease, progress=None, cancelled=None, deadline: float | None = None) -> Path:
         """取得・展開・検証まで行い、展開先を返す。"""
-        archive = self.dir / f"tool-{tool.id}-{tool.version}.zip"
+        archive = self.tool_file(tool)
         self.download(tool.package, archive, progress, cancelled, deadline)
         staged = self.dir / "staged" / tool.id
         shutil.rmtree(staged, ignore_errors=True)

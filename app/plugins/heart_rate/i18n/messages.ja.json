@@ -62,6 +62,8 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインが使用している OSS とそのライセンス。" },
   "usage.1.title": { "text": "Bluetooth Heart Rateでできること" },
   "usage.1.body": { "text": "Bluetooth の心拍計から心拍数を受け取り、VRChat のアバターへ整数(Int)で送るツールです。\n・送信先は既定で /avatar/parameters/VRCOSC/Heartrate/Value です(「設定」で変えられます)。\n・標準の心拍サービス(Heart Rate Service)に対応した機器が使えます。ペアリングは不要です。\n・デバイスは複数登録でき、使える1台の値を自動で選びます。\nOSCブリッジを起動しておく必要があります。" },

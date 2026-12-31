@@ -2,7 +2,7 @@
 id          = "osc_forward"
 name        = "OSC Forwarder"
 name_i18n   = { ja = "OSC転送", "en-GB-x-owo" = "OSC Fowwawdew" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Passes OSC between other apps and VRChat over UDP, through OSC Bridge."
 description_i18n = { ja = "外部のOSCアプリとVRChatの間で、OSCブリッジを通してOSCをUDPで中継する" }

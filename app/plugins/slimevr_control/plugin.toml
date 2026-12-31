@@ -2,7 +2,7 @@
 id          = "slimevr_control"
 name        = "SlimeVR Control"
 name_i18n   = { ja = "SlimeVR操作", "en-GB-x-owo" = "SwimeVR Contwow" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Switches tracker assignment profiles, triggers resets and fine-tunes mounting rotations on a running SlimeVR Server, from the screen or from OSC."
 description_i18n = { ja = "動作中のSlimeVR Serverに対して、割り当てプロファイルの切り替え・各種リセット・取り付け向きの微調整を、画面とOSCから行う" }

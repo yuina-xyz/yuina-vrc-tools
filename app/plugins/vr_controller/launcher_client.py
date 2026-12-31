@@ -40,6 +40,11 @@ class Catalog:
                 self.manifest = tomllib.load(f).get("plugin", {})
         except (OSError, ValueError):
             self.manifest = {}
+        try:                                       # 更新履歴。無いプラグインもある
+            data = json.loads((folder.parent / "changes.json").read_text(encoding="utf-8"))
+            self.changes = [e for e in data if isinstance(e, dict) and "version" in e] if isinstance(data, list) else []
+        except (OSError, ValueError):
+            self.changes = []
         self.lang = self.requested = BASE_TAG
         self.set_lang(lang)
 
@@ -71,9 +76,9 @@ class Catalog:
                 return text
         return key
 
-    def plugin_name(self) -> str:
-        """plugin.toml の name / name_i18n を表示言語で選ぶ(本体の左ペインと同じ名前になる)。素の name は en-GB。"""
-        names = {k.lower(): v for k, v in self.manifest.get("name_i18n", {}).items() if isinstance(v, str)}
+    def _pick(self, table: dict, default: str) -> str:
+        """言語ごとの文の表から、表示言語のものを選ぶ。無ければ default(en-GB の文)。"""
+        names = {k.lower(): v for k, v in table.items() if isinstance(v, str)}
         tag = self.requested
         while tag and tag.lower() != BASE_TAG.lower():
             if tag.lower() in names:
@@ -81,7 +86,11 @@ class Catalog:
             tag = tag.rpartition("-")[0]
             if tag.lower().endswith("-x"):
                 tag = tag[:-2]
-        return str(self.manifest.get("name", ""))
+        return default
+
+    def plugin_name(self) -> str:
+        """plugin.toml の name / name_i18n を表示言語で選ぶ(本体の左ペインと同じ名前になる)。素の name は en-GB。"""
+        return self._pick(self.manifest.get("name_i18n", {}), str(self.manifest.get("name", "")))
 
     def strings(self) -> dict:
         keys = set(self.tables.get(BASE_TAG.lower(), {})) - {"_meta"}
@@ -89,6 +98,9 @@ class Catalog:
         # 「使い方・情報」のバージョン情報に出す(plugin/09_webview_ui/views.md §2.1.1)
         out["plugin.name"] = self.plugin_name()
         out["plugin.id"] = str(self.manifest.get("id", ""))
+        # 更新履歴。これだけは文字列でなく一覧で、common.js の renderChanges() が描く
+        out["plugin.changes"] = [{"version": str(e["version"]), "text": self._pick(e, str(e.get(BASE_TAG, "")))}
+                                 for e in self.changes]
         return out
 
 

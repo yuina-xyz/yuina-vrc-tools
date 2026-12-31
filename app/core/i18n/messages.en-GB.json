@@ -609,6 +609,12 @@
   "ui.info_api": {
     "text": "Plugin API"
   },
+  "ui.info_changes": {
+    "text": "Version history"
+  },
+  "ui.info_changes_all": {
+    "text": "Show all ({count})"
+  },
   "ui.info_oss": {
     "text": "Open-source software used by the core"
   },
@@ -812,9 +818,6 @@
   },
   "update.tool_blocked": {
     "text": "Disabled until updated because of a serious problem"
-  },
-  "update.vrchat_running": {
-    "text": "VRChat is running. Your connection may slow down"
   },
   "update.waiting_stable": {
     "text": "Staying on this version until Stable reaches {version}"

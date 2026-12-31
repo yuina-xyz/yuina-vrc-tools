@@ -975,6 +975,7 @@ async function loadStrings() {
   for (const e of document.querySelectorAll("[data-tip]")) e.title = t(e.dataset.tip);
   for (const e of document.querySelectorAll("[data-label]")) e.setAttribute("aria-label", t(e.dataset.label));
   renderUsage($("usage"), strings);
+  renderChanges($("changes"), strings);
   if (cfg) { fillChoices(); applyConfig(); }
   if (lastLive.state) applyLive(lastLive);
 }

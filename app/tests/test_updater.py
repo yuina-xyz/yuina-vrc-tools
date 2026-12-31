@@ -188,7 +188,12 @@ def _core_feed(server, code: bytes, version="0.3.0", base="B1"):
 
 
 def _code_zip(version="0.3.0", base="B1"):
-    return make_zip({"core/main.py": "new", "version.json": json.dumps({"version": version, "base": base})})
+    return make_zip({"core/main.py": "new", "version.json": json.dumps({"version": version, "base": base}),
+                     publish_feed.CORE_CHANGES: _changes(version)})
+
+
+def _changes(version):
+    return json.dumps([{"version": version, **_texts()}])
 
 
 def test_code_is_staged_only_when_it_matches_the_feed(tmp_path, server):
@@ -295,6 +300,18 @@ def test_tool_archive_must_match_the_feed(tmp_path, server):
         with pytest.raises(UpdateError):
             u.fetch_tool(_tool_feed(server, bad).tools["heart_rate"])
     assert not list((tmp_path / "update").glob("tool-*"))
+
+
+def test_prune_keeps_only_the_current_plan(tmp_path, server):
+    u = updater(tmp_path, server)
+    feed = _tool_feed(server, _plugin_zip())
+    plan, t = u.plan_core(feed), feed.tools["heart_rate"]
+    keep = {u.file_for(plan).name, u.tool_file(t).name + ".part"}
+    u.dir.mkdir(parents=True, exist_ok=True)
+    for name in keep | {"core-0.2.9-000000000000.zip", "tool-heart_rate-0.1.9-000000000000.zip", "tool-x-0.1.0-0.zip.part"}:
+        (u.dir / name).write_bytes(b"x")
+    u.prune(plan, [t])
+    assert {f.name for p in ("core-*", "tool-*") for f in u.dir.glob(p)} == keep
 
 
 def test_newer_state_is_restored_from_backup(tmp_path, monkeypatch):
@@ -435,7 +452,6 @@ def test_publish_feed_end_to_end(tmp_path):
     publish_feed.check_key("k1", private, keys)
     with pytest.raises(publish_feed.PublishError):           # 別の鍵と取り違えた
         publish_feed.check_key("k2", private, {**keys, "k2": "x"})
-    (tmp_path / "notes.json").write_text(json.dumps({"core": _texts(), "recenter_guard": _texts(), "mixer": _texts()}))
 
     def get(url):
         name = url.rsplit("/", 1)[1]
@@ -445,11 +461,12 @@ def test_publish_feed_end_to_end(tmp_path):
             return _code_zip(url.split("/v")[-1].split("/")[0])
         pid, version = name[:-4].rsplit("-", 1)
         return make_zip({"plugin.toml": f'[plugin]\nid = "{pid}"\nname = "N"\nname_i18n = {{ ja = "名" }}\n'
-                                        f'description = "D"\ndescription_i18n = {{ ja = "説" }}\nversion = "{version}"\n'})
+                                        f'description = "D"\ndescription_i18n = {{ ja = "説" }}\nversion = "{version}"\n',
+                         "changes.json": _changes(version if pid != "heart_rate" else "0.0.1")})
 
     def run(channel, **kw):
         a = argparse.Namespace(**{**dict(channel=channel, site=tmp_path, key="k1", source=None, core=None, tool=[],
-                                         min_core=None, remove_tool=[], notes=tmp_path / "notes.json", news=None,
+                                         min_core=None, remove_tool=[], news=None,
                                          blocked=None, zip=None, warn_days=None, stop_days=None), **kw})
         return (publish_feed.refresh if channel is None else publish_feed.make)(
             *((a, keys, private) if channel is None else (a, keys, private, get)))
@@ -460,6 +477,9 @@ def test_publish_feed_end_to_end(tmp_path):
     feed = read_feed(publish_feed.verify((tmp_path / "feed/v1/stable.json").read_bytes(), keys), "stable")
     assert feed.core.version == "0.2.0" and feed.core.base == "B1"
     assert feed.core.installer.url.endswith("/YuinaVrcTools-setup.exe")
+    assert feed.core.notes == feed.tools["mixer"].notes == _texts()                        # 変更点は zip の更新履歴から取る
+    with pytest.raises(publish_feed.PublishError, match="変更点が無い"):
+        run("preview", tool=["heart_rate=0.1.1"])
     before = (tmp_path / "feed/v1/stable.json").read_bytes()
     for bad in (dict(core="0.1.0"), dict(core="0.3.0"), dict(tool=["recenter_guard=0.1.1"])):
         with pytest.raises(publish_feed.PublishError):       # 版が下がる・先行版より新しい・配らない系統
@@ -479,7 +499,8 @@ def test_publish_feed_end_to_end(tmp_path):
     def dev(version, base="B1", **kw):
         f = tmp_path / f"dev{len(list(tmp_path.glob('dev*.zip')))}.zip"
         info = {"version": version, "base": base, "commit": "abc", "dev": True, **kw}
-        f.write_bytes(make_zip({"version.json": json.dumps(info), "plugins_bundled/a/plugin.toml": "x"}))
+        f.write_bytes(make_zip({"version.json": json.dumps(info), "plugins_bundled/a/plugin.toml": "x",
+                                publish_feed.CORE_CHANGES: _changes(version)}))
         return f
     for bad in (dict(), dict(core="0.2.0"), dict(source="stable"), dict(zip=dev("0.1.0")), dict(zip=dev("0.3.0", commit="a-dirty")),
                 dict(zip=dev("0.3.0", dev=False)), dict(zip=dev("0.3.0"), tool=["mixer=0.1.1"])):

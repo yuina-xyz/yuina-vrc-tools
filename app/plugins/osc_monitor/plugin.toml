@@ -2,7 +2,7 @@
 id          = "osc_monitor"
 name        = "OSC Monitor"
 name_i18n   = { ja = "OSCモニタ", "en-GB-x-owo" = "OSC Monyitow" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Lists the OSC messages received from VRChat and sent to VRChat, and sends test messages."
 description_i18n = { ja = "VRChatから受信したOSC・VRChatへ送信されるOSCを一覧し、テスト送信する" }

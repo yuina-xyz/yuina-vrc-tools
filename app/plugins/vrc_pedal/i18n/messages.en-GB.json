@@ -60,6 +60,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and its licence." },
   "pedal.sending": { "text": "Sending" },
   "pedal.not_sending": { "text": "Not sent" },

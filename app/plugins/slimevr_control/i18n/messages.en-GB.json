@@ -144,6 +144,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "The OSS libraries this plugin uses, and their licences." },
   "usage.1.title": { "text": "What this tool does" },
   "usage.1.body": { "text": "It talks to a running SlimeVR Server over its own SolarXR protocol, exactly like the official GUI does, and never modifies the server.\n・Switch whole tracker-assignment combinations (profiles) without restarting anything.\n・Trigger yaw, full and mounting resets, for everything or for chosen body parts (feet only, for instance).\n・Fine-tune the mounting rotation past the eight presets of the official GUI.\n・Do all of the above from an avatar gimmick over OSC, without taking the headset off." },

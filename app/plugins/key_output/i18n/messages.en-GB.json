@@ -45,6 +45,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and its licence." },
   "usage.1.title": { "text": "What Key Output does" },
   "usage.1.body": { "text": "A tool that turns pressed / released signals from the Mixer and other tools into real keyboard input.\nOnly the keys registered here appear as inputs in the Mixer (Digital), as Key Output / display name.\nKeys go to the target window (VRChat.exe by default); if it is not in front, it is brought to the front first." },

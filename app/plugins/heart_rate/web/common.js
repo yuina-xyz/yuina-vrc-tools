@@ -154,27 +154,65 @@ function renderUsage(container, strings) {
     const h = document.createElement("h3");
     h.textContent = text(`usage.${n}.title`);
     card.appendChild(h);
-    let list = null, code = null;
-    for (const line of text(`usage.${n}.body`).split("\n")) {
-      if (line.startsWith("・")) {
-        code = null;
-        if (!list) { list = document.createElement("ul"); card.appendChild(list); }
-        const li = document.createElement("li");
-        li.textContent = line.slice(1).trim();
-        list.appendChild(li);
-      } else if (line.startsWith("> ")) {
-        list = null;
-        if (!code) { code = document.createElement("pre"); code.className = "mono"; card.appendChild(code); }
-        code.textContent += (code.textContent ? "\n" : "") + line.slice(2);
-      } else {
-        list = null; code = null;
-        const p = document.createElement("p");
-        p.textContent = line;
-        card.appendChild(p);
-      }
-    }
+    appendProse(card, text(`usage.${n}.body`));
     return card;
   }));
+}
+
+// 文章を段落・箇条書き・等幅に分けて足す(書き方は renderUsage の説明のとおり)。
+function appendProse(parent, body) {
+  let list = null, code = null;
+  for (const line of body.split("\n")) {
+    if (line.startsWith("・")) {
+      code = null;
+      if (!list) { list = document.createElement("ul"); parent.appendChild(list); }
+      const li = document.createElement("li");
+      li.textContent = line.slice(1).trim();
+      list.appendChild(li);
+    } else if (line.startsWith("> ")) {
+      list = null;
+      if (!code) { code = document.createElement("pre"); code.className = "mono"; parent.appendChild(code); }
+      code.textContent += (code.textContent ? "\n" : "") + line.slice(2);
+    } else {
+      list = null; code = null;
+      const p = document.createElement("p");
+      p.textContent = line;
+      parent.appendChild(p);
+    }
+  }
+}
+
+// 更新履歴(plugin/09_webview_ui/views.md §2.1.1)。バージョン情報の下に、新しい順に数版だけ出す。
+// 残りは「すべて表示」を押したときに出す。中身は changes.json から来る。文言を読み込んだときだけ呼ぶ。
+const CHANGES_SHOWN = 5;
+
+function renderChanges(container, strings) {
+  const all = strings["plugin.changes"] || [];
+  container.replaceChildren();
+  if (!all.length) return;
+  const card = document.createElement("div");
+  card.className = "card prose usage";
+  const h = document.createElement("h3");
+  h.textContent = strings["info.changes"] || "";
+  card.appendChild(h);
+  const rest = document.createElement("div");
+  all.forEach((e, i) => {
+    const box = i < CHANGES_SHOWN ? card : rest;
+    const v = document.createElement("div");
+    v.className = "mono muted";
+    v.textContent = e.version;
+    box.appendChild(v);
+    appendProse(box, e.text);
+  });
+  if (all.length > CHANGES_SHOWN) {
+    const more = document.createElement("button");
+    more.textContent = (strings["info.changes_all"] || "").replace("{count}", all.length);
+    const open = () => { container._all = true; more.replaceWith(rest); };   // 言語を変えて描き直しても開いたまま
+    more.onclick = open;
+    card.appendChild(more);
+    if (container._all) open();
+  }
+  container.appendChild(card);
 }
 
 // ---------------------------------------------------------------------------

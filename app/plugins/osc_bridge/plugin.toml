@@ -2,7 +2,7 @@
 id          = "osc_bridge"
 name        = "OSC Bridge"
 name_i18n   = { ja = "OSCブリッジ", "en-GB-x-owo" = "OSC Bwidge" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Sends and receives OSC with VRChat over UDP and relays it on the link channel."
 description_i18n = { ja = "VRChatとのOSC送受信(UDP)を担い、リンクチャネルへ中継する" }

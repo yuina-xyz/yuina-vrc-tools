@@ -2,7 +2,7 @@
 id          = "xinput_emulator"
 name        = "XInput Emulator"
 name_i18n   = { ja = "XInputエミュレータ" }
-version     = "0.1.0"
+version     = "0.2.0"
 api_version = 1
 description = "Passes values on the bus to a virtual Xbox 360 controller. Needs the ViGEmBus driver."
 description_i18n = { ja = "バス上の値を仮想Xbox 360コントローラへ渡す。ViGEmBusドライバが必要" }

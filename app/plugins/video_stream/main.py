@@ -94,7 +94,7 @@ def crash_log(data_dir: Path) -> None:
 
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 NAME = "Video Streaming"
 CONTROL_TOPIC = "cmd.in.stream.control"
 TICK_S = 1.0

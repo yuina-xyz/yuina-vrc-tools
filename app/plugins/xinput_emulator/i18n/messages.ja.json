@@ -47,6 +47,8 @@
   "info.name": { "text": "名前" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "バージョン" },
+  "info.changes": { "text": "更新履歴" },
+  "info.changes_all": { "text": "すべて表示(全{count}件)" },
   "info.licence_note": { "text": "このプラグインが使用している OSS とそのライセンス。" },
   "status.vigem_missing": { "text": "仮想パッドを作成できません。ViGEmBus ドライバをインストールしてください" },
   "log.connected": { "text": "仮想パッドを接続しました" },

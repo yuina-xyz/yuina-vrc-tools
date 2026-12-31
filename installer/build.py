@@ -225,7 +225,11 @@ def collect_wheels(runtime: Path, requirements: list[Path], dest: Path, sources:
     dest.mkdir(parents=True, exist_ok=True)
     allowed = pins(CONSTRAINTS, *requirements)
     if "vgamepad" in allowed:
-        vgamepad_wheel(fetch(sources["vgamepad"]), sources["vgamepad"]["version"], dest)
+        # 圧縮の結果は Python に入っている zlib で変わり、土台の番号まで変わる。作る PC によらないよう、同梱用の Python で組み立てる
+        code = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import build\n"
+                "build.vgamepad_wheel(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]))")
+        run([runtime / "python.exe", "-E", "-s", "-B", "-c", code, HERE, fetch(sources["vgamepad"]),
+             sources["vgamepad"]["version"], dest])
     pip(runtime, "download", "--only-binary=:all:", "--find-links", dest, "--dest", dest, "-c", CONSTRAINTS,
         *(x for f in requirements for x in ("-r", f)))
     check_pinned(wheel_versions(dest), allowed)

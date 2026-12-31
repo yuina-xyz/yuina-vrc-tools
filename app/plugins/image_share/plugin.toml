@@ -2,7 +2,7 @@
 id          = "image_share"
 name        = "Image Share"
 name_i18n   = { ja = "画像共有", "en-GB-x-owo" = "Image Shawe" }
-version     = "0.1.1"
+version     = "0.2.0"
 dev_only    = true
 api_version = 1
 description = "Uploads VRChat photos (as JPEG or a still-picture video) to the share server and copies the URL. Prototype."

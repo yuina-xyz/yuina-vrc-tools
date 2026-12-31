@@ -26,6 +26,7 @@ BUNDLED_PLUGINS_DIR = next((d for d in (INSTALL_DIR / "plugins_bundled", INSTALL
                            INSTALL_DIR / "plugins")      # 配布時は plugins_bundled\、開発時は plugins\
 CORE_I18N_DIR = CORE_DIR / "i18n"
 KNOWN_DOMAINS_FILE = CORE_DIR / "data" / "known_domains.txt"
+CHANGES_FILE = CORE_DIR / "data" / "changes.json"             # 本体の更新履歴
 UPDATE_KEYS_FILE = CORE_DIR / "data" / "update_keys.json"    # 更新情報の署名を確かめる公開鍵
 ICON_FILE = CORE_DIR / "data" / ("icon-dev.ico" if DEV else "icon.ico")
 VERSION_FILE = INSTALL_DIR / "version.json"

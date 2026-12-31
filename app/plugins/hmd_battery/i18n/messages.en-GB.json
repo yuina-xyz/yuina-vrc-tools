@@ -33,6 +33,8 @@
   "info.name": { "text": "Name" },
   "info.id": { "text": "ID" },
   "info.version": { "text": "Version" },
+  "info.changes": { "text": "Version history" },
+  "info.changes_all": { "text": "Show all ({count})" },
   "info.licence_note": { "text": "Open-source software used by this plugin and its licence." },
   "usage.1.title": { "text": "What HMD Battery does" },
   "usage.1.body": { "text": "A tool that reads the headset's battery level from SteamVR and notifies you through XSOverlay while the level keeps dropping.\n・SteamVR and XSOverlay are needed. If SteamVR is not running, the tool waits for it (it never starts SteamVR itself).\n・The charging flag is unreliable, so it is not used. Only rises and drops in the level are considered." },
