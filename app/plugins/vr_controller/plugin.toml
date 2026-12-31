@@ -2,8 +2,9 @@
 id          = "vr_controller"
 name        = "VR Controller"
 name_i18n   = { ja = "VRコントローラー" }
-version     = "0.2.0"
+version     = "0.2.1"
 api_version = 1
+min_core    = "0.1.0"
 description = "Reads the hand controllers' triggers, grips, sticks and buttons from SteamVR and publishes them for the mixer."
 description_i18n = { ja = "SteamVRから手に持つコントローラーのトリガー・グリップ・スティック・ボタンを読み、ミキサーへ渡す" }
 
@@ -14,6 +15,7 @@ autostart_default = false
 
 [dependencies]
 requirements = "requirements.txt"
+lock = "requirements.lock.txt"
 
 [ui]
 mode = "webview"

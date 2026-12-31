@@ -27,9 +27,17 @@ def _zip(files: dict) -> bytes:
     return b.getvalue()
 
 
+def _tool(pid, version, code) -> dict:
+    return {"plugin.toml": f'[plugin]\nid = "{pid}"\nname = "x"\nversion = "{version}"\nmin_core = "0.1.0"\n', "main.py": code,
+            "changes.json": json.dumps([{"version": version, "en-GB": "x", "ja": "x"}])}
+
+
+def _code(**kw) -> bytes:
+    return _zip({f"plugins_bundled/{pid}/{name}": body for pid, spec in kw.items() for name, body in _tool(pid, *spec).items()})
+
+
 def _tools(**kw) -> dict:
-    return R.tool_state(_zip({f"plugins_bundled/{pid}/{name}": body for pid, (version, code) in kw.items()
-                              for name, body in (("plugin.toml", f'[plugin]\nversion = "{version}"\n'), ("main.py", code))}))
+    return R.tool_state(_code(**kw), [])
 
 
 def test_changed_tools_need_a_new_version():
@@ -37,6 +45,20 @@ def test_changed_tools_need_a_new_version():
     lines, bad = R.compare_tools(old, _tools(a=("0.1.0", "x"), b=("0.1.1", "y"), c=("0.1.0", "y"), e=("0.1.0", "x")))
     assert lines == ["b 0.1.0 → 0.1.1", "c 0.1.0 → 0.1.0", "d(無くなる)", "e 0.1.0(追加)"]
     assert len(bad) == 1 and bad[0].startswith("c ")
+
+
+def test_tool_zips_win_over_the_bundled_copies():
+    """本体を出した後にツールだけを出していれば、そちらと比べる。圧縮の違いは見ない。"""
+    code = _code(a=("0.1.0", "x"), b=("0.1.0", "x"))
+    assert R.tool_state(code, [_zip(_tool("b", "0.1.0", "x"))]) == R.tool_state(code, [])
+    assert R.tool_state(code, [_zip(_tool("b", "0.1.1", "y")), _zip(_tool("c", "0.1.0", "z"))]) == _tools(
+        a=("0.1.0", "x"), b=("0.1.1", "y"), c=("0.1.0", "z"))
+
+
+def test_core_content_ignores_tools_and_build_time():
+    def code(core, tool, build):
+        return _zip({"core/main.py": core, "plugins_bundled/a/main.py": tool, "version.json": build})
+    assert R.core_content(code("1", "1", "1")) == R.core_content(code("1", "2", "2")) != R.core_content(code("2", "1", "1"))
 
 
 def test_handoff_titles():
@@ -87,10 +109,10 @@ def test_publish_needs_the_prepared_version(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "PLAN", tmp_path / "plan.json")
     monkeypatch.setattr(R, "push", lambda *a: pytest.fail("公開してはいけない"))
     with pytest.raises(R.ReleaseError, match="先に prepare"):
-        R.publish(argparse.Namespace(version="0.3.0"))
-    R.PLAN.write_text(json.dumps({"version": "0.3.0"}))
+        R.publish(argparse.Namespace(name="0.3.0"))
+    R.PLAN.write_text(json.dumps({"name": "0.3.0"}))
     with pytest.raises(R.ReleaseError, match="0.3.0"):
-        R.publish(argparse.Namespace(version="0.3.1"))
+        R.publish(argparse.Namespace(name="0.3.1"))
 
 
 def test_dev_key_is_kept_on_this_pc(tmp_path, monkeypatch):
@@ -123,10 +145,10 @@ def test_dev_key_signs_only_after_the_published_version_knows_it(tmp_path):
         f = tmp_path / f"{version}.zip"
         notes = json.dumps([{"version": version, "en-GB": "x", "ja": "x"}])
         f.write_bytes(_zip({"version.json": json.dumps({"version": version, "base": "B", "commit": "a", "dev": True}),
-                            "plugins_bundled/a/plugin.toml": "x", publish_feed.CORE_CHANGES: notes,
+                            "plugins_bundled/a/plugin.toml": '[plugin]\nversion = "0.1.0"\n', publish_feed.CORE_CHANGES: notes,
                             publish_feed.KEYS_IN_ZIP: json.dumps(keys if known else {"k1": keys["k1"]})}))
         return publish_feed.make(argparse.Namespace(
-            channel=DEV_CHANNEL, site=tmp_path, key=key, source=None, core=None, tool=[], min_core=None, remove_tool=[],
+            channel=DEV_CHANNEL, site=tmp_path, key=key, source=None, core=None, tool=[], tool_zip=[], remove_tool=[],
             news=None, blocked=None, zip=f, warn_days=None, stop_days=None), keys, private)
     make("0.3.0", "k1", k1, known=False)
     with pytest.raises(publish_feed.PublishError, match="知らない"):

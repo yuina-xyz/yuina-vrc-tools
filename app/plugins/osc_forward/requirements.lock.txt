@@ -1,0 +1,2 @@
+# Generated from requirements.txt by tools/lock_deps.py. Do not edit.
+python-osc==1.10.2 --hash=sha256:018b28e1cc06427c2c3d695f4e8d87d0caecfe604ff889acc45235cfd94183a2

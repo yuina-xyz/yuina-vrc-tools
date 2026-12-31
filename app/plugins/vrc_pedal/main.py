@@ -19,7 +19,7 @@ import pedal_logic as P
 from launcher_client import Catalog, Launcher, WebServer
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 PARAM_PREFIX = "/avatar/parameters/"
 TOPIC_PREFIX = "osc.out.vrc" + PARAM_PREFIX
 KEEPALIVE_S = 1.0

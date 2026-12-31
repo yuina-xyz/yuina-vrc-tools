@@ -3,7 +3,7 @@
     python src\\installer\\build.py [--clean] [--fast] [--tool <id> | --dev [--code-only]]
 
 --dev は開発用のアプリ(05_distribution.md §3.1)。インストーラーは公開側に置かないので、GitHub Actions では作らない。
---code-only は、更新用の zip だけを作る。
+開発用のアプリで配るツールの zip もすべて、dist\\dev-tools\\ に作る。--code-only は、更新用の zip だけを作る。
 
 dist\\cache\\ に取得したもの、dist\\stage\\ にインストール後と同じ並びのフォルダを置く。
 """
@@ -34,6 +34,7 @@ APP = SRC / "app"
 DIST = (SRC.parent if (SRC.parent / "doc_v2").is_dir() else SRC) / "dist"      # 公開側は一番上が src\ の中身
 CACHE = DIST / "cache"
 STAGE = DIST / "stage"
+DEV_TOOLS = DIST / "dev-tools"
 LAUNCHER = SRC / "launcher"
 ICON = APP / "core" / "data" / "icon.ico"
 CONSTRAINTS = HERE / "constraints.txt"
@@ -145,31 +146,28 @@ def check_pinned(found: dict[str, str], allowed: dict[str, str]) -> None:
         raise BuildError("版を固定していない依存が入った。constraints.txt に足す: " + ", ".join(bad))
 
 
-def wheel_versions(folder: Path) -> dict[str, str]:
-    return {norm(f.name.split("-")[0]): f.name.split("-")[1] for f in folder.glob("*.whl")}
-
-
 # ---- 土台 ----------------------------------------------------------------------
 def rules_text() -> str:
     return json.dumps([KEEP_PYSIDE6, DROP_PYSIDE6, DROP_RUNTIME])
 
 
-def base_id(python_sha: str, packages: dict[str, str], wheels: dict[str, str], launcher: bytes, rules: str) -> str:
-    """土台の番号(01_packaging.md §2.1)。できあがったフォルダではなく、材料から計算する。"""
-    text = json.dumps([python_sha, sorted(packages.items()), sorted(wheels.items()),
-                       hashlib.sha256(launcher).hexdigest(), rules])
+def base_id(python_sha: str, packages: dict[str, str], launcher: bytes, rules: str) -> str:
+    """土台の番号(01_packaging.md §2.1)。できあがったフォルダではなく、材料から計算する。
+
+    wheels\\ は数えない。古くても、足りない分は PyPI から取れるためである。"""
+    text = json.dumps([python_sha, sorted(packages.items()), hashlib.sha256(launcher).hexdigest(), rules])
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def tool_requirements(ids: list[str]) -> list[Path]:
-    return [f for i in ids if (f := APP / "plugins" / i / "requirements.txt").exists()]
+def tool_locks(ids: list[str]) -> list[Path]:
+    return [f for i in ids if (f := APP / "plugins" / i / "requirements.lock.txt").exists()]
 
 
 def inputs_key(standard: list[str]) -> str:
     """土台の材料になるファイルが前回と同じかを見る値。"""
     h = hashlib.sha256()
     for f in (Path(__file__), HERE / "runtime.toml", CONSTRAINTS, CORE_REQUIREMENTS, LAUNCHER / "YuinaVrcTools.cs",
-              LAUNCHER / "build.ps1", ICON, *tool_requirements(standard)):
+              LAUNCHER / "build.ps1", ICON, *tool_locks(standard)):
         h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
     return h.hexdigest()
 
@@ -218,21 +216,15 @@ def vgamepad_wheel(sdist: Path, version: str, dest_dir: Path) -> Path:
     return dest
 
 
-def collect_wheels(runtime: Path, requirements: list[Path], dest: Path, sources: dict) -> None:
-    """requirements と、それが連れてくる依存の wheel を dest へ集める。"""
-    if not requirements:
-        return
+def collect_wheels(runtime: Path, locks: list[Path], dest: Path) -> None:
+    """固定した一覧にある wheel を dest へ集める。ツールが自分で持っているものは除く。"""
     dest.mkdir(parents=True, exist_ok=True)
-    allowed = pins(CONSTRAINTS, *requirements)
-    if "vgamepad" in allowed:
-        # 圧縮の結果は Python に入っている zlib で変わり、土台の番号まで変わる。作る PC によらないよう、同梱用の Python で組み立てる
-        code = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import build\n"
-                "build.vgamepad_wheel(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]))")
-        run([runtime / "python.exe", "-E", "-s", "-B", "-c", code, HERE, fetch(sources["vgamepad"]),
-             sources["vgamepad"]["version"], dest])
-    pip(runtime, "download", "--only-binary=:all:", "--find-links", dest, "--dest", dest, "-c", CONSTRAINTS,
-        *(x for f in requirements for x in ("-r", f)))
-    check_pinned(wheel_versions(dest), allowed)
+    for lock in locks:
+        own = lock.parent / "wheels"
+        links = ("--find-links", own) if own.is_dir() else ()
+        pip(runtime, "download", "--require-hashes", "--only-binary=:all:", *links, "--dest", dest, "-r", lock)
+        for w in own.glob("*.whl"):
+            (dest / w.name).unlink(missing_ok=True)
 
 
 def build_base(standard: list[str], clean: bool) -> dict:
@@ -263,7 +255,7 @@ def build_base(standard: list[str], clean: bool) -> dict:
     packages.pop("pip", None)
     check_pinned(packages, pins(CORE_REQUIREMENTS, CONSTRAINTS))
     say("  標準ツールの依存を集める")
-    collect_wheels(runtime, tool_requirements(standard), tmp / "wheels", sources)
+    collect_wheels(runtime, tool_locks(standard), tmp / "wheels")
     for pattern in DROP_RUNTIME:
         for p in runtime.glob(pattern):
             shutil.rmtree(p) if p.is_dir() else p.unlink()
@@ -273,8 +265,7 @@ def build_base(standard: list[str], clean: bool) -> dict:
     say("  起動用の exe を作る")
     run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", LAUNCHER / "build.ps1",
          "-Out", STAGE / "YuinaVrcTools.exe"], stdout=subprocess.DEVNULL)
-    info = {"base": base_id(sources["python"]["sha256"], packages, {f.name: sha256(f) for f in (tmp / "wheels").glob("*.whl")},
-                            (LAUNCHER / "YuinaVrcTools.cs").read_bytes() + ICON.read_bytes(), rules_text()),
+    info = {"base": base_id(sources["python"]["sha256"], packages, (LAUNCHER / "YuinaVrcTools.cs").read_bytes() + ICON.read_bytes(), rules_text()),
             "inputs": key}
     (tmp / "base.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     tmp.rename(final)
@@ -350,8 +341,7 @@ def build_app(tools: list[str], base: dict, dev: bool = False) -> str:
         shutil.rmtree(app)
     shutil.copytree(APP / "core", app / "core", ignore=bundled.ignore_for(APP / "core"))
     for pid in tools:
-        src = APP / "plugins" / pid
-        shutil.copytree(src, app / "plugins_bundled" / pid, ignore=bundled.ignore_for(src))
+        stage_tool(pid, app / "plugins_bundled" / pid, dev)
     collect_licenses(STAGE / "base", app / "LICENSE")
     write_own_license(app / "LICENSE" / "yuina-vrc-tools", "main" if dev else f"v{version}")      # 開発用の版は、公開側にタグが無い
     commit = git("rev-parse", "--short=12", "HEAD")
@@ -397,22 +387,23 @@ def build_installer(version: str, fast: bool, dev: bool = False) -> Path:
 
 
 # ---- ツールの zip --------------------------------------------------------------
-def build_tool(pid: str, dist: dict) -> Path:
-    """追加ツール、または標準ツールをツールだけで更新するときの zip(05_distribution.md §4.1)。"""
+def stage_tool(pid: str, dest: Path, dev: bool) -> None:
+    """配るツールのフォルダを作る。同梱版とツールの zip で、中身を同じにする。"""
+    src = APP / "plugins" / pid
+    shutil.copytree(src, dest, ignore=bundled.ignore_for(src))
+    write_licenses(wheel_licenses(dest / "wheels"), dest / "licenses")
+    write_own_license(dest / "licenses" / "yuina-vrc-tools", "main" if dev else f"tool-{pid}-v{bundled.version_text(src)}")
+
+
+def build_tool(pid: str, dist: dict, dev: bool = False) -> Path:
+    """ツールの zip(05_distribution.md §4.1)。"""
     if pid not in dist["standard"] and pid not in dist["additional"]:
         raise BuildError(f"{pid} は distribution.toml で配ることになっていない")
-    build_base(dist["standard"], False)
-    src = APP / "plugins" / pid
     stage = STAGE / "tools" / pid
     if stage.exists():
         shutil.rmtree(stage)
-    shutil.copytree(src, stage, ignore=bundled.ignore_for(src))
-    collect_wheels(STAGE / "base" / "runtime" / "python", tool_requirements([pid]), stage / "wheels",
-                   load_toml(HERE / "runtime.toml"))
-    version = bundled.version_text(src)
-    write_licenses(wheel_licenses(stage / "wheels"), stage / "licenses")
-    write_own_license(stage / "licenses" / "yuina-vrc-tools", f"tool-{pid}-v{version}")
-    out = DIST / f"{pid}-{version}.zip"
+    stage_tool(pid, stage, dev)
+    out = (DEV_TOOLS if dev else DIST) / f"{pid}-{bundled.version_text(stage)}.zip"
     write_zip(out, {f.relative_to(stage).as_posix(): f for f in stage.rglob("*") if f.is_file()})
     return out
 
@@ -461,10 +452,14 @@ def main() -> int:
             made = [build_tool(a.tool, dist)]
         else:
             base = build_base(dist["standard"], a.clean)
-            tools = [*dist["standard"], *(p for p, where in dist["additional"].items() if a.dev and "dev" in where)]
-            version = build_app(tools, base, a.dev)
+            version = build_app(dist["standard"], base, a.dev)
             check_runtime()
             made = [code_zip(a.dev)] + ([] if a.code_only else [build_installer(version, a.fast, a.dev)])
+            if a.dev:
+                if DEV_TOOLS.exists():
+                    shutil.rmtree(DEV_TOOLS)
+                made += [build_tool(p, dist, True) for p in
+                         (*dist["standard"], *(p for p, where in dist["additional"].items() if "dev" in where))]
     except (BuildError, OSError) as e:
         print(f"中止しました: {e}", file=sys.stderr)
         return 1

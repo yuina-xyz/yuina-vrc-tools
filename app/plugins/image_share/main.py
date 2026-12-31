@@ -30,7 +30,7 @@ from launcher_client import Catalog, Launcher, WebServer
 from library import Library, same
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 CLIENT = f"image_share/{VERSION}"
 FFMPEG_REL = Path("bin") / "ffmpeg-9.0.1-essentials_build" / "bin" / "ffmpeg.exe"
 THUMB_SIZE = 320

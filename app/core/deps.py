@@ -119,16 +119,21 @@ def _run(argv: list, log, pid: str, failed: str = "ERROR") -> tuple[int, str]:
 
 
 def _install(m: Manifest, req: Path, log) -> tuple[int, str]:
-    """同梱した wheel だけで入れ、足りなければ PyPI から入れる(plugin/10_dependencies.md §3.1)。"""
+    """同梱した wheel だけで入れ、足りなければ PyPI から入れる(plugin/10_dependencies.md §3.1)。
+
+    固定した一覧(lock)があるツールでは、どちらから入れるときもハッシュを確かめ、合わないものは入れない。
+    """
     pip = [venv_python(m.id), "-m", "pip", "install", "--disable-pip-version-check"]
+    if m.lock:
+        pip += ["--require-hashes", "--only-binary=:all:"]
     wheels = [d for d in (paths.WHEELS_DIR, m.dir / "wheels") if d.is_dir()]
+    links = [x for d in wheels for x in ("--find-links", d)]
     if wheels:
-        links = [x for d in wheels for x in ("--find-links", d)]
         code, out = _run([*pip, "--no-index", *links, "-r", req], log, m.id, failed="DEBUG")
         if code == 0:
             return code, out
         log.core("INFO", "process", f"plugin '{m.id}': bundled wheels are not enough; using PyPI")
-    return _run([*pip, "-r", req], log, m.id)
+    return _run([*pip, *links, "-r", req], log, m.id)      # PyPI に無いもの(直した vgamepad)は、ここでも同梱から取る
 
 
 def _prepare_venv(m: Manifest, log, on_phase, cancelled) -> None:

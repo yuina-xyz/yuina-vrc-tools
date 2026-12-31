@@ -2,9 +2,10 @@
 id          = "image_share"
 name        = "Image Share"
 name_i18n   = { ja = "画像共有", "en-GB-x-owo" = "Image Shawe" }
-version     = "0.2.0"
+version     = "0.2.1"
 dev_only    = true
 api_version = 1
+min_core    = "0.2.0"
 description = "Uploads VRChat photos (as JPEG or a still-picture video) to the share server and copies the URL. Prototype."
 description_i18n = { ja = "VRChatの写真をJPEGまたは静止画の動画にして共有サーバーへアップロードし、URLをコピーする(試作)" }
 
@@ -15,6 +16,7 @@ autostart_default = false
 
 [dependencies]
 requirements = "requirements.txt"
+lock = "requirements.lock.txt"
 
 [[external_programs]]
 id          = "ffmpeg"

@@ -21,7 +21,7 @@ from guard_logic import Event, Guard, Pose, Sample, inverse, mul
 from launcher_client import Catalog, Launcher, WebServer
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 TICK_S = 0.01
 RETRY_S = 3.0
 STATE_EVERY_S = 1.0                       # state のキープアライブ(08_payload_formats.md §1.4)

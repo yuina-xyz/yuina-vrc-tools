@@ -21,7 +21,7 @@ import controller_logic as C
 from launcher_client import Catalog, Launcher, WebServer
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 RETRY_S = 5.0
 STATE_INTERVAL_S = 1.0
 DEFAULT_CONFIG = {"schema_version": 1, "rate_hz": 60}

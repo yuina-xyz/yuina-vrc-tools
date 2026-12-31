@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.2.4",
+    "en-GB": "An update for the development app. This version needs a new installer.\n・Each tool is now updated on its own. Tools other than the standard ones can be installed from \"Add tools\".\n・Standard tools you delete no longer come back.\n・The parts a tool needs are downloaded after it is added or updated, so its first start needs an internet connection.",
+    "ja": "開発用のアプリの更新です。この版は、新しいインストーラーで入れます。\n・ツールを1つずつ更新するようにしました。標準以外のツールは「ツールを追加」から入れられます。\n・標準ツールを削除すると、戻ってこないようにしました。\n・ツールに必要な部品は、追加・更新の後で取得します。そのため、最初の起動にはインターネット接続が要ります。"
+  },
+  {
     "version": "0.2.3",
     "en-GB": "An update for the development app.\n・The app and each tool now show their version history below the version information.\n・Updates are now downloaded in the background as soon as they are found, so there is less to wait for when you update.\n・Updates now also run while VRChat is running.",
     "ja": "開発用のアプリの更新です。\n・本体と各ツールのバージョン情報の下に、更新履歴を出すようにしました。\n・見つかった更新を裏で先に取得し、更新するときの待ち時間を短くしました。\n・VRChat の起動中も更新するようにしました。"

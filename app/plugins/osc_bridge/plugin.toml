@@ -2,8 +2,9 @@
 id          = "osc_bridge"
 name        = "OSC Bridge"
 name_i18n   = { ja = "OSCブリッジ", "en-GB-x-owo" = "OSC Bwidge" }
-version     = "0.2.0"
+version     = "0.2.1"
 api_version = 1
+min_core    = "0.1.0"
 description = "Sends and receives OSC with VRChat over UDP and relays it on the link channel."
 description_i18n = { ja = "VRChatとのOSC送受信(UDP)を担い、リンクチャネルへ中継する" }
 
@@ -17,6 +18,7 @@ shutdown_last     = true                # 他のツールの最後の送信(心�
 
 [dependencies]
 requirements = "requirements.txt"
+lock = "requirements.lock.txt"
 
 [ui]
 mode = "webview"

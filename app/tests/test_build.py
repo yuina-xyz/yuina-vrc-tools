@@ -27,10 +27,10 @@ spec.loader.exec_module(build)
 
 # ---- 部品 ----------------------------------------------------------------------
 def test_base_id_depends_on_every_material():
-    args = ["sha", {"a": "1", "b": "2"}, {"x.whl": "h"}, b"cs", "rules"]
-    same = ["sha", {"b": "2", "a": "1"}, {"x.whl": "h"}, b"cs", "rules"]
+    args = ["sha", {"a": "1", "b": "2"}, b"cs", "rules"]
+    same = ["sha", {"b": "2", "a": "1"}, b"cs", "rules"]
     assert build.base_id(*args) == build.base_id(*same)
-    for i, other in enumerate(["sha2", {"a": "1", "b": "3"}, {"x.whl": "h2"}, b"cs2", "rules2"]):
+    for i, other in enumerate(["sha2", {"a": "1", "b": "3"}, b"cs2", "rules2"]):
         assert build.base_id(*args[:i], other, *args[i + 1:]) != build.base_id(*args)
 
 
@@ -60,7 +60,7 @@ def test_vgamepad_wheel_has_no_driver_installer(tmp_path):
     with tarfile.open(sdist, "w:gz") as t:
         t.add(top, top.name)
     a = build.vgamepad_wheel(sdist, "0.1.0", tmp_path / "a")
-    assert a.read_bytes() == build.vgamepad_wheel(sdist, "0.1.0", tmp_path / "b").read_bytes()     # 土台の番号が揺れない
+    assert a.read_bytes() == build.vgamepad_wheel(sdist, "0.1.0", tmp_path / "b").read_bytes()
     names = zipfile.ZipFile(a).namelist()
     assert "vgamepad/__init__.py" in names and not [n for n in names if n.endswith(".msi") or "setup.py" in n]
     # 利用者の PC と同じ入れ方で、requirements.txt の ==0.1.0 に合う

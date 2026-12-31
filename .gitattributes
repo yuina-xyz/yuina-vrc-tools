@@ -7,3 +7,4 @@
 *.dll binary
 *.exe binary
 *.zip binary
+*.whl binary

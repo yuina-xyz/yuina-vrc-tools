@@ -1,0 +1,2 @@
+# Generated from requirements.txt by tools/lock_deps.py. Do not edit.
+vgamepad==0.1.0+nodriver --hash=sha256:cc0d6c67d71940f9c805065e024302abe66a3854e3259ce85f905e3eb58788c6

@@ -29,6 +29,9 @@
   "plugin.dev_only": {
     "text": "This tool is still in development and only runs in the Dev app"
   },
+  "plugin.core_too_old": {
+    "text": "This tool needs version {required} or later of the launcher (this is {version})"
+  },
   "plugin.api_version_unsupported": {
     "text": "Plugin requires API {required}, this app supports {supported}"
   },
@@ -91,7 +94,7 @@
   },
   "deps.pip_failed": {
     "text": "Failed to install dependencies",
-    "hint": "The pip output has been recorded in the log."
+    "hint": "Check your internet connection and start the tool again. See the log for details."
   },
   "deps.downloading": {
     "text": "Downloading external program... ({id})"
@@ -292,7 +295,7 @@
     "text": "Check now"
   },
   "ui.redeploy_note": {
-    "text": "Standard plugins are updated automatically when the launcher starts. A standard plugin whose files you have changed is not updated; use \"Redeploy standard plugins\" to return it to the bundled version."
+    "text": "Standard plugins are updated automatically, just like the tools you add. A plugin whose files you have changed is not updated; use \"Redeploy standard plugins\" to return it to the bundled version."
   },
   "ui.help_screen_title": {
     "text": "Reading the screen"
@@ -322,7 +325,7 @@
     "text": "Standard plugins and \"Redeploy standard plugins\""
   },
   "ui.help_redeploy_body": {
-    "text": "Standard plugins are the tools bundled with the launcher (OSC Bridge, OSC Monitor, the mixers, XInput Emulator and so on). They are placed in the plugins folder when the launcher starts.\nAutomatic updates: when an update of the launcher brings newer standard plugins, they replace the old ones at the next start. A standard plugin whose files you have edited is not replaced, so that your edits are not lost (a warning goes to the log).\n\"Redeploy standard plugins\" overwrites every standard plugin with the bundled version, whether or not you have edited it.\n• Kept: each tool's settings (data folder) and its parts (Python packages).\n• Lost: your own edits inside the standard plugins' folders.\n• A running tool is stopped, replaced and started again.\nUse it when you want to undo your edits to a standard plugin, or when a standard plugin's files have been deleted or damaged.\nNote that a standard plugin you delete is placed again the next time the launcher starts."
+    "text": "Standard plugins are the tools that are there from the start (OSC Bridge, Mixer, XInput Emulator and so on). Once installed, they are treated like the tools you add with \"Add tools\".\nAutomatic updates: a new version replaces the old one when the launcher starts. A plugin whose files you have edited is not replaced, so that your edits are not lost (a warning goes to the log).\n\"Redeploy standard plugins\" overwrites every standard plugin with the bundled version, whether or not you have edited it.\n• Kept: each tool's settings (data folder) and its parts (Python packages).\n• Lost: your own edits inside the standard plugins' folders.\n• A running tool is stopped, replaced and started again.\nUse it when you want to undo your edits to a standard plugin, or when a standard plugin's files have been deleted or damaged.\nA standard plugin you delete does not come back when the launcher restarts. Use \"Add tools\" or \"Redeploy standard plugins\" to install it again."
   },
   "ui.help_other_title": {
     "text": "News, Statistics & Log, and Settings"
@@ -403,7 +406,7 @@
     "text": "Redeploy standard plugins"
   },
   "ui.confirm_redeploy_bundled": {
-    "text": "Overwrite every standard plugin with the version bundled with the launcher?\n\n• Each tool's settings (data folder) are kept.\n• Any changes you have made to the standard plugins' files are lost.\n• A running tool is stopped, replaced and started again."
+    "text": "Overwrite every standard plugin with the version bundled with the launcher?\n\n• Each tool's settings (data folder) are kept.\n• Any changes you have made to the standard plugins' files are lost.\n• Standard plugins you have deleted are installed again.\n• A running tool is stopped, replaced and started again."
   },
   "ui.redeploying": {
     "text": "Redeploying standard plugins..."

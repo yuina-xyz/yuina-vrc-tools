@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from .localization import Msg
 
 SUPPORTED_API = 1
 ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+VERSION_RE = re.compile(r"(\d{1,6})\.(\d{1,6})\.(\d{1,6})")
 
 
 @dataclass
@@ -67,7 +69,9 @@ class Manifest:
     heartbeat_timeout_ms: int = 3000
     shutdown_timeout_ms: int = 5000
     shutdown_last: bool = False              # 他のプラグインが終わってから止める(中継役。02_process_lifecycle.md §5.1)
+    min_core: str = ""                       # 必要な本体の版。空なら問わない
     requirements: str | None = None
+    lock: str | None = None                  # 連れてくるものも含めて、版とハッシュを書いた一覧(plugin/10_dependencies.md §2.3)
     external_programs: list = field(default_factory=list)
     ui_mode: str = "none"
     has_links: bool = False
@@ -82,7 +86,9 @@ class Manifest:
 
     @property
     def requirements_path(self) -> Path | None:
-        return self.dir / self.requirements if self.requirements else None
+        """venv に入れるものの一覧。固定した一覧があればそれを使う。"""
+        name = self.lock or self.requirements
+        return self.dir / name if name else None
 
 
 class ManifestError(Exception):
@@ -146,6 +152,20 @@ def api_supported(api_version) -> bool:
     return major == SUPPORTED_API
 
 
+def core_version() -> str:
+    try:
+        return str(json.loads(paths.VERSION_FILE.read_text(encoding="utf-8"))["version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def core_new_enough(min_core: str) -> bool:
+    """本体の版が足りているか。本体の版が読めないときは止めない。"""
+    now = VERSION_RE.fullmatch(core_version())
+    need = VERSION_RE.fullmatch(min_core)
+    return not now or not need or tuple(map(int, now.groups())) >= tuple(map(int, need.groups()))
+
+
 def dev_tools_allowed() -> bool:
     """開発中のツール(dev_only)を動かしてよいか。開発用のアプリと開発環境だけ(build/05_distribution.md §4.2)。"""
     return DEV or not paths.installed()
@@ -167,6 +187,8 @@ def load(plugin_dir: Path, log=None, known_domains: set | None = None) -> Manife
             m.error = Msg.of("plugin.id_invalid", id=m.id)
         elif not api_supported(m.api_version):
             m.error = Msg.of("plugin.api_version_unsupported", required=m.api_version, supported=SUPPORTED_API)
+        elif not core_new_enough(m.min_core):
+            m.error = Msg.of("plugin.core_too_old", required=m.min_core, version=core_version())
         elif m.dev_only and not dev_tools_allowed():
             m.error = Msg.of("plugin.dev_only")
     if m.error is None and known_domains is not None and log:
@@ -192,6 +214,9 @@ def _fill(m: Manifest, doc: dict, log) -> None:
     m.name_i18n = _i18n(plugin, "name")
     m.api_version = str(plugin.get("api_version", "1"))
     m.dev_only = plugin.get("dev_only") is True
+    m.min_core = str(plugin.get("min_core", ""))
+    if m.min_core and not VERSION_RE.fullmatch(m.min_core):
+        raise ManifestError("[plugin].min_core must be three numbers such as '0.2.0'")
     m.author = str(plugin.get("author", ""))
     m.description = str(plugin.get("description", ""))
     m.description_i18n = _i18n(plugin, "description")
@@ -208,7 +233,9 @@ def _fill(m: Manifest, doc: dict, log) -> None:
     m.shutdown_last = bool(proc.get("shutdown_last", False))
 
     deps = doc.get("dependencies") or {}
-    m.requirements = deps.get("requirements")
+    m.requirements, m.lock = deps.get("requirements"), deps.get("lock")
+    if m.lock and not (m.dir / m.lock).is_file():        # 確かめずに入れることにならないよう、無ければ起動しない
+        raise ManifestError(f"[dependencies].lock file not found: {m.lock}")
 
     for raw in doc.get("external_programs", []) or []:
         for key in ("id", "url", "sha256", "archive"):

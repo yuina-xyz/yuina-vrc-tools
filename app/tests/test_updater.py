@@ -461,12 +461,12 @@ def test_publish_feed_end_to_end(tmp_path):
             return _code_zip(url.split("/v")[-1].split("/")[0])
         pid, version = name[:-4].rsplit("-", 1)
         return make_zip({"plugin.toml": f'[plugin]\nid = "{pid}"\nname = "N"\nname_i18n = {{ ja = "名" }}\n'
-                                        f'description = "D"\ndescription_i18n = {{ ja = "説" }}\nversion = "{version}"\n',
+                                        f'description = "D"\ndescription_i18n = {{ ja = "説" }}\nversion = "{version}"\nmin_core = "0.1.0"\n',
                          "changes.json": _changes(version if pid != "heart_rate" else "0.0.1")})
 
     def run(channel, **kw):
         a = argparse.Namespace(**{**dict(channel=channel, site=tmp_path, key="k1", source=None, core=None, tool=[],
-                                         min_core=None, remove_tool=[], news=None,
+                                         tool_zip=[], remove_tool=[], news=None,
                                          blocked=None, zip=None, warn_days=None, stop_days=None), **kw})
         return (publish_feed.refresh if channel is None else publish_feed.make)(
             *((a, keys, private) if channel is None else (a, keys, private, get)))
@@ -496,11 +496,11 @@ def test_publish_feed_end_to_end(tmp_path):
     assert (tmp_path / "feed/v1/stable.json").read_bytes() == before
 
     # 開発用のアプリ。zip は手元のものを使い、公開側へ写す
-    def dev(version, base="B1", **kw):
+    def dev(version, base="B1", more=None, **kw):
         f = tmp_path / f"dev{len(list(tmp_path.glob('dev*.zip')))}.zip"
         info = {"version": version, "base": base, "commit": "abc", "dev": True, **kw}
-        f.write_bytes(make_zip({"version.json": json.dumps(info), "plugins_bundled/a/plugin.toml": "x",
-                                publish_feed.CORE_CHANGES: _changes(version)}))
+        f.write_bytes(make_zip({"version.json": json.dumps(info), "plugins_bundled/a/plugin.toml": '[plugin]\nversion = "0.1.0"\n',
+                                publish_feed.CORE_CHANGES: _changes(version), **(more or {})}))
         return f
     for bad in (dict(), dict(core="0.2.0"), dict(source="stable"), dict(zip=dev("0.1.0")), dict(zip=dev("0.3.0", commit="a-dirty")),
                 dict(zip=dev("0.3.0", dev=False)), dict(zip=dev("0.3.0"), tool=["mixer=0.1.1"])):
@@ -518,6 +518,36 @@ def test_publish_feed_end_to_end(tmp_path):
     assert made["core"]["code"]["url"].endswith(f"/feed/v1/{DEV_CHANNEL}/{zips[-1].name}") and "installer" not in made["core"]
     with pytest.raises(publish_feed.PublishError):           # 同じ番号のまま中身を変えない
         run(DEV_CHANNEL, zip=dev("0.3.3", base="B2"))
+
+    # ツールは、本体とは別の zip で1つずつ配る。標準ツールは、本体に入っているものと同じ中身を必ず載せる
+    def tool(pid, version, body="1", core="0.3.0"):
+        f = tmp_path / f"{pid}-{version}-{body}" / f"{pid}-{version}.zip"
+        f.parent.mkdir(exist_ok=True)
+        toml = f'[plugin]\nid = "{pid}"\nname = "N"\nname_i18n = {{ ja = "名" }}\ndescription = "D"\n'
+        toml += f'description_i18n = {{ ja = "説" }}\nversion = "{version}"\n' + (f'min_core = "{core}"\n' if core else "")
+        files = {"plugin.toml": toml, "changes.json": _changes(version), "main.py": body}
+        f.write_bytes(make_zip(files))
+        return f, {f"plugins_bundled/{pid}/{k}": v for k, v in files.items()}
+    mixer, inside = tool("mixer", "0.2.0")
+    for bad in (dict(), dict(tool_zip=[tool("mixer", "0.2.0", "2")[0]]), dict(tool_zip=[tool("mixer", "0.1.9")[0]])):
+        with pytest.raises(publish_feed.PublishError, match="mixer"):      # 載せていない・中身が違う・古い
+            run(DEV_CHANNEL, zip=dev("0.3.4", more=inside), **bad)
+    with pytest.raises(publish_feed.PublishError, match="min_core"):
+        run(DEV_CHANNEL, tool_zip=[tool("video_stream", "0.2.0", core="")[0]])
+    run(DEV_CHANNEL, zip=dev("0.3.4", more=inside), tool_zip=[mixer, tool("video_stream", "0.2.0")[0]])
+    with pytest.raises(publish_feed.PublishError, match="上がっていない"):
+        run(DEV_CHANNEL, tool_zip=[tool("mixer", "0.2.0", "2")[0]])
+    for n in range(1, 4):
+        made = run(DEV_CHANNEL, tool_zip=[tool("mixer", f"0.2.{n}")[0], tool("video_stream", "0.2.0")[0]])      # ツールだけを出す
+    assert made["core"]["version"] == "0.3.4" and len(made["releases"]) == 5
+    feed = read_feed(publish_feed.verify((tmp_path / f"feed/v1/{DEV_CHANNEL}.json").read_bytes(), keys), DEV_CHANNEL)
+    assert {t.id: (t.version, t.min_core) for t in feed.tools.values()} == {"mixer": ("0.2.3", "0.3.0"),
+                                                                            "video_stream": ("0.2.0", "0.3.0")}
+    names = {f.name for f in (tmp_path / "feed/v1" / DEV_CHANNEL).iterdir()}
+    assert {n for n in names if n[0] != "Y"} == {"video_stream-0.2.0.zip", *(f"mixer-0.2.{n}.zip" for n in (1, 2, 3))}
+    for t in feed.tools.values():
+        data = (tmp_path / "feed/v1" / DEV_CHANNEL / t.package.url.rsplit("/", 1)[1]).read_bytes()
+        assert t.package.url.startswith(publish_feed.PAGES) and hashlib.sha256(data).hexdigest() == t.package.sha256
 
     # 日付だけを新しくする
     old = {f.stem: publish_feed.verify(f.read_bytes(), keys) for f in (tmp_path / "feed/v1").glob("*.json")}

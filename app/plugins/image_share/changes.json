@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.2.1",
+    "en-GB": "The parts the tool needs are now checked before they are installed. Nothing changes in how you use it.",
+    "ja": "必要な部品を、中身を確かめてから入れるようにしました。使い方と機能は変わりません。"
+  },
+  {
     "version": "0.2.0",
     "en-GB": "The version history is now shown below the version information.",
     "ja": "バージョン情報の下に、更新履歴を出すようにしました。"

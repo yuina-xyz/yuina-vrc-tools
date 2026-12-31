@@ -3,7 +3,7 @@
 # インストーラーに入れるもの。どの系統でも同じ
 standard = ["osc_bridge", "mixer", "vr_controller", "vrc_pedal", "hmd_battery", "xinput_emulator"]
 
-# 「ツールを追加」から入れるもの。載せてよい系統を書く。dev は、開発用のアプリに最初から入れること。
+# 「ツールを追加」から入れるもの。載せてよい系統を書く。dev は、開発用のアプリの「ツールを追加」に出すこと。
 # dev だけのものは公開側で配らず、plugin.toml に dev_only = true を書く(通常版では起動しない)
 [additional]
 osc_forward = ["stable", "preview", "dev"]
@@ -15,6 +15,6 @@ slimevr_control = ["preview", "dev"]
 video_stream = ["dev"]
 image_share = ["dev"]
 
-# 開発用のアプリにも入れない。動作確認用のもの
+# 開発用のアプリでも配らない。動作確認用のもの
 [excluded]
 tools = ["dummy_notify", "dummy_notify_2", "dummy_notify_3", "dummy_notify_4", "design_sample"]

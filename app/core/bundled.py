@@ -1,14 +1,15 @@
 """標準プラグインの配置と更新(doc_v2/build/01_packaging.md §4)。
 
-配置したときの中身のハッシュ・版・入れた経路を `<plugin>\\.installed.json` に記録しておき、起動時に次のように扱う。
-経路は `bundled`(同梱版を置いた)か `feed`(更新情報から入れた。core/16_updater.md §4.3)。
-- 未配置 ................................ コピーする
-- 同梱版が記録と同じ ...................... 何もしない(最新)
-- 同梱版が変わった・配置先は記録どおり ...... 同梱版で置き換える
-- 同梱版が変わった・配置先に手が加えられている  置き換えず、ログへ警告する
-- 記録が無い(記録を始める前に配置したもの) .. 同梱版の version が新しければ置き換える
-- 経路が `feed` ........................... 同梱版の version の方が新しいときだけ置き換える
+標準プラグインは「最初から入っている」だけで、入れた後の扱いは追加ツールと同じ。同梱版は起動時に次のように使う。
+- 一度も配置していない ...................... コピーする
+- 配置したことがあるのに無い ................ 利用者が削除したもの。戻さない(「ツールを追加」から入れ直せる)
+- 同梱版の version が新しい ................. 置き換える。手が加えられていれば置き換えず、ログへ警告する
+- それ以外 .................................. 何もしない
 - 同梱をやめたもの(RETIRED) ................ 手が加えられていなければ取り除く
+開発環境では、版を上げずに直したものも試せるように、中身が変わっただけでも置き換える。
+
+配置したときの中身のハッシュ・版・入れた経路を `<plugin>\\.installed.json` に、配置したことのある id を `.bundled.json` に記録する。
+経路は `bundled`(同梱版を置いた)か `feed`(更新情報から入れた。core/16_updater.md §4.3)。
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pathlib import Path
 from . import paths
 
 RECORD = ".installed.json"
+GIVEN = ".bundled.json"              # プラグインフォルダの直下に置く。配置したことのある標準プラグインの id
 OLD_RECORD = ".bundled.sha256"       # 以前の記録。ハッシュだけを持つ。経路が bundled の記録として読む
 # 同梱をやめた標準プラグイン。配置先に残っていて手が加えられていなければ、起動時に取り除く(設定は残す)
 RETIRED = ("analog_mixer", "digital_mixer")
@@ -143,8 +145,26 @@ def redeploy(pid: str, bundled_dir: Path | None = None, plugins_dir: Path | None
     place((bundled_dir or paths.BUNDLED_PLUGINS_DIR) / pid, (plugins_dir or paths.PLUGINS_DIR) / pid, "bundled")
 
 
-def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | None = None) -> int:
-    """配置・更新したプラグインの数を返す。"""
+def _given(plugins_dir: Path) -> set[str]:
+    try:
+        data = json.loads((plugins_dir / GIVEN).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {x for x in data if isinstance(x, str)} if isinstance(data, list) else set()
+
+
+def _wants(src: Path, dst: Path, by_content: bool) -> bool:
+    """配置済みのものを、同梱版で置き換えたいか。"""
+    recorded, source = read_record(dst) or (None, "")
+    if by_content and source == "bundled":
+        return recorded != tree_hash(src)
+    return version_of(src) > version_of(dst)
+
+
+def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | None = None,
+                   by_content: bool | None = None) -> int:
+    """配置・更新したプラグインの数を返す。by_content は、中身が変わっただけでも置き換えるか(既定では開発環境だけ)。"""
+    by_content = not paths.installed() if by_content is None else by_content
     bundled_dir = bundled_dir or paths.BUNDLED_PLUGINS_DIR
     plugins_dir = plugins_dir or paths.PLUGINS_DIR
     if not bundled_dir.exists():
@@ -169,20 +189,21 @@ def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | Non
             continue
         shutil.rmtree(dst, ignore_errors=True)
         log.core("INFO", "process", f"removed retired standard plugin '{pid}'")
+    before = _given(plugins_dir)
+    given = set(before)
     for src in sorted(bundled_dir.iterdir()):
         if not (src / "plugin.toml").exists():
             continue
         dst = plugins_dir / src.name
-        digest = tree_hash(src)
         action = "deployed"
+        if not dst.exists() and src.name in given:
+            continue
         if dst.exists():
-            recorded, source = read_record(dst) or (None, "")
-            if recorded == digest:
+            given.add(src.name)
+            if not _wants(src, dst, by_content):
                 continue
-            if recorded is None or source == "feed":
-                if version_of(src) <= version_of(dst):
-                    continue
-            if recorded is not None and not _untouched(dst, recorded):
+            record = read_record(dst)
+            if record is not None and not _untouched(dst, record[0]):
                 log.core("WARN", "process", f"standard plugin '{src.name}' was not updated because its files "
                                             f"have been changed; use 'Redeploy standard plugins' to replace them")
                 continue
@@ -193,5 +214,11 @@ def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | Non
             log.core("ERROR", "process", f"could not deploy standard plugin '{src.name}': {e}")
             continue
         count += 1
+        given.add(src.name)
         log.core("INFO", "process", f"{action} standard plugin '{src.name}'")
+    if given != before:
+        try:
+            (plugins_dir / GIVEN).write_text(json.dumps(sorted(given)), encoding="utf-8")
+        except OSError as e:                          # 書けなくても使える。削除したものが次の起動で戻るだけ
+            log.core("WARN", "process", f"could not write {GIVEN}: {e}")
     return count

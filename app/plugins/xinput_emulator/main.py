@@ -24,7 +24,7 @@ else:
     VG_IMPORT_ERROR = ""
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 DEFAULT_CONFIG = {"schema_version": 1, "connect_mode": "signal", "disconnect_delay_s": 10.0}
 RETRY_S = 5.0
 BUTTON_FLAGS = {

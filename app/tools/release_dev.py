@@ -2,8 +2,10 @@ r"""開発版を出す(doc_v2/build/05_distribution.md §5.3)。準備と公開�
 
     python src\app\tools\release_dev.py prepare
         確認・ソースの書き出し・ビルド・署名まで行い、出すものをまとめて見せて止まる。
+        本体の版を上げていなければ、ツールだけを出す。
         署名は、この PC に保存した d1 で行う。d1 を知らない版が出ている間は --key k1 --key-file <鍵> を付ける。
     python src\app\tools\release_dev.py publish 0.3.0
+        ツールだけのときは、版の代わりに prepare が見せた名前(tools-7 など)を書く。
         prepare で見せたものを、そのまま公開する。途中で失敗したら、同じコマンドでもう一度進められる。
 
 公開用のリポジトリは dist\release\ へ毎回取り直す。手で用意するフォルダは無い。
@@ -13,7 +15,6 @@ AI が動かすときは、prepare の結果を利用者に見せ、承認を得
 from __future__ import annotations
 
 import argparse
-import hashlib
 import io
 import json
 import os
@@ -23,7 +24,6 @@ import stat
 import subprocess
 import sys
 import time
-import tomllib
 import urllib.error
 import zipfile
 from pathlib import Path
@@ -33,7 +33,8 @@ sys.path.insert(0, str(APP))
 sys.path.insert(0, str(APP / "tools"))
 
 from export_public import PAGES_BRANCH, PUBLIC_REPO  # noqa: E402
-from publish_feed import KEYS_FILE, PAGES, dev_zip_name, download  # noqa: E402
+from publish_feed import (BUNDLED, KEYS_FILE, PAGES, bundled_tools, content_hash, dev_zip_name, download,  # noqa: E402
+                          local_zip, plugin_in, tool_content)
 
 from core import changes  # noqa: E402
 from core.update_rules import DEV_CHANNEL, DEV_KEYS, FeedError, newer, verify  # noqa: E402
@@ -43,10 +44,10 @@ DIST = ROOT / "dist"
 WORK = DIST / "release"
 PLAN = WORK / "plan.json"
 ZIP = DIST / "YuinaVrcTools-Dev-code.zip"
+TOOLS = DIST / "dev-tools"
 INSTALLER = DIST / "YuinaVrcTools-Dev-setup.exe"
 REMOTE = f"https://github.com/{PUBLIC_REPO}.git"
 HANDOFF = ROOT / "doc_v2" / "HANDOFF.md"
-BUNDLED = "plugins_bundled/"
 WAIT_SEC, WAIT_STEP = 900, 15            # GitHub Pages に反映されるまで待つ時間
 
 
@@ -87,21 +88,20 @@ def check_source(root: Path) -> str:
     return head
 
 
-def tool_state(data: bytes) -> dict[str, tuple[str, str]]:
-    """コードの zip に入っているツールの {id: (版, 中身のハッシュ)}。"""
-    files: dict[str, dict[str, bytes]] = {}
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        for n in z.namelist():
-            if n.startswith(BUNDLED) and not n.endswith("/"):
-                pid, _, rel = n.removeprefix(BUNDLED).partition("/")
-                files.setdefault(pid, {})[rel] = z.read(n)
-    out = {}
-    for pid, found in files.items():
-        h = hashlib.sha256()
-        for rel in sorted(found):
-            h.update(rel.encode() + b"\0" + hashlib.sha256(found[rel]).digest())
-        out[pid] = tomllib.loads(found["plugin.toml"].decode("utf-8"))["plugin"]["version"], h.hexdigest()
+def tool_state(code: bytes, zips: list[bytes]) -> dict[str, tuple[str, str]]:
+    """使えるツールの {id: (版, 中身のハッシュ)}。code は本体の zip、zips は更新情報に載せたツールの zip。"""
+    out = {pid: (plugin["version"], content) for pid, (plugin, content) in bundled_tools(code).items()}
+    for data in zips:
+        plugin = plugin_in(data)
+        out[plugin["id"]] = plugin["version"], tool_content(data)
     return out
+
+
+def core_content(code: bytes) -> str:
+    """本体だけの中身のハッシュ。同梱したツールと、作るたびに変わる version.json は除く。"""
+    with zipfile.ZipFile(io.BytesIO(code)) as z:
+        return content_hash({n: z.read(n) for n in z.namelist()
+                             if not n.endswith("/") and not n.startswith(BUNDLED) and n != "version.json"})
 
 
 def compare_tools(old: dict, new: dict) -> tuple[list[str], list[str]]:
@@ -180,9 +180,10 @@ def prepare(a) -> None:
     keys = {k: v for k, v in json.loads(KEYS_FILE.read_text(encoding="utf-8")).items() if v}
     old = verify(feed_file.read_bytes(), keys)
     before = old["core"]["version"]
-    if not newer(version, before):
-        raise ReleaseError(f"版が {version} のまま。{before} を出し終えているので、version.json と changes.json を上げる")
-    if git(ROOT, "tag", "--list", f"v{version}"):
+    core = version != before                             # 本体も出すか
+    if core and not newer(version, before):
+        raise ReleaseError(f"手元の本体 {version} が、出している {before} より古い")
+    if core and git(ROOT, "tag", "--list", f"v{version}"):
         raise ReleaseError(f"タグ v{version} がもうある。一度使った番号は使わない")
     old_zip = (feed_file.parent / DEV_CHANNEL / dev_zip_name(before)).read_bytes()
 
@@ -193,37 +194,54 @@ def prepare(a) -> None:
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         info = json.loads(z.read("version.json"))
     base_changed = info["base"] != old["core"]["base"]
-    lines, bad = compare_tools(tool_state(old_zip), tool_state(data))
+    made = sorted(TOOLS.glob("*.zip"))
+    was = tool_state(old_zip, [local_zip(feed_file.parent, t).read_bytes() for t in old["tools"]])
+    now = tool_state(data, [f.read_bytes() for f in made])
+    lines, bad = compare_tools(was, now)
+    if not core and (base_changed or core_content(data) != core_content(old_zip)):
+        bad.append(f"本体は中身が変わったのに、版が {version} のまま。version.json と changes.json を上げる")
     if bad:
         raise ReleaseError("公開できない:\n  - " + "\n  - ".join(bad))
+    changed = [pid for pid in now if was.get(pid) != now[pid]]
+    if not core and not changed:
+        raise ReleaseError("前に出したものから、何も変わっていない")
     if base_changed:
         run("インストーラー(土台が変わったため)", APP.parent / "installer" / "build.py", "--dev")
-    run("更新情報と署名", APP / "tools" / "publish_feed.py", "make", DEV_CHANNEL, "--zip", ZIP, "--site", site,
-        "--key", a.key, *(["--key-file", a.key_file] if a.key_file else []))
+    run("更新情報と署名", APP / "tools" / "publish_feed.py", "make", DEV_CHANNEL, "--site", site, "--key", a.key,
+        *(["--key-file", a.key_file] if a.key_file else []), *(["--zip", ZIP] if core else []),
+        *(x for f in made for x in ("--tool-zip", f)),
+        *(x for t in old["tools"] if t["id"] not in now for x in ("--remove-tool", t["id"])))
 
-    plan = {"version": version, "source": source, "public": commit(public, version),
-            "site": commit(site, f"開発用のアプリの更新情報を公開する({version})")}
-    notes = changes.notes_of(changes.parse((APP / "core" / "data" / "changes.json").read_bytes()), version)
+    serial = verify(feed_file.read_bytes(), keys)["serial"]
+    name = version if core else f"tools-{serial}"
+    tags = [f"v{version}"] if core else [f"tool-{pid}-v{now[pid][0]}" for pid in changed]
+    plan = {"name": name, "serial": serial, "tags": tags, "source": source, "public": commit(public, name),
+            "site": commit(site, f"開発用のアプリの更新情報を公開する({name})")}
+    notes = [changes.notes_of(changes.parse((APP / "core" / "data" / "changes.json").read_bytes()), version)["ja"]] if core else []
+    for pid in changed:
+        entries = changes.parse((APP / "plugins" / pid / "changes.json").read_bytes())
+        notes.append(f"[{pid} {now[pid][0]}] {changes.notes_of(entries, now[pid][0])['ja']}")
+    size = len(data) * core + sum(f.stat().st_size for f in made if plugin_in(f.read_bytes())["id"] in changed)
     PLAN.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
     print(f"\n{'=' * 60}\n準備ができた。**まだ何も公開していない。**\n\n"
-          f"本体: {before} → {version}(署名の鍵 {a.key})\n"
+          f"本体: {f'{before} → {version}' if core else f'{version}(変更なし)'}(署名の鍵 {a.key})\n"
           f"ツール: {'、'.join(lines) or '変更なし'}\n"
-          f"更新の大きさ: {len(data) / 1e6:.1f} MB\n\n変更点:\n{notes.get('ja', '')}\n")
+          f"更新の大きさ: {size / 1e6:.1f} MB(全部のツールを入れている人)\n\n変更点:\n" + "\n".join(notes) + "\n")
     if working:
         print("注意: 途中の作業がある: " + " / ".join(working))
     if base_changed:
         print(f"注意: 土台が変わった。自動では届かないので、全員へ新しいインストーラーを渡す: {INSTALLER}")
-    for name, folder in (("ソース", public), ("更新情報", site)):
-        print(f"\n{name}の差分({folder}):\n{git(folder, 'diff', '--stat', plan['public' if folder == public else 'site']['base'], 'HEAD')}")
-    print(f"\n公開するには: python src\\app\\tools\\release_dev.py publish {version}")
+    for what, folder in (("ソース", public), ("更新情報", site)):
+        print(f"\n{what}の差分({folder}):\n{git(folder, 'diff', '--stat', plan['public' if folder == public else 'site']['base'], 'HEAD')}")
+    print(f"\n公開するには: python src\\app\\tools\\release_dev.py publish {name}")
 
 
-def wait_until_live(version: str, keys: dict) -> bool:
+def wait_until_live(serial: int, keys: dict) -> bool:
     """協力者に届く状態になるまで待つ。"""
     deadline = time.monotonic() + WAIT_SEC
     while True:
         try:
-            if verify(download(f"{PAGES}/feed/v1/{DEV_CHANNEL}.json"), keys)["core"]["version"] == version:
+            if verify(download(f"{PAGES}/feed/v1/{DEV_CHANNEL}.json"), keys)["serial"] >= serial:
                 return True
         except (urllib.error.URLError, OSError, FeedError) as e:
             print(f"  まだ読めない: {e}")
@@ -236,23 +254,24 @@ def publish(a) -> None:
     if not PLAN.exists():
         raise ReleaseError("準備したものが無い。先に prepare を行う")
     plan = json.loads(PLAN.read_text(encoding="utf-8"))
-    version, tag = plan["version"], f"v{plan['version']}"
-    if a.version != version:
-        raise ReleaseError(f"準備したのは {version} で、{a.version} ではない")
+    if a.name != plan["name"]:
+        raise ReleaseError(f"準備したのは {plan['name']} で、{a.name} ではない")
     push(WORK / "public", "main", plan["public"])        # 受け取った人がソースを取れるよう、更新情報より先に出す
     push(WORK / "site", PAGES_BRANCH, plan["site"])
-    if not git(ROOT, "tag", "--list", tag):
-        git(ROOT, "tag", "-a", tag, plan["source"], "-m", tag)
-    if git(ROOT, "rev-parse", f"{tag}^{{commit}}") != plan["source"]:
-        raise ReleaseError(f"タグ {tag} が、出したソースと違う所を指している")
-    git(ROOT, "push", "--quiet", "origin", tag)
-    print(f"タグ {tag}: 付けた\n公開側に反映されるのを待っている(数分かかることがある)", flush=True)
+    for tag in plan["tags"]:
+        if not git(ROOT, "tag", "--list", tag):
+            git(ROOT, "tag", "-a", tag, plan["source"], "-m", tag)
+        if git(ROOT, "rev-parse", f"{tag}^{{commit}}") != plan["source"]:
+            raise ReleaseError(f"タグ {tag} が、出したソースと違う所を指している")
+        git(ROOT, "push", "--quiet", "origin", tag)
+        print(f"タグ {tag}: 付けた")
+    print("公開側に反映されるのを待っている(数分かかることがある)", flush=True)
     keys = {k: v for k, v in json.loads(KEYS_FILE.read_text(encoding="utf-8")).items() if v}
-    if not wait_until_live(version, keys):
+    if not wait_until_live(plan["serial"], keys):
         raise ReleaseError("公開は済んだが、まだ反映されていない。しばらくして、同じコマンドをもう一度動かす")
     run("早見表", APP / "tools" / "status.py")
     PLAN.unlink()
-    print(f"\n{version} を公開した。doc_v2\\STATUS.md をコミットしてプッシュする。")
+    print(f"\n{plan['name']} を公開した。doc_v2\\STATUS.md をコミットしてプッシュする。")
 
 
 def main() -> int:
@@ -263,7 +282,7 @@ def main() -> int:
     p.add_argument("--key-file")
     p.add_argument("--handoff-ok", action="store_true", help="引継ぎに途中の作業があっても進める")
     q = sub.add_parser("publish")
-    q.add_argument("version", help="公開する版。準備したものと違えば止まる")
+    q.add_argument("name", help="公開するもの。本体の版か、ツールだけのときは tools-<番号>。準備したものと違えば止まる")
     a = ap.parse_args()
     try:
         (prepare if a.command == "prepare" else publish)(a)

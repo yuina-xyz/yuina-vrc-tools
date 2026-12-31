@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.2.1",
+    "en-GB": "The way this tool is delivered has changed. Nothing changes in how you use it.",
+    "ja": "配り方を変えました。使い方と機能は変わりません。"
+  },
+  {
     "version": "0.2.0",
     "en-GB": "The version history is now shown below the version information.",
     "ja": "バージョン情報の下に、更新履歴を出すようにしました。"

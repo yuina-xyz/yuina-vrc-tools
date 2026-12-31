@@ -19,7 +19,7 @@ from battery_logic import DropDetector, NoValueWatch
 from launcher_client import Catalog, Launcher, WebServer
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 RETRY_S = 30.0
 NO_VALUE_GRACE_S = 60.0                  # SteamVR に接続してから残量が取れないまま、これだけ経ったら警告にする
 DEFAULT_CONFIG = {

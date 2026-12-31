@@ -17,8 +17,10 @@
 昇格(ほかの系統に載っている本体・ツールをそのまま載せる):
     python src\\app\\tools\\publish_feed.py make stable --from preview --site ... --key-file ...
 
-開発用のアプリへ出す。手元で作った zip(build.py --dev)を <site> へ写し、そのアドレスを載せる。ふだんは release_dev.py が呼ぶ:
-    python src\\app\\tools\\publish_feed.py make dev-app --zip dist\\YuinaVrcTools-Dev-code.zip --site ... --key d1
+開発用のアプリへ出す。手元で作った zip(build.py --dev)を <site> へ写し、そのアドレスを載せる。ふだんは release_dev.py が呼ぶ。
+--zip は本体を出すときだけ付ける。--tool-zip は、中身が変わっていないものを渡しても構わない:
+    python src\\app\\tools\\publish_feed.py make dev-app --zip dist\\YuinaVrcTools-Dev-code.zip ^
+        --tool-zip dist\\dev-tools\\mixer-0.2.1.zip --site ... --key d1
 
 中身を変えずに、すべての系統の日付を新しくする。新しい版が無い月も、期限(16_updater.md §5.1)のために行う:
     python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ...
@@ -58,6 +60,7 @@ KEYS_FILE = APP / "core" / "data" / "update_keys.json"
 LANGS = ("en-GB", "ja")
 CORE_CHANGES = "core/data/changes.json"
 KEYS_IN_ZIP = "core/data/update_keys.json"
+BUNDLED = "plugins_bundled/"
 LEGACY = "dev"                       # 0.1.1 で開発者版を選んだ人だけが読む。安定版の写しにする
 ALL = (*CHANNELS, LEGACY)
 PAGES = "https://yuina-xyz.github.io/yuina-vrc-tools"
@@ -76,7 +79,7 @@ def distribution() -> dict:
 
 def allowed(dist: dict, pid: str, channel: str) -> bool:
     """その系統のフィードに載せてよいツールか。標準ツールは、ツールだけの直しを届けるためにどの系統にも載せられる。"""
-    return pid in dist["standard"] or channel in dist["additional"].get(pid, [])
+    return pid in dist["standard"] or channel.removesuffix("-app") in dist["additional"].get(pid, [])
 
 
 def download(url: str) -> bytes:
@@ -133,13 +136,41 @@ def dev_zip_name(version: str) -> str:
     return f"YuinaVrcTools-Dev-code-{version}.zip"
 
 
-def tool_entry(pid: str, version: str, min_core: str, get=download) -> dict:
-    url = f"{RELEASES}/tool-{pid}-v{version}/{pid}-{version}.zip"
-    data = get(url)
+def local_zip(folder: Path, tool: dict) -> Path:
+    """開発用のアプリの更新情報の隣に置いた、ツールの zip。"""
+    return folder / DEV_CHANNEL / tool["url"].rsplit("/", 1)[1]
+
+
+def old_zips(names: list[str]) -> list[str]:
+    """消してよい zip。本体とツールごとに、新しい順に DEV_ZIPS_KEEP 個を残す。"""
+    groups: dict[str, list] = {}
+    for n in names:
+        target, _, version = n.removesuffix(".zip").rpartition("-")
+        if (v := parse_version(version)) is not None:
+            groups.setdefault(target, []).append((v, n))
+    return [n for rows in groups.values() for _, n in sorted(rows, reverse=True)[DEV_ZIPS_KEEP:]]
+
+
+def tool_url(channel: str, pid: str, version: str) -> str:
+    if channel == DEV_CHANNEL:
+        return f"{PAGES}/feed/v1/{DEV_CHANNEL}/{pid}-{version}.zip"
+    return f"{RELEASES}/tool-{pid}-v{version}/{pid}-{version}.zip"
+
+
+def plugin_in(data: bytes) -> dict:
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        plugin = tomllib.loads(z.read("plugin.toml").decode("utf-8"))["plugin"]
-        if plugin.get("id") != pid or plugin.get("version") != version:
-            raise PublishError(f"{url} の plugin.toml は {plugin.get('id')} {plugin.get('version')}")
+        return tomllib.loads(z.read("plugin.toml").decode("utf-8"))["plugin"]
+
+
+def tool_entry(url: str, data: bytes) -> dict:
+    """ツールの zip から、更新情報に載せる項目を作る。"""
+    plugin = plugin_in(data)
+    pid, version, min_core = str(plugin.get("id")), str(plugin.get("version")), plugin.get("min_core")
+    if url.rsplit("/", 1)[1] != f"{pid}-{version}.zip":
+        raise PublishError(f"{url} の plugin.toml は {pid} {version}")
+    if parse_version(min_core) is None:
+        raise PublishError(f"{pid} の plugin.toml に min_core(必要な本体の版)が無い")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
         notes = notes_in(z, "changes.json", version)
 
     def texts(key):
@@ -147,6 +178,47 @@ def tool_entry(pid: str, version: str, min_core: str, get=download) -> dict:
     return {"id": pid, "version": version, "api_version": int(str(plugin.get("api_version", SUPPORTED_API)).split(".")[0]),
             "min_core": min_core, **package(url, data), "name": texts("name"), "summary": texts("description"),
             "notes": notes}
+
+
+# ---- ツールの中身を比べる -----------------------------------------------------
+def content_hash(files: dict[str, bytes]) -> str:
+    """zip の作り方(圧縮の違い)によらない、中身のハッシュ。"""
+    h = hashlib.sha256()
+    for rel in sorted(files):
+        h.update(rel.encode() + b"\0" + hashlib.sha256(files[rel]).digest())
+    return h.hexdigest()
+
+
+def tool_content(data: bytes) -> str:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return content_hash({n: z.read(n) for n in z.namelist() if not n.endswith("/")})
+
+
+def bundled_tools(data: bytes) -> dict[str, tuple[dict, str]]:
+    """コードの zip に入っているツールの {id: (plugin.toml の [plugin], 中身のハッシュ)}。"""
+    files: dict[str, dict[str, bytes]] = {}
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for n in z.namelist():
+            if n.startswith(BUNDLED) and not n.endswith("/"):
+                pid, _, rel = n.removeprefix(BUNDLED).partition("/")
+                files.setdefault(pid, {})[rel] = z.read(n)
+    return {pid: (tomllib.loads(f["plugin.toml"].decode("utf-8"))["plugin"], content_hash(f)) for pid, f in files.items()}
+
+
+def bundle_problems(code: bytes, tools: list[dict], read) -> list[str]:
+    """同梱したツールが、更新情報にも同じ中身で載っているか。read は、更新情報の項目から zip の中身を読む関数。
+
+    min_core の無いもの(この仕組みより前に作った本体)は、更新情報に載せずに配っていたので見ない。"""
+    out, entries = [], {t["id"]: t for t in tools}
+    for pid, (plugin, content) in sorted(bundled_tools(code).items()):
+        if "min_core" not in plugin:
+            continue
+        entry = entries.get(pid)
+        if entry is None or newer(plugin["version"], entry["version"]):
+            out.append(f"本体に入っている {pid} {plugin['version']} が、更新情報の tools に無い")
+        elif entry["version"] == plugin["version"] and tool_content(read(entry)) != content:
+            out.append(f"{pid} {plugin['version']} の中身が、本体に入っているものと更新情報で違う")
+    return out
 
 
 # ---- 確かめる(06_update_feed.md §4) ------------------------------------------
@@ -183,8 +255,6 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
         elif b.get("id") in now and parse_version(now[b["id"]]) and lo <= parse_version(now[b["id"]]) <= hi:
             out.append(f"{b['id']} {now[b['id']]} は使用停止の範囲に入っていて、逃げ先が無い")
     out += [f"{pid} は {channel} で配らないツール" for pid in ids if not allowed(dist, pid, channel)]
-    if channel == DEV_CHANNEL and ids:
-        out.append(f"{DEV_CHANNEL} にはツールを載せない。本体の zip に入っている")
     if days := new.get("expiry"):
         warn, stop = days.get("warn_days"), days.get("stop_days")
         if not (type(warn) is int and type(stop) is int and 0 < warn < stop and STOP_DAYS_MIN <= stop <= STOP_DAYS_MAX):
@@ -318,9 +388,9 @@ def make(a, keys: dict, private_key, get=download) -> dict:
            "tools": list(old.get("tools", [])) if old else [], "news": old.get("news", []) if old else []}
     if days := _days(a) or (old or {}).get("expiry"):
         new["expiry"] = days
-    if (a.channel == DEV_CHANNEL) != bool(a.zip or (old and a.channel == DEV_CHANNEL)) or (
-            a.channel == DEV_CHANNEL and (a.core or a.source or a.tool)):
-        raise PublishError(f"{DEV_CHANNEL} は --zip だけで作る。--zip はほかの系統では使わない")
+    dev = a.channel == DEV_CHANNEL
+    if (dev and (a.core or a.source or a.tool)) or (not dev and (a.zip or a.tool_zip)):
+        raise PublishError(f"{DEV_CHANNEL} は --zip と --tool-zip で作る。ほかの系統では使わない")
     if a.source == DEV_CHANNEL:
         raise PublishError(f"{DEV_CHANNEL} からは昇格できない。同じソースから通常版を作り、--core で載せる")
     if a.source:
@@ -330,15 +400,17 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         new["core"] = src["core"]
         moved = [t for t in src.get("tools", []) if allowed(dist, t["id"], a.channel)]
         new["tools"] = [t for t in new["tools"] if t["id"] not in {x["id"] for x in moved}] + moved
+    code = None
     if a.core:
         new["core"] = core_entry(a.core, get)
+        code = get(new["core"]["code"]["url"])
     data = Path(a.zip).read_bytes() if a.zip else None
     if data is not None:
-        new["core"] = dev_entry(data)
+        new["core"], code = dev_entry(data), data
     if problem := dev_key_problem(a.key, folder, old, data, keys) if a.channel == DEV_CHANNEL else "":
         raise PublishError(problem)
     if new["core"] is None:
-        raise PublishError("最初の1回は --core か --from で本体の版を指定する")
+        raise PublishError("最初の1回は --core・--from・--zip のどれかで本体の版を指定する")
     if a.channel == DEV_CHANNEL:                         # 新しい版を入れない日数を、本体が数えるため(16_updater.md §5.1)
         releases = list(old.get("releases", [])) if old else []
         if not old or newer(new["core"]["version"], old["core"]["version"]):
@@ -346,26 +418,42 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         new["releases"] = releases[-RELEASES_MAX:]
     for spec in a.tool:
         pid, _, version = spec.partition("=")
-        entry = tool_entry(pid, version, a.min_core or new["core"]["version"], get)
-        new["tools"] = [t for t in new["tools"] if t["id"] != pid] + [entry]
+        url = tool_url(a.channel, pid, version)
+        new["tools"] = [t for t in new["tools"] if t["id"] != pid] + [tool_entry(url, get(url))]
+    made: dict[str, bytes] = {}                          # 公開側へ写すツールの zip
+    for f in map(Path, a.tool_zip):
+        content = f.read_bytes()
+        entry = tool_entry(tool_url(a.channel, plugin_in(content).get("id"), plugin_in(content).get("version")), content)
+        before = next((t for t in new["tools"] if t["id"] == entry["id"]), None)
+        if before and before["version"] == entry["version"]:
+            if tool_content(local_zip(folder, before).read_bytes()) != tool_content(content):
+                raise PublishError(f"{entry['id']} の中身が変わったのに、版が {entry['version']} から上がっていない")
+            continue                                     # 変わっていないものは、出したときのまま残す
+        made[entry["id"]] = content
+        new["tools"] = [t for t in new["tools"] if t["id"] != entry["id"]] + [entry]
     new["tools"] = sorted((t for t in new["tools"] if t["id"] not in a.remove_tool), key=lambda t: t["id"])
     if a.news:
         new["news"] = _json(a.news)
     if a.blocked:
         new["blocked"] = _json(a.blocked)
     found = problems(new, old, {c: d for c, d in current.items() if c != a.channel}, dist)
+    if code is not None:
+        found += bundle_problems(code, new["tools"], lambda t: made.get(t["id"]) or (
+            local_zip(folder, t).read_bytes() if dev else get(t["url"])))
     if found:
         raise PublishError("公開できない:\n  - " + "\n  - ".join(found))
     raw = _signed(new, a, keys, private_key)
     folder.mkdir(parents=True, exist_ok=True)
-    if data is not None:
+    if dev:
         zips = folder / DEV_CHANNEL
         zips.mkdir(exist_ok=True)
-        (zips / dev_zip_name(new["core"]["version"])).write_bytes(data)
-        keep = {dev_zip_name(r["version"]) for r in new["releases"][-DEV_ZIPS_KEEP:]}
-        for f in zips.glob("*.zip"):
-            if f.name not in keep:
-                f.unlink()
+        if data is not None:
+            (zips / dev_zip_name(new["core"]["version"])).write_bytes(data)
+        for t in new["tools"]:
+            if t["id"] in made:
+                local_zip(folder, t).write_bytes(made[t["id"]])
+        for f in old_zips([f.name for f in zips.glob("*.zip")]):
+            (zips / f).unlink()
     (folder / f"{a.channel}.json").write_bytes(raw)
     if old and a.channel == DEV_CHANNEL and old["core"]["base"] != new["core"]["base"]:
         print("注意: 土台が変わった。自動では届かないので、14日のうちに全員へ新しいインストーラーを渡す。")
@@ -415,7 +503,7 @@ def main() -> int:
     m.add_argument("--zip", help=f"{DEV_CHANNEL} に載せる zip")
     m.add_argument("--core")
     m.add_argument("--tool", action="append", default=[], metavar="ID=版")
-    m.add_argument("--min-core", help="--tool で載せるツールに必要な本体の版(省略時は、このフィードの本体の版)")
+    m.add_argument("--tool-zip", action="append", default=[], metavar="ファイル", help=f"{DEV_CHANNEL} に載せるツールの zip")
     m.add_argument("--remove-tool", action="append", default=[], metavar="ID")
     m.add_argument("--news")
     m.add_argument("--blocked")
