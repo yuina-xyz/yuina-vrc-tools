@@ -192,15 +192,20 @@ class CorePanel(QWidget):
             self._offer_card()
         if u.expiry_text() is not None:
             self.body.addWidget(label(m.tr(u.expiry_text()), None, "warn", wrap=True))
+        rows = u.news()
+        if unread := [n["id"] for n, new in rows if new]:
+            self._row(None, button(m.tr("ui.news_read_all"), "small", lambda: u.mark_read(unread)))
+        for n in (n for n, new in rows if new):
+            self._news_card(n, True)
         if u.feed is None:
             self.body.addWidget(label(m.tr("ui.news_empty" if u.enabled else "ui.update_disabled"), "small"))
             return
         core = u.feed.core
         if core.version == u.updater.version and core.notes:
-            self._news_card("", m.tr("ui.news_changes", version=core.version), u.text(core.notes))
-        for n in u.feed.news:
-            self._news_card(n["date"], u.text(n["title"]), u.text(n["body"]))
-        if not u.feed.news and not core.notes:
+            self._card(m.tr("ui.news_changes", version=core.version), u.text(core.notes))
+        for n in (n for n, new in rows if not new):
+            self._news_card(n, False)
+        if not rows and not core.notes:
             self.body.addWidget(label(m.tr("ui.news_empty"), "small"))
 
     def _check_button(self) -> QWidget:
@@ -249,18 +254,30 @@ class CorePanel(QWidget):
                 v.addWidget(label(line + (f"\n{notes}" if notes else ""), None, wrap=True))
         self.body.addWidget(c)
 
-    def _news_card(self, date: str, title: str, body: str) -> None:
+    def _news_card(self, n: dict, unread: bool) -> None:
+        """お知らせ1件。1行目に日付・印・「既読にする」、2行目に見出しを置く(13_ui_core_panel/other_tabs.md §5)。"""
+        m, u = self.model, self.model.updates
+        head = QHBoxLayout()
+        head.setSpacing(m.tokens.d("gap"))
+        head.addWidget(label(n["date"], "mono", "muted"))
+        if unread:
+            head.addWidget(label(m.tr("ui.news_unread"), "badge", "badge"), 0, Qt.AlignVCenter)
+        if n["important"]:
+            head.addWidget(label(m.tr("ui.news_important"), "badge", "warn"), 0, Qt.AlignVCenter)
+        head.addStretch(1)
+        if unread:
+            head.addWidget(button(m.tr("ui.news_mark_read"), "small", lambda: u.mark_read([n["id"]])))
+        self._card(u.text(n["title"]), u.text(n["body"]), head)
+
+    def _card(self, title: str, body: str, head: QHBoxLayout | None = None) -> None:
         t = self.model.tokens
         c = card()
         v = QVBoxLayout(c)
         v.setContentsMargins(*[t.d("pad")] * 4)
         v.setSpacing(t.px(4))
-        head = QHBoxLayout()
-        head.setSpacing(t.d("gap"))
-        if date:
-            head.addWidget(label(date, "mono", "muted"))
-        head.addWidget(label(title, "rowTitle"), 1)
-        v.addLayout(head)
+        if head is not None:
+            v.addLayout(head)
+        v.addWidget(label(title, "rowTitle", wrap=True))
         if body:
             v.addWidget(label(body, None, wrap=True))
         self.body.addWidget(c)

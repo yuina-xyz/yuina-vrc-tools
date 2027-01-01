@@ -466,7 +466,7 @@ def test_publish_feed_end_to_end(tmp_path):
 
     def run(channel, **kw):
         a = argparse.Namespace(**{**dict(channel=channel, site=tmp_path, key="k1", source=None, core=None, tool=[],
-                                         tool_zip=[], remove_tool=[], news=None,
+                                         tool_zip=[], remove_tool=[], news=None, remove_news=[],
                                          blocked=None, zip=None, warn_days=None, stop_days=None, custom_stop=None, custom_resume=False), **kw})
         return (publish_feed.refresh if channel is None else publish_feed.make)(
             *((a, keys, private) if channel is None else (a, keys, private, get)))
@@ -490,10 +490,22 @@ def test_publish_feed_end_to_end(tmp_path):
     (tmp_path / "blocked.json").write_text(json.dumps([{"id": "core", "min": "0.1.0", "max": "0.2.0", "reason": _texts()}]))
     with pytest.raises(publish_feed.PublishError):           # 逃げ先が無い
         run("stable", blocked=tmp_path / "blocked.json")
-    (tmp_path / "news.json").write_text(json.dumps([{"date": "2027-01-01", "title": {"ja": "x"}, "body": _texts()}]))
-    with pytest.raises(publish_feed.PublishError):           # 英語が無い
-        run("stable", news=tmp_path / "news.json")
+    def news(*rows):
+        f = tmp_path / "news.json"
+        f.write_text(json.dumps([{"id": "a", "date": "2027-01-01", "title": _texts(), "body": _texts(), **r} for r in rows]))
+        return f
+    for bad in ({"title": {"ja": "x"}}, {"id": None}, {"id": "A b"}, {"date": "2027-1"}, {"important": "yes"}):
+        with pytest.raises(publish_feed.PublishError):       # 英語が無い・id や日付の形が違う
+            run("stable", news=news(bad))
+    with pytest.raises(publish_feed.PublishError, match="重なっている"):
+        run("stable", news=news({}, {}))
+    with pytest.raises(publish_feed.PublishError, match="取り下げる"):
+        run("stable", remove_news=["a"])
     assert (tmp_path / "feed/v1/stable.json").read_bytes() == before
+    run("stable", news=news({}))
+    made = run("stable", news=news({"id": "b", "date": "2027-01-02", "important": True}))
+    assert [n["id"] for n in made["news"]] == ["b", "a"]     # 前からあるものは残る
+    assert [n["id"] for n in run("stable", remove_news=["a"])["news"]] == ["b"]
 
     # 開発用のアプリ。zip は手元のものを使い、公開側へ写す
     def dev(version, base="B1", more=None, **kw):

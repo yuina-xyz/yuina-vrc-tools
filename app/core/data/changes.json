@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.2.6",
+    "en-GB": "An update for the development app.\n・Announcements can now be marked as read one by one. A bell appears on the title bar and the Core functions row while there are unread ones.\n・If there is an unread important announcement, you are told when the app starts.",
+    "ja": "開発用のアプリの更新です。\n・お知らせを1件ずつ既読にできるようにしました。未読があるときは、タイトルバーと本体機能の行にベルの印が出ます。\n・重要なお知らせに未読があるときは、起動したときに知らせます。"
+  },
+  {
     "version": "0.2.5",
     "en-GB": "An update for the development app.\n・Tools are now checked against the distributed version before they start. One that differs is not started, and \"Restore the distributed version\" puts it back.\n・Tools you made or got from someone are now \"custom tools\". Give them a name that starts with custom_ and allow them in the Settings tab before starting them.",
     "ja": "開発用のアプリの更新です。\n・ツールを起動する前に、配布したものと中身が同じかを確かめるようにしました。違うものは起動せず、「配布時の状態に戻す」で元に戻せます。\n・自分で作ったツールや、人からもらったツールは「カスタムツール」になりました。名前を custom_ で始め、「設定」タブで使えるようにしてから起動します。"

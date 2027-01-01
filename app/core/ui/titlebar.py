@@ -11,10 +11,22 @@ Windows 標準のタイトルバーの代わりに、アプリの配色で描い
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtGui import QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from .model import AppModel
+
+
+def draw_bell(p: QPainter, r: QRectF) -> None:
+    """ベルの輪郭(未読のお知らせの印)。色と太さは、呼ぶ側がペンで決める。"""
+    def at(x: float, y: float) -> QPointF:
+        return QPointF(r.left() + r.width() * x, r.top() + r.height() * y)
+    path = QPainterPath(at(0.04, 0.78))
+    path.cubicTo(at(0.24, 0.62), at(0.12, 0.06), at(0.5, 0.06))
+    path.cubicTo(at(0.88, 0.06), at(0.76, 0.62), at(0.96, 0.78))
+    path.closeSubpath()
+    p.drawPath(path)
+    p.drawLine(at(0.38, 0.97), at(0.62, 0.97))
 
 
 class CaptionButton(QPushButton):
@@ -37,6 +49,8 @@ class CaptionButton(QPushButton):
         hot = self.underMouse()
         if self.kind == "update":
             color = t.qcolor("accent")
+        elif self.kind == "news":
+            color = t.qcolor("notify_badge")
         else:
             color = t.qcolor("bg" if hot and self.kind == "close" else "text" if hot else "text_muted")
         p = QPainter(self)
@@ -65,6 +79,9 @@ class CaptionButton(QPushButton):
             p.drawPolyline([QPointF(x - s * 0.34, box.top() + s * 0.38), QPointF(x, box.top() + s * 0.72),
                             QPointF(x + s * 0.34, box.top() + s * 0.38)])
             p.drawLine(QPointF(box.left(), box.bottom()), QPointF(box.right(), box.bottom()))
+        elif self.kind == "news":
+            p.setPen(QPen(color, max(1.0, t.k * 1.4), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            draw_bell(p, box.adjusted(-t.px(1), -t.px(1), t.px(1), t.px(1)))
         elif self.kind == "back":
             # 左向きの矢印(ポップアウトを閉じて本体の右ペインへ戻す)
             y = box.center().y()

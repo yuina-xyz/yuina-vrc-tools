@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QScrollArea, QSizePolicy, QScrollBar, QTableWidget, QVBoxLayout, QWidget)
 
 from .model import AppModel, sticky_in_left_pane
+from .titlebar import draw_bell
 
 SHOW_ALL_DECOR = "＝ {} ＝"        # 「すべて表示」の文言を挟む飾り(§6.2)
 
@@ -368,23 +369,32 @@ class ActivityMark(QWidget):
 
 
 class BadgeMark(QWidget):
-    """件数表示(11_ui_left_pane/row.md §1.4)。メッセージは ✉ + 件数、それ以外は件数のみ。
-    show_count=False は ✉ だけを描く(上部の集計で使う)。"""
+    """件数表示(11_ui_left_pane/row.md §1.4)。メッセージは ✉ + 件数、本体のお知らせはベル + 件数、
+    それ以外は件数のみ。show_count=False は ✉ だけを描く(上部の集計で使う)。on_click があれば押せる。"""
 
-    def __init__(self, model: AppModel, badge: dict, show_count: bool = True) -> None:
+    def __init__(self, model: AppModel, badge: dict, show_count: bool = True, on_click=None) -> None:
         super().__init__()
-        self.model, self.badge = model, badge
+        self.model, self.badge, self.on_click = model, badge, on_click
         t = model.tokens
         font = self.font()
         font.setPixelSize(t.d("font_small"))
         font.setBold(True)
         self.setFont(font)
         self.text = "" if not show_count else str(badge["count"]) if badge["count"] < 100 else "99+"
-        self.icon_w = round(t.d("indicator") * 1.3) if badge["kind"] == "message" else 0
+        self.icon_w = round(t.d("indicator") * 1.3) if badge["kind"] in ("message", "news") else 0
         gap = t.px(3) if self.icon_w and self.text else 0
         self.setFixedSize(self.icon_w + gap + self.fontMetrics().horizontalAdvance(self.text) + 1,
                           max(t.d("indicator"), self.fontMetrics().height()))
         self.setAccessibleName(model.tr(model.badge_text(badge)))
+        if on_click:
+            self.setToolTip(self.accessibleName())
+            self.setCursor(Qt.PointingHandCursor)
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802
+        if self.on_click and e.button() == Qt.LeftButton:
+            self.on_click()
+        else:
+            super().mousePressEvent(e)
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         t = self.model.tokens
@@ -397,8 +407,12 @@ class BadgeMark(QWidget):
             ih = self.icon_w * 0.72
             r = QRectF(pen / 2, (h - ih) / 2, self.icon_w - pen, ih)
             p.setPen(QPen(color, pen, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.drawRect(r)
-            p.drawPolyline([r.topLeft(), QPointF(r.center().x(), r.top() + ih * 0.55), r.topRight()])
+            if self.badge["kind"] == "news":
+                s = self.icon_w - pen
+                draw_bell(p, QRectF(pen / 2, (h - s) / 2, s, s))
+            else:
+                p.drawRect(r)
+                p.drawPolyline([r.topLeft(), QPointF(r.center().x(), r.top() + ih * 0.55), r.topRight()])
         p.setPen(color)
         p.drawText(QRectF(0, 0, self.width(), h), Qt.AlignVCenter | Qt.AlignRight, self.text)
 
@@ -510,7 +524,7 @@ class ToolRow(QFrame):
 
     def __init__(self, model: AppModel, rid: str, state: str, title: str, entries: list[tuple[str, str]],
                  selected: bool, badge: str | None = None, tooltip: str = "", activity: dict | None = None,
-                 count: dict | None = None, media: list | None = None, owner=None, pinned: bool = False) -> None:
+                 count: dict | None = None, media: list | None = None, owner=None, pinned: bool = False, on_count=None) -> None:
         super().__init__()
         t = model.tokens
         self.rid = rid
@@ -542,7 +556,7 @@ class ToolRow(QFrame):
         if activity:                                 # 活動 → 件数 → タイトル の順。無いものは詰める
             top.addWidget(ActivityMark(model, activity), 0, Qt.AlignVCenter)
         if count:
-            top.addWidget(BadgeMark(model, count), 0, Qt.AlignVCenter)
+            top.addWidget(BadgeMark(model, count, on_click=on_count), 0, Qt.AlignVCenter)
         top.addWidget(ElidedLabel(title, "rowTitle", tooltip=False), 1)
         if badge:
             top.addWidget(label(badge, "badge"))
@@ -794,7 +808,7 @@ class LeftPane(QWidget):
         m = self.model
         if rid == "core":
             r = ToolRow(m, "core", m.core_state(), m.tr("ui.core_row"), m.core_entries(), m.selected == "core",
-                        owner=self)
+                        count=m.news_badge(), owner=self, on_count=lambda: m.select("core", "news"))
         else:
             p = m.plugin(rid)
             r = ToolRow(m, rid, m.display_state(p), m.name(rid), m.row_entries(p), m.selected == rid,

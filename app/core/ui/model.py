@@ -291,6 +291,11 @@ class AppModel(QObject):
         theme = self.tr("ui.theme_dark" if self.tokens.theme == "dark" else "ui.theme_light")
         return [(self.tr("ui.summary", preset=self.preset, theme=theme), "")]
 
+    def news_badge(self) -> dict | None:
+        """未読のお知らせの件数表示。本体機能行とタイトルバーの印に使う。"""
+        count = len(self.updates.unread_news()) if self.updates is not None else 0
+        return {"kind": "news", "count": count, "label": self.tr("ui.news_unread_count", count=count)} if count else None
+
     def tooltip(self, p: dict) -> str:
         ds = self.display_state(p)
         lines = [self.tr("ui.tooltip_state", state=self.tr(f"ui.state_{ds}"))]

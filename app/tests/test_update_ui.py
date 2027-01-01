@@ -1,6 +1,7 @@
 """起動時の更新と、使っている間の更新(doc_v2/core/16_updater.md §2・§2.1・§5)。画面は出さない。"""
 import os
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,8 +14,9 @@ from test_updater import _code_zip, _core_feed, _plugin_zip, _tool_feed, pkg, se
 
 from core import paths  # noqa: E402
 from core.applog import AppLog  # noqa: E402
-from core.update_rules import DAY, DEV_CHANNEL, CorePlan, Expiry, parse_time  # noqa: E402
+from core.update_rules import DAY, DEV_CHANNEL, CorePlan, Expiry, parse_time, read_feed  # noqa: E402
 from core.localization import Localizer  # noqa: E402
+from core.state import StateStore  # noqa: E402
 from core.ui import update_service, update_window  # noqa: E402
 from core.ui.tokens import Tokens  # noqa: E402
 
@@ -176,6 +178,9 @@ class Model(QObject):
     def __init__(self):
         super().__init__()
         self.ops = []
+        self.state = StateStore(paths.STATE_FILE.with_name("unused.json"))
+        self.state.changed = lambda: None                   # 書き込まない
+        self.pm = SimpleNamespace(guard=None)
 
     def core_op(self, msg):
         self.ops.append(msg.id)
@@ -266,3 +271,34 @@ def test_redeploy_goes_through_replace_and_reports_failures(app, monkeypatch):
 def test_button_shows_an_ampersand(app):
     from core.ui.widgets import button
     assert button("Statistics & Log").text() == "Statistics && Log"      # Qt の書き方。画面では & が1つ出る
+
+
+def _news(*rows):
+    return read_feed(feed_dict(news=[{"id": i, "date": d, "important": imp, "title": {"en-GB": i}} for i, d, imp in rows]), "stable")
+
+
+def test_unread_news_comes_first_and_new_users_start_with_everything_read(prepared, app):
+    first = _news(("old", "2027-01-01", True))
+
+    def service(model, feed):
+        return update_service.UpdateService(prepared, model, AppLog(None), enabled=False, can_apply=False,
+                                            startup=update_window.Startup(feed=feed, fetched=True))
+    model = Model()
+    s = service(model, None)
+    assert model.state.news_read is None and not s.news()   # まだ受け取っていない
+    s.feed = first
+    s._feed_changed()
+    assert model.state.news_read == ["old"] and not s.unread_news()
+    s.feed = _news(("old", "2027-01-01", True), ("a", "2027-01-02", False), ("b", "2027-01-03", True), ("c", "2027-01-04", False))
+    s._feed_changed()                                       # 後から届いたものは未読
+    assert [(n["id"], new) for n, new in s.news()] == [("c", True), ("b", True), ("a", True), ("old", False)]
+    assert [n["id"] for n in s.unread_news(important=True)] == ["b"]
+    told = []
+    s.changed.connect(lambda: told.append(1))
+    s.mark_read(["b"])
+    assert told and not s.unread_news(important=True)
+    assert [n["id"] for n, _ in s.news()] == ["c", "a", "b", "old"]
+
+    model = Model()
+    model.state.data["news"]["read"] = []                   # この項目ができる前からの利用者
+    assert [n["id"] for n in service(model, first).unread_news(important=True)] == ["old"]

@@ -47,6 +47,7 @@ class UpdateService(QObject):
         self._background: threading.Thread | None = None
         self._stop_background = threading.Event()
         self._background_failed = False
+        self._seed_news()
         self._post.connect(lambda fn: fn(), Qt.QueuedConnection)
         self.changed.connect(model.changed)
         self._timer = QTimer(self, interval=CHECK_MS, timeout=self.check)
@@ -166,6 +167,27 @@ class UpdateService(QObject):
         """ツールの確認(17_tool_guard.md)に使う更新情報も、新しいものにする。"""
         if self.model.pm.guard is not None:
             self.model.pm.guard.set_feed(self.feed)
+        self._seed_news()
+
+    # ---- お知らせ(13_ui_core_panel/other_tabs.md §5) ----
+    def _seed_news(self) -> None:
+        """新しく入れた人には、そのときまでのお知らせを既読として扱う。"""
+        if self.feed is not None and self.model.state.news_read is None:
+            self.model.state.mark_news_read([n["id"] for n in self.feed.news])
+
+    def news(self) -> list[tuple[dict, bool]]:
+        """(お知らせ, 未読か)。未読が先で、それぞれ新しい順。"""
+        read = self.model.state.news_read or []
+        rows = [(n, n["id"] not in read) for n in (self.feed.news if self.feed is not None else ())]
+        rows.sort(key=lambda r: r[0]["date"], reverse=True)
+        return sorted(rows, key=lambda r: not r[1])
+
+    def unread_news(self, important: bool = False) -> list[dict]:
+        return [n for n, unread in self.news() if unread and (n["important"] or not important)]
+
+    def mark_read(self, ids: list[str]) -> None:
+        self.model.state.mark_news_read(ids)
+        self.changed.emit()
 
     def _recompute(self) -> None:
         """何を更新できるかを見直す。ツールのハッシュを数えるのでワーカーで行う。"""

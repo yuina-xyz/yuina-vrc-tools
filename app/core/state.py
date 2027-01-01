@@ -17,6 +17,7 @@ from . import DEV
 SCHEMA_VERSION = 2
 DEBOUNCE_SEC = 0.5
 NOTICE_ROTATE_CHOICES = (0, 2, 3, 5, 10)      # 通知の切り替え間隔(秒)。0 は切り替えない
+NEWS_READ_MAX = 200                           # 既読の記録の上限。フィードのお知らせ(20件まで)より十分に多い
 ACTIVITY_BLINK_CHOICES = (0, 3200, 1600, 800)  # 活動中の印の明暗を切り替える間隔(ms)。0 は点滅させない
 # version 1 の点滅間隔(遅い / 標準 / 速い)を、同じ呼び名の新しい間隔へ読み替える
 _BLINK_V1_TO_V2 = {1200: 3200, 800: 1600, 500: 800}
@@ -31,6 +32,7 @@ def initial_state() -> dict:
                    "activity_blink_ms": 1600},
         "update": {"channel": "dev" if DEV else "stable"},
         "custom_tools": {"enabled": False},
+        "news": {"read": None},                   # None は、新しく入れてからまだお知らせを受け取っていない
     }
 
 
@@ -77,6 +79,10 @@ def _normalise(data: dict) -> dict:
         out["update"] = base["update"]
     custom = data.get("custom_tools")
     out["custom_tools"] = {"enabled": isinstance(custom, dict) and custom.get("enabled") is True}
+    # この項目ができる前からの利用者は、すべて未読から始める(重要なお知らせを見落とさせない)
+    read = data["news"].get("read", []) if isinstance(data.get("news"), dict) else []
+    out["news"] = {"read": read if read is None else
+                   [x for x in read if isinstance(x, str)] if isinstance(read, list) else []}
     return out
 
 
@@ -144,6 +150,7 @@ class StateStore:
         if self.log:
             self.log.core("WARN", "state", f"{reason}; moved to {backup.name}", "app.state_corrupt")
         self.data = initial_state()
+        self.data["news"]["read"] = []              # 新しく入れた人ではないので、未読から始める
         self.reset_notice = True
         self.save_now()
 
@@ -159,6 +166,16 @@ class StateStore:
     @property
     def custom_tools(self) -> dict:
         return self.data["custom_tools"]
+
+    @property
+    def news_read(self) -> list[str] | None:
+        """既読にしたお知らせの id。None は、まだお知らせを受け取ったことが無い(13_ui_core_panel/other_tabs.md §5.1)。"""
+        return self.data["news"]["read"]
+
+    def mark_news_read(self, ids: list[str]) -> None:
+        old = self.news_read or []
+        self.data["news"]["read"] = (old + [x for x in ids if x not in old])[-NEWS_READ_MAX:]
+        self.changed()
 
     def custom_consents(self) -> dict[str, str]:
         """同意したカスタムツールの {id: そのときの中身のハッシュ}(17_tool_guard.md §3)。"""

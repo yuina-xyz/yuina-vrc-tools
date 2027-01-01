@@ -123,6 +123,8 @@ QLabel[tone="live"] {{ color: {c('notify_live')}; }}
 QLabel[tone="badge"] {{ color: {c('notify_badge')}; }}
 QLabel[role="badge"] {{ font-size: {d('font_micro')}px; color: {c('text_muted')}; border: {d('border_width')}px solid {c('border')};
   border-radius: {px(11)}px; padding: 0 {px(6)}px; background: {c('surface')}; }}
+QLabel[role="badge"][tone="badge"] {{ color: {c('notify_badge')}; border-color: {c('notify_badge')}; }}
+QLabel[role="badge"][tone="warn"] {{ color: {c('text')}; border-color: {c('status_warn')}; }}
 
 QLabel[role="head"] {{ font-size: {d('font_head')}px; font-weight: 700; }}
 QLabel[role="muted"] {{ color: {c('text_muted')}; }}

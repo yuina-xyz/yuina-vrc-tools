@@ -28,7 +28,9 @@
 カスタムツールをすべて止める(安全のための最後の手段)。全員に届くよう refresh で行う。解除は --custom-resume:
     python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ... --custom-stop reason.json
 
-変更点の文は、zip に入っている更新履歴(changes.json)から、その版のものを取る。--news / --blocked は、その項目を丸ごと置き換える JSON の配列。
+変更点の文は、zip に入っている更新履歴(changes.json)から、その版のものを取る。--blocked は、その項目を丸ごと置き換える JSON の配列。
+お知らせは --news で足す(JSON の配列。id が同じものは置き換える)。取り下げは --remove-news。全員へ知らせるときは refresh で行う:
+    python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ... --news news.json
 GitHub Pages へのコミットとプッシュは行わない。差分を見てから手で行う。
 """
 
@@ -55,8 +57,8 @@ import key_store  # noqa: E402
 
 from core import bundled, changes, guard  # noqa: E402
 from core.manifest import SUPPORTED_API, is_custom  # noqa: E402
-from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, STOP_DAYS_MIN, FeedError, newer,  # noqa: E402
-                               parse_version, read_feed, verify)
+from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, NEWS_ID, NEWS_MAX, STOP_DAYS_MIN,  # noqa: E402
+                               FeedError, newer, parse_version, read_feed, verify)
 
 RELEASES = "https://github.com/yuina-xyz/yuina-vrc-tools/releases/download"
 KEYS_FILE = APP / "core" / "data" / "update_keys.json"
@@ -299,7 +301,17 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
     texts += [(f"blocked {b.get('id')}", b.get("reason")) for b in new.get("blocked", [])]
     if (stop := new.get("custom_stop")) is not None:
         texts.append(("custom_stop", stop.get("reason")))
-    texts += [(f"news {n.get('date')} {k}", n.get(k)) for n in new.get("news", []) for k in ("title", "body")]
+    news = new.get("news", [])
+    for n in news:
+        if not NEWS_ID.fullmatch(str(n.get("id"))) or type(n.get("important", False)) is not bool:
+            out.append(f"お知らせの id か important が正しくない: {n.get('id')!r}")
+        try:
+            datetime.strptime(str(n.get("date")), "%Y-%m-%d")
+        except ValueError:
+            out.append(f"お知らせ {n.get('id')} の日付が正しくない: {n.get('date')!r}")
+    if len({n.get("id") for n in news}) != len(news):
+        out.append("お知らせの id が重なっている")
+    texts += [(f"news {n.get('id')} {k}", n.get(k)) for n in news for k in ("title", "body")]
     for where, table in texts:
         missing = [x for x in LANGS if not (isinstance(table, dict) and str(table.get(x) or "").strip())]
         if missing:
@@ -405,6 +417,7 @@ def _signed(new: dict, a, keys: dict, private_key) -> bytes:
     raw = sign(new, a.key, private_key)
     read = read_feed(verify(raw, keys), new["channel"], new["serial"])   # 本体と同じ読み方で確かめる
     if (len(read.tools) != len(new["tools"]) or len(read.blocked) != len(new["blocked"])
+            or len(read.news) != len(new.get("news", []))
             or len(read.releases) != len(new.get("releases", []))
             or read.hashes != {p: {v: frozenset(h) for v, h in vs.items()} for p, vs in new.get("hashes", {}).items()}
             or (read.custom_stop is None) != (new.get("custom_stop") is None)):
@@ -418,6 +431,19 @@ def _custom_stop(new: dict, a) -> None:
         new["custom_stop"] = {"reason": _json(a.custom_stop)}
     elif a.custom_resume:
         new.pop("custom_stop", None)
+
+
+def _news(new: dict, a) -> None:
+    """お知らせを足す・取り下げる。前からあるものは残し、新しい順に NEWS_MAX 件にする。"""
+    rows = _json(a.news) if a.news else []
+    gone = {n.get("id") for n in rows} | set(a.remove_news)
+    kept = [n for n in new.get("news", []) if n.get("id") not in gone]
+    new["news"] = sorted(rows + kept, key=lambda n: str(n.get("date")), reverse=True)[:NEWS_MAX]
+
+
+def _check_removed(a, feeds) -> None:
+    if unknown := set(a.remove_news) - {n.get("id") for f in feeds if f for n in f.get("news", [])}:
+        raise PublishError(f"取り下げるお知らせが無い: {', '.join(sorted(unknown))}")
 
 
 def make(a, keys: dict, private_key, get=download) -> dict:
@@ -478,8 +504,8 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         made[entry["id"]] = content
         new["tools"] = [t for t in new["tools"] if t["id"] != entry["id"]] + [entry]
     new["tools"] = sorted((t for t in new["tools"] if t["id"] not in a.remove_tool), key=lambda t: t["id"])
-    if a.news:
-        new["news"] = _json(a.news)
+    _check_removed(a, [old])
+    _news(new, a)
     if a.blocked:
         new["blocked"] = _json(a.blocked)
     new["hashes"] = {pid: {v: list(known) for v, known in versions.items()}
@@ -528,9 +554,11 @@ def refresh(a, keys: dict, private_key) -> list[dict]:
     current = _current(folder, keys)
     if not current:
         raise PublishError(f"{folder} にフィードが無い")
+    _check_removed(a, current.values())
     for channel, old in current.items():
         new = {**old, "serial": old["serial"] + 1, "published_at": _now(), **({"expiry": days} if days else {})}
         _custom_stop(new, a)
+        _news(new, a)
         found = problems(new, old, {c: d for c, d in current.items() if c != channel}, distribution())
         if found:
             raise PublishError(f"{channel} を公開できない:\n  - " + "\n  - ".join(found))
@@ -561,6 +589,8 @@ def main() -> int:
         p.add_argument("--key-file", help="開発版の鍵では要らない")
         p.add_argument("--warn-days", type=int, help="期限の警告までの日数。書かなければ、前のまま")
         p.add_argument("--stop-days", type=int, help="期限の停止までの日数")
+        p.add_argument("--news", metavar="お知らせ.json", help="足すお知らせの配列。id が同じものは置き換える")
+        p.add_argument("--remove-news", action="append", default=[], metavar="ID", help="お知らせを取り下げる")
         x = p.add_mutually_exclusive_group()
         x.add_argument("--custom-stop", metavar="理由.json", help="カスタムツールをすべて止める。理由は言語ごとの表")
         x.add_argument("--custom-resume", action="store_true", help="カスタムツールを、また使えるようにする")
@@ -571,7 +601,6 @@ def main() -> int:
     m.add_argument("--tool", action="append", default=[], metavar="ID=版")
     m.add_argument("--tool-zip", action="append", default=[], metavar="ファイル", help=f"{DEV_CHANNEL} に載せるツールの zip")
     m.add_argument("--remove-tool", action="append", default=[], metavar="ID")
-    m.add_argument("--news")
     m.add_argument("--blocked")
     a = ap.parse_args()
     try:

@@ -362,7 +362,7 @@
     "text": "Reading the screen"
   },
   "ui.help_screen_body": {
-    "text": "The list on the left shows the launcher functions and every installed tool. Select a row to show its screen on the right.\nThe mark at the start of a row shows the state by colour and shape: grey ■ = stopped, blinking green ▶ = starting, green ▶ = running, yellow ◆ = notice (for example, no partner tool), red ✕ = error. The second line of a row gives the reason or the latest message.\nA pink ◉ next to it means the tool is active: it is doing something you should not forget to stop, such as streaming, recording or a call (a hollow ○ means the tool exited during it and the state is unknown). A light blue ✉ with a number shows unread items. These appear only on the tool's own row, not on the Core functions row.\nPink icons at the bottom right of a row show that the tool is using sound output, screen capture, the microphone or streaming. Click one to mute it (a slash appears); click again to unmute.\nRows with a pink ◉ or icons stay at the top or bottom edge of the list while you scroll.\nTools set to be hidden still appear while they have an error, a pink mark, a light blue number or icons. Show all at the top of the list shows every tool; press Hide again to go back.\nOn the left of the title bar at the very top you can see how many tools are in each state (▶■◆✕), how many are active (◉) and the total number of messages (✉). Items with zero are shown faintly. Tools set to be hidden are counted too. The buttons at the right end of the title bar are Reset position (back to the centre of the screen), Minimise and Close.\nWhen a tool has more than one notice, the second line of its row switches between them at a set interval (change it on the Settings tab). The Core functions row shows only the launcher's own notices and the results of its actions. Check the Statistics & Log tab for how much data the tools are exchanging."
+    "text": "The list on the left shows the launcher functions and every installed tool. Select a row to show its screen on the right.\nThe mark at the start of a row shows the state by colour and shape: grey ■ = stopped, blinking green ▶ = starting, green ▶ = running, yellow ◆ = notice (for example, no partner tool), red ✕ = error. The second line of a row gives the reason or the latest message.\nA pink ◉ next to it means the tool is active: it is doing something you should not forget to stop, such as streaming, recording or a call (a hollow ○ means the tool exited during it and the state is unknown). A light blue ✉ with a number shows unread items. These appear on the tool's own row. A light blue bell with a number on the Core functions row means there are unread announcements; click it to open the News tab.\nPink icons at the bottom right of a row show that the tool is using sound output, screen capture, the microphone or streaming. Click one to mute it (a slash appears); click again to unmute.\nRows with a pink ◉ or icons stay at the top or bottom edge of the list while you scroll.\nTools set to be hidden still appear while they have an error, a pink mark, a light blue number or icons. Show all at the top of the list shows every tool; press Hide again to go back.\nOn the left of the title bar at the very top you can see how many tools are in each state (▶■◆✕), how many are active (◉) and the total number of messages (✉). Items with zero are shown faintly. Tools set to be hidden are counted too. The buttons at the right end of the title bar are Reset position (back to the centre of the screen), Minimise and Close.\nWhen a tool has more than one notice, the second line of its row switches between them at a set interval (change it on the Settings tab). The Core functions row shows only the launcher's own notices and the results of its actions. Check the Statistics & Log tab for how much data the tools are exchanging."
   },
   "ui.help_start_title": {
     "text": "Starting and stopping tools"
@@ -392,7 +392,7 @@
     "text": "News, Statistics & Log, and Settings"
   },
   "ui.help_other_body": {
-    "text": "News: updates to the app and tools, and announcements. When an update is available, a down arrow also appears on the right of the title bar.\nStatistics & Log: switch between Statistics and Log at the top.\n• Statistics — for each tool, how much data it sent and received, how many messages were dropped because it could not keep up, and its CPU and memory use. The last three rows are the launcher itself, this software as a whole, and the whole PC. A tool whose drops keep rising is too slow or receives too much data. A tool that keeps sending an abnormal amount of data is force-stopped by the launcher.\n• Log — messages from the launcher and every tool, newest first. Use \"Open log folder\" to look at older logs.\nSettings: window size (S / M / L), theme, display language and more. The OSC port numbers for VRChat are set on OSC Bridge's screen."
+    "text": "News: updates to the app and tools, and announcements. When an update is available, a down arrow also appears on the right of the title bar. A bell appears while there are unread announcements; press Mark as read once you have read them.\nStatistics & Log: switch between Statistics and Log at the top.\n• Statistics — for each tool, how much data it sent and received, how many messages were dropped because it could not keep up, and its CPU and memory use. The last three rows are the launcher itself, this software as a whole, and the whole PC. A tool whose drops keep rising is too slow or receives too much data. A tool that keeps sending an abnormal amount of data is force-stopped by the launcher.\n• Log — messages from the launcher and every tool, newest first. Use \"Open log folder\" to look at older logs.\nSettings: window size (S / M / L), theme, display language and more. The OSC port numbers for VRChat are set on OSC Bridge's screen."
   },
   "ui.rescan": {
     "text": "Reload now"
@@ -1008,6 +1008,27 @@
   },
   "ui.news_empty": {
     "text": "There is no news"
+  },
+  "ui.news_unread": {
+    "text": "Unread"
+  },
+  "ui.news_important": {
+    "text": "Important"
+  },
+  "ui.news_mark_read": {
+    "text": "Mark as read"
+  },
+  "ui.news_read_all": {
+    "text": "Mark all as read"
+  },
+  "ui.news_unread_count": {
+    "text": "Unread announcements: {count}"
+  },
+  "ui.news_important_title": {
+    "text": "There is an important announcement"
+  },
+  "ui.news_view": {
+    "text": "View"
   },
   "ui.news_changes": {
     "text": "What's new in {version}"

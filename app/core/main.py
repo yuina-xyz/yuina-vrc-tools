@@ -140,6 +140,8 @@ def main() -> int:
     win = MainWindow(model)
     pm.scan()
     win.show()
+    if not args.screenshot:
+        QTimer.singleShot(0, win.show_important_news)
 
     def on_quit():
         log.core("INFO", "process", "shutting down")

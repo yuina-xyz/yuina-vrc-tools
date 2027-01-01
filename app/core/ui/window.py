@@ -88,6 +88,7 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
         self.title_bar = TitleBar(model, self, APP_NAME, [
+            ("news", "", lambda: model.select("core", "news")),
             ("update", "", lambda: ask_update(model, self)),
             ("reset", model.tr("ui.window_reset"), self.reset_geometry),
             ("minimize", model.tr("ui.window_minimize"), self.showMinimized),
@@ -127,6 +128,11 @@ class MainWindow(QMainWindow):
     def refresh_title_bar(self) -> None:
         m = self.model
         self.title_bar.set_left(StatusSummary(m))
+        bell, badge = self.title_bar.buttons["news"], m.news_badge()
+        bell.setVisible(badge is not None)
+        if badge:
+            bell.setToolTip(badge["label"])
+            bell.setAccessibleName(badge["label"])
         mark = self.title_bar.buttons["update"]
         offered = m.updates is not None and m.updates.has_offer
         mark.setVisible(offered)
@@ -202,6 +208,22 @@ class MainWindow(QMainWindow):
         box.setDefaultButton(no)
         box.exec()
         m.pm.answer(q["id"], box.clickedButton() is yes)
+
+    def show_important_news(self) -> None:
+        """重要なお知らせに未読があれば知らせる。起動したときに1回だけ呼ぶ(13_ui_core_panel/other_tabs.md §5.2)。"""
+        m = self.model
+        items = m.updates.unread_news(important=True) if m.updates is not None else []
+        if not items:
+            return
+        text = "\n".join("• " + m.updates.text(n["title"]) for n in items)
+        box = QMessageBox(QMessageBox.Information, m.tr("ui.news_important_title"),
+                          m.tr("ui.news_important_title") + "\n\n" + text, parent=self)
+        box.setTextFormat(Qt.PlainText)
+        view = box.addButton(m.tr("ui.news_view"), QMessageBox.AcceptRole)
+        box.setDefaultButton(view)
+        box.setEscapeButton(view)                        # 窓を閉じても、お知らせは見せる
+        box.exec()
+        m.select("core", "news")
 
     def _ask_custom(self, q: dict) -> None:
         """カスタムツールを初めて起動するときと、中身が変わったときの同意(17_tool_guard.md §3)。"""

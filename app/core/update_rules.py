@@ -27,6 +27,7 @@ NEWS_MAX = 20
 BASE_TAG = "en-GB"
 _VERSION = re.compile(r"(\d{1,6})\.(\d{1,6})\.(\d{1,6})")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+NEWS_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")   # お知らせの id。既読の記録に使う
 
 
 class FeedError(Exception):
@@ -204,8 +205,10 @@ def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
     tools = {t.id: t for t in map(_tool, rows("tools")) if t is not None}
     blocked = tuple(b for b in rows("blocked") if isinstance(b, dict) and isinstance(b.get("id"), str)
                     and parse_version(b.get("min")) and parse_version(b.get("max")))
-    news = tuple({"date": str(n.get("date", "")), "title": _texts(n["title"]), "body": _texts(n.get("body"))}
-                 for n in rows("news") if isinstance(n, dict) and _texts(n.get("title")))[:NEWS_MAX]
+    news = tuple({n["id"]: {"id": n["id"], "date": str(n.get("date", "")), "important": n.get("important") is True,
+                            "title": _texts(n["title"]), "body": _texts(n.get("body"))}
+                  for n in rows("news") if isinstance(n, dict) and isinstance(n.get("id"), str)
+                  and NEWS_ID.fullmatch(n["id"]) and _texts(n.get("title"))}.values())[:NEWS_MAX]
     releases = tuple((r["version"], t) for r in rows("releases") if isinstance(r, dict)
                      and parse_version(r.get("version")) and (t := parse_time(r.get("released_at"))) is not None)
     stop = data.get("custom_stop")

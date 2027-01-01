@@ -188,3 +188,11 @@ def test_dev_app_needs_a_new_installer_when_the_base_changes():
     del without["core"]["installer"]
     with pytest.raises(FeedError):                          # 通常版では、インストーラーが無いフィードを受け付けない
         read_feed(without, "stable")
+
+
+def test_news_without_a_usable_id_is_skipped():
+    title = {"en-GB": "x"}
+    rows = [{"id": "a", "title": title, "important": True}, {"id": "a", "title": title}, {"title": title},
+            {"id": "B c", "title": title}, {"id": "b", "title": {}}, {"id": "c", "title": title, "important": "yes"}]
+    news = read_feed(feed_dict(news=rows), "stable").news
+    assert [(n["id"], n["important"]) for n in news] == [("a", False), ("c", False)]
