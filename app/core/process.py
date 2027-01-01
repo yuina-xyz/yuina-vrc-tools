@@ -26,10 +26,10 @@ from multiprocessing import AuthenticationError, Pipe
 from multiprocessing.connection import Client, Listener, wait
 from pathlib import Path
 
-from . import deps, paths
+from . import deps, guard, paths
 from .link import LinkDispatcher
 from .localization import Msg
-from .manifest import Manifest, load as load_manifest
+from .manifest import Manifest, is_custom, load as load_manifest
 from .registry import Registry
 from .winproc import KillOnCloseJob, kill_tree
 
@@ -120,6 +120,7 @@ class ProcessManager:
         self.job = KillOnCloseJob()
         # 使用停止の判定(core/16_updater.md §5)。(id, 版) -> 理由の文か None。起動時に main が決め、使っている間は変えない
         self.block_rule = lambda pid, version: None
+        self.guard: guard.ToolGuard | None = None    # 起動してよいかの確認。main が入れる。開発環境では None のまま
         self._held: set[str] = set()             # 入れ替え中のプラグイン。終わるまで起動させない
         self.last_scan: float | None = None
         self.last_scan_count = 0
@@ -142,6 +143,7 @@ class ProcessManager:
         self._scan_seq = 0
         self._questions: dict[int, dict] = {}
         self._question_seq = 0
+        self._question_lock = threading.Lock()
         self._next_drop_sample = 0.0
         self._next_counter_log = time.monotonic() + 60
         self._watch: list = []
@@ -287,7 +289,10 @@ class ProcessManager:
         found: dict[str, Manifest] = {}
         for d in sorted(paths.PLUGINS_DIR.iterdir()):
             if d.is_dir() and not d.name.startswith((".", "_")) and not d.name.endswith((".new", ".old")):
-                found[d.name] = load_manifest(d, self.log, known)
+                m = found[d.name] = load_manifest(d, self.log, known)
+                if self.guard is not None and m.error is None and (error := self.guard.name_error(d.name)):
+                    m.error = error
+                    self.log.core("ERROR", "registry", f"plugin folder '{d.name}' is not a distributed tool", error.id)
         for pid, m in found.items():
             p = self.plugins.get(pid)
             if p is None:
@@ -300,10 +305,10 @@ class ProcessManager:
                 p.manifest = m
                 if m.error:
                     p.state, p.error = "error", m.error
-                elif p.error and p.error.id.startswith("plugin.") and p.error.id in (
+                elif p.error and p.error.id in (
                         "plugin.manifest_invalid", "plugin.id_invalid", "plugin.api_version_unsupported",
-                        "plugin.dev_only"):
-                    p.state, p.error = "idle", None
+                        "plugin.dev_only", "plugin.core_too_old", *guard.ERRORS):
+                    p.state, p.error, p.error_detail = "idle", None, ""
         for pid in list(self.plugins):
             if pid not in found and not self.plugins[pid].alive and self.plugins[pid].state != "starting":
                 del self.plugins[pid]
@@ -368,6 +373,10 @@ class ProcessManager:
         cancelled = lambda: p.gen != gen  # noqa: E731
         listeners = []
         try:
+            if self.guard is not None:
+                self.guard.check(m, lambda content, changed: self._ask_custom(m, content, changed))
+                if cancelled():
+                    return
             deps.prepare(m, self.log, lambda msg: self.call(self._set_phase, p, gen, msg),
                          self._ask_consent, cancelled)
             if cancelled():
@@ -611,6 +620,13 @@ class ProcessManager:
                                    "detail": f"{key} must be true or false"})
                     return None
                 out[key] = msg[key]
+        if out.get("autostart") and self.guard is not None and is_custom(p.pid):
+            # カスタムツールの自動起動は、本体の画面で本人がオンにしたときだけ(core/17_tool_guard.md §3)
+            del out["autostart"]
+            self._send(p, {"type": "error", "about": "set_tool_settings", "code": "denied",
+                           "detail": "autostart of a custom tool can only be turned on in the launcher"})
+            p.tool_settings_sent = None                  # ツールの画面を、いまの値に戻す
+            self._send_tool_settings(p)
         if not out:
             return None
         self._tool_req_seq += 1
@@ -1010,11 +1026,19 @@ class ProcessManager:
             self._user_start(pid)
 
     def _ask_consent(self, m: Manifest, prog) -> bool:
+        return self._ask({"kind": "download", "plugin": m.id, "program": prog.id, "url": prog.url,
+                          "reason": prog.reason, "reason_i18n": prog.reason_i18n})
+
+    def _ask_custom(self, m: Manifest, content: str, changed: bool) -> bool:
+        return self._ask({"kind": "custom", "plugin": m.id, "author": m.author, "dir": str(m.dir), "content": content,
+                          "changed": changed})
+
+    def _ask(self, fields: dict) -> bool:
         """準備ワーカーから呼ばれる。GUI が答えるまで待つ。"""
-        self._question_seq += 1
-        qid = self._question_seq
-        q = {"id": qid, "kind": "download", "plugin": m.id, "program": prog.id, "url": prog.url,
-             "reason": prog.reason, "reason_i18n": prog.reason_i18n, "event": threading.Event(), "answer": False}
+        with self._question_lock:                        # 準備ワーカーは同時に何本も動く
+            self._question_seq += 1
+            qid = self._question_seq
+        q = {"id": qid, **fields, "event": threading.Event(), "answer": False}
         self._questions[qid] = q
         q["event"].wait()
         self._questions.pop(qid, None)

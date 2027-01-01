@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.2.5",
+    "en-GB": "An update for the development app.\n・Tools are now checked against the distributed version before they start. One that differs is not started, and \"Restore the distributed version\" puts it back.\n・Tools you made or got from someone are now \"custom tools\". Give them a name that starts with custom_ and allow them in the Settings tab before starting them.",
+    "ja": "開発用のアプリの更新です。\n・ツールを起動する前に、配布したものと中身が同じかを確かめるようにしました。違うものは起動せず、「配布時の状態に戻す」で元に戻せます。\n・自分で作ったツールや、人からもらったツールは「カスタムツール」になりました。名前を custom_ で始め、「設定」タブで使えるようにしてから起動します。"
+  },
+  {
     "version": "0.2.4",
     "en-GB": "An update for the development app. This version needs a new installer.\n・Each tool is now updated on its own. Tools other than the standard ones can be installed from \"Add tools\".\n・Standard tools you delete no longer come back.\n・The parts a tool needs are downloaded after it is added or updated, so its first start needs an internet connection.",
     "ja": "開発用のアプリの更新です。この版は、新しいインストーラーで入れます。\n・ツールを1つずつ更新するようにしました。標準以外のツールは「ツールを追加」から入れられます。\n・標準ツールを削除すると、戻ってこないようにしました。\n・ツールに必要な部品は、追加・更新の後で取得します。そのため、最初の起動にはインターネット接続が要ります。"

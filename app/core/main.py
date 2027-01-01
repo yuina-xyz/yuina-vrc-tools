@@ -61,6 +61,7 @@ def main() -> int:
     from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401  QApplication より先に読み込む
     from PySide6.QtWidgets import QApplication, QWidget
 
+    from core.guard import ToolGuard
     from core.localization import Localizer, Msg
     from core.process import ProcessManager
     from core.state import StateStore
@@ -70,7 +71,7 @@ def main() -> int:
     from core.ui.update_service import UpdateService
     from core.ui.update_window import core_stage, reason_text, tool_stage
     from core.ui.window import MainWindow
-    from core.update_rules import DEV_CHANNEL, blocked_reason
+    from core.update_rules import CHANNELS, DEV_CHANNEL, blocked_reason
     from core.updater import Updater
 
     state = StateStore(paths.STATE_FILE, log)
@@ -118,6 +119,12 @@ def main() -> int:
             reason = blocked_reason(feed, pid, version)
             return None if reason is None else reason_text(i18n, reason)
         pm.block_rule = block_rule                # 使っている間に見つかったものは、次の起動から止める(§5)
+    if installed or trial_url:                    # 開発環境では、書き換えながら試せるように確かめない(17_tool_guard.md §1)
+        pm.guard = ToolGuard(paths.BUNDLED_PLUGINS_DIR, allow_custom=state.custom_tools["enabled"],
+                             consents=state.custom_consents(), reason_text=lambda table: reason_text(i18n, table))
+        for c in CHANNELS:
+            pm.guard.remember(updater.cached_feed(c))
+        pm.guard.set_feed(startup.feed if startup is not None else updater.cached_feed())
     model = AppModel(pm, state, i18n, log, available)
     model.updates = UpdateService(updater, model, log, enabled=bool(updater.keys) and (installed or bool(trial_url)),
                                   can_apply=installed, startup=startup)

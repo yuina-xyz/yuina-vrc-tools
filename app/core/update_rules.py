@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from .manifest import ID_RE, api_supported
+from .manifest import ID_RE, api_supported, is_custom
 
 FORMAT = 1
 DEV_CHANNEL = "dev-app"             # 開発用のアプリが読む系統。通常版は読まない(build/06_update_feed.md)
@@ -113,6 +113,8 @@ class Feed:
     published: float | None = None  # 更新情報の日付(UNIX 秒)
     expiry: tuple = (WARN_DAYS, STOP_DAYS)
     releases: tuple = ()            # (版, 出した日)。開発用のアプリだけ
+    hashes: dict = field(default_factory=dict)      # {id: {版: 中身のハッシュの集合}}。配った版すべて(17_tool_guard.md §2)
+    custom_stop: dict | None = None                 # カスタムツールをすべて止める指定。理由の表(空のことがある)
 
 
 def _texts(value) -> dict:
@@ -157,7 +159,7 @@ def _tool(d) -> ToolRelease | None:
     if not isinstance(d, dict):
         return None
     pid, version, min_core = d.get("id"), d.get("version"), d.get("min_core", "0.0.0")
-    if not isinstance(pid, str) or not ID_RE.fullmatch(pid):
+    if not isinstance(pid, str) or not ID_RE.fullmatch(pid) or is_custom(pid):
         return None                                   # フォルダ名に使うので、形の違う id は受け付けない
     if parse_version(version) is None or parse_version(min_core) is None or not api_supported(d.get("api_version")):
         return None
@@ -167,6 +169,15 @@ def _tool(d) -> ToolRelease | None:
         return None
     return ToolRelease(pid, version, min_core, pkg, _texts(d.get("name")), _texts(d.get("summary")),
                        _texts(d.get("notes")))
+
+
+def _hashes(value) -> dict:
+    out = {}
+    for pid, versions in value.items() if isinstance(value, dict) else ():
+        if isinstance(versions, dict):
+            out[pid] = {v: frozenset(x for x in known if isinstance(x, str) and _SHA256.fullmatch(x))
+                        for v, known in versions.items() if parse_version(v) and isinstance(known, list)}
+    return out
 
 
 def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
@@ -197,8 +208,10 @@ def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
                  for n in rows("news") if isinstance(n, dict) and _texts(n.get("title")))[:NEWS_MAX]
     releases = tuple((r["version"], t) for r in rows("releases") if isinstance(r, dict)
                      and parse_version(r.get("version")) and (t := parse_time(r.get("released_at"))) is not None)
+    stop = data.get("custom_stop")
     return Feed(channel, serial, core, tools, blocked, news, parse_time(data.get("published_at")),
-                _expiry(data.get("expiry")), releases)
+                _expiry(data.get("expiry")), releases, _hashes(data.get("hashes")),
+                _texts(stop.get("reason")) if isinstance(stop, dict) else None)
 
 
 def blocked_reason(feed: Feed | None, target: str, version: str) -> dict | None:

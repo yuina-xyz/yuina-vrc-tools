@@ -30,6 +30,7 @@ def initial_state() -> dict:
         "window": {"size_preset": "M", "theme": "dark", "language": "auto", "notice_rotate_sec": 3,
                    "activity_blink_ms": 1600},
         "update": {"channel": "dev" if DEV else "stable"},
+        "custom_tools": {"enabled": False},
     }
 
 
@@ -74,6 +75,8 @@ def _normalise(data: dict) -> dict:
         out["update"] = {"channel": update["channel"]}
     else:
         out["update"] = base["update"]
+    custom = data.get("custom_tools")
+    out["custom_tools"] = {"enabled": isinstance(custom, dict) and custom.get("enabled") is True}
     return out
 
 
@@ -152,6 +155,15 @@ class StateStore:
     @property
     def update(self) -> dict:
         return self.data["update"]
+
+    @property
+    def custom_tools(self) -> dict:
+        return self.data["custom_tools"]
+
+    def custom_consents(self) -> dict[str, str]:
+        """同意したカスタムツールの {id: そのときの中身のハッシュ}(17_tool_guard.md §3)。"""
+        return {pid: t["custom_consent"] for pid, t in self.data["tools"].items()
+                if isinstance(t, dict) and isinstance(t.get("custom_consent"), str)}
 
     def tool(self, pid: str) -> dict:
         return self.data["tools"].setdefault(pid, {})

@@ -19,6 +19,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from .. import bundled
 from ..bundled import deploy_bundled  # noqa: F401  main.py から使う
 from ..localization import Msg
+from ..manifest import is_custom
 from .tokens import Tokens, preset_width
 
 POLL_MS = 250
@@ -264,6 +265,9 @@ class AppModel(QObject):
             out.append((self.tr("ui.core_load_failed", count=failed), "warn"))
         if self.last_core_op and self.last_core_op.id == "app.state_corrupt":
             out.append((self.tr(self.last_core_op), "warn"))
+        if self.custom_stopped() is not None and any(is_custom(pid) and p["state"] in ("starting", "running")
+                                                     for pid, p in self.plugins().items()):
+            out.append((self.tr("custom.stop_running"), "warn"))      # 動いている最中には切らない(17_tool_guard.md §3)
         if self.updates is not None:
             out += [(self.tr(msg), "warn") for msg in self.updates.notices()]
         return out
@@ -529,6 +533,31 @@ class AppModel(QObject):
         self.state.changed()
         self.updates.set_channel(channel)
 
+    # ---- カスタムツール(17_tool_guard.md §3) ----
+    def custom_stopped(self) -> dict | None:
+        """更新情報で、すべて止められているか。止められていれば理由の表。"""
+        return self.pm.guard.custom_stop() if self.pm.guard is not None else None
+
+    def set_custom_tools(self, enabled: bool) -> None:
+        """カスタムツールを使えるようにする・使えないようにする。使えないようにしたら、動いているものも止める。"""
+        self.state.custom_tools["enabled"] = enabled
+        self.state.changed()
+        if self.pm.guard is not None:
+            self.pm.guard.allow_custom = enabled
+            for pid, p in self.plugins().items():
+                if not enabled and is_custom(pid) and p["state"] in ("starting", "running"):
+                    self.pm.stop(pid)
+        self.pm.scan()                               # 「使えません」で止まっていた行を、起動できる状態に戻す
+        self.changed.emit()
+
+    def answer_custom(self, q: dict, agreed: bool) -> None:
+        """カスタムツールの同意の窓の答え。同意は、その中身のハッシュと一緒に覚える。"""
+        if agreed:
+            self.state.tool(q["plugin"])["custom_consent"] = q["content"]
+            self.state.changed()
+            self.pm.guard.consents = self.state.custom_consents()
+        self.pm.answer(q["id"], agreed)
+
     def set_debug(self, value: bool) -> None:
         self.log.debug_enabled = value
 
@@ -664,10 +693,11 @@ class AppModel(QObject):
     def _after_scan(self) -> None:
         for pid, p in self.plugins().items():
             if p["manifest"].loaded:
-                self.state.register_plugin(pid, p["manifest"].autostart_default)
+                self.state.register_plugin(pid, p["manifest"].autostart_default and not is_custom(pid))
         t = datetime.fromtimestamp(self.snap["last_scan"]).strftime("%H:%M") if self.snap["last_scan"] else "--:--"
         # ツールの追加・更新のあとの再走査では、その結果の知らせを「読み込みました」で消さない
-        recent = (self.last_core_op is not None and self.last_core_op.id in ("update.tool_added", "update.tools_done")
+        recent = (self.last_core_op is not None and self.last_core_op.id in ("update.tool_added", "update.tools_done",
+                                                                               "update.tool_restored")
                   and time.monotonic() - self._core_op_at < CORE_OP_SEC)
         if not recent and (self._autostart_done or not self.last_core_op):
             # 起動直後の1回目だけは、幅の引き下げ・state.json の初期化の知らせを残す

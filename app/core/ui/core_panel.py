@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QGridLayout
 
 from .. import APP_NAME, DEV, changes, linkmap, paths, topics
 from ..localization import Msg
-from ..manifest import SUPPORTED_API
+from ..manifest import SUPPORTED_API, is_custom
 from ..process import FLOOD_RATE, FLOOD_SEC, _load_known_domains
 from ..state import ACTIVITY_BLINK_CHOICES, NOTICE_ROTATE_CHOICES
 from ..updater import DOWNLOAD_PAGE, version_info
@@ -364,6 +364,8 @@ class CorePanel(QWidget):
         if p["badge"]:
             title.addWidget(BadgeMark(m, p["badge"]), 0, Qt.AlignVCenter)
         title.addWidget(label(name, "rowTitle"))
+        if is_custom(pid):
+            title.addWidget(label(m.tr("custom.mark"), "badge"), 0, Qt.AlignVCenter)
         title.addStretch(1)
         names.addLayout(title)
         # 左ペインと同じ文言・色・切り替え。隠したツールの通知(黄)もここで確かめられる(§1.1)
@@ -372,6 +374,10 @@ class CorePanel(QWidget):
         names.addWidget(notice)
         if not man.loaded:                           # 読み込みに失敗した理由は行の下に常に出す
             names.addWidget(label(m.tr(man.error), "small", "error", wrap=True))
+            if m.i18n.hint(man.error):
+                names.addWidget(label(m.i18n.hint(man.error), "small", wrap=True))
+        if p["error"] and p["error"].id == "plugin.tampered":
+            self._tampered(names, pid, name)
         top.addLayout(names, 1)
         # 起動/停止 ・ 画面を表示 ・ 詳細表示 の3つ。他の操作と設定は詳細の中へ移した(§1.1)
         on = p["state"] in ("starting", "running")
@@ -396,6 +402,20 @@ class CorePanel(QWidget):
         if is_open:
             v.addWidget(self._plugin_detail(pid, p))
         return w
+
+    def _tampered(self, v: QVBoxLayout, pid: str, name: str) -> None:
+        """配布したものと中身が違うので起動しなかったツール。勝手には戻さず、押したときだけ戻す(17_tool_guard.md §2.3)。"""
+        m, u = self.model, self.model.updates
+        v.addWidget(label(m.i18n.hint(m.plugin(pid)["error"]), "small", wrap=True))
+        h = QHBoxLayout()
+        busy = u.busy_tool == pid and u.busy is not None
+        b = button(m.tr(u.busy) if busy else m.tr("ui.restore_tool"), "small", lambda: confirm(
+            m, self, m.tr("ui.confirm_restore_tool", name=name), "ui.ok_restore_tool", lambda: u.restore(pid)))
+        b.setAccessibleName(m.tr("ui.restore_tool_named", name=name))
+        b.setEnabled(not u.busy and u.restore_source(pid) is not None)
+        h.addWidget(b)
+        h.addStretch(1)
+        v.addLayout(h)
 
     def _plugin_settings(self, pid: str) -> QWidget:
         """詳細の中の「本体での扱い」(13_ui_core_panel/plugins_tab.md §1.3.1)。
@@ -785,6 +805,19 @@ class CorePanel(QWidget):
             note += "\n" + m.tr("update.waiting_stable", version=waiting)
         g.addWidget(label(note, "small", wrap=True), r, 1)
         r += 1
+        g.addWidget(label(m.tr("custom.setting")), r, 0)
+        stopped = m.custom_stopped()
+        custom = QCheckBox(m.tr("custom.enable"))
+        custom.setChecked(m.state.custom_tools["enabled"])
+        custom.setEnabled(stopped is None or custom.isChecked())     # 止められている間も、オフにはできる
+        custom.toggled.connect(self._toggle_custom)
+        g.addWidget(custom, r, 1)
+        r += 1
+        note = m.tr("custom.setting_note")
+        if stopped is not None:
+            note += "\n" + "\n".join(x for x in (m.tr("custom.stopped"), m.updates.text(stopped)) if x)
+        g.addWidget(label(note, "small", wrap=True), r, 1)
+        r += 1
         g.addWidget(label(m.tr("ui.setting_debug")), r, 0)
         dbg = QCheckBox(m.tr("ui.debug_log"))
         dbg.setChecked(m.log.debug_enabled)
@@ -793,6 +826,15 @@ class CorePanel(QWidget):
         g.setColumnStretch(1, 1)
         g.setColumnMinimumWidth(0, t.px(180))
         self.body.addWidget(c)
+
+    def _toggle_custom(self, on: bool) -> None:
+        """オンにするときだけ、何が起こりうるかを説明して同意を得る(17_tool_guard.md §3)。"""
+        m = self.model
+        if on:
+            confirm(m, self, m.tr("custom.enable_warning"), "custom.enable_ok", lambda: m.set_custom_tools(True))
+            m.changed.emit()                         # やめたときは、チェックを元に戻す
+        else:
+            m.set_custom_tools(False)
 
     def _view_log(self) -> None:
         m, t = self.model, self.model.tokens

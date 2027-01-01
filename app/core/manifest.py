@@ -12,6 +12,7 @@ from . import DEV, paths, topics
 from .localization import Msg
 
 SUPPORTED_API = 1
+CUSTOM_PREFIX = "custom_"          # カスタムツール(作者が配っていないもの)の名前の始まり(core/17_tool_guard.md)
 ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 VERSION_RE = re.compile(r"(\d{1,6})\.(\d{1,6})\.(\d{1,6})")
 
@@ -141,6 +142,10 @@ def port_from_runtime(direction: str, raw: dict) -> Port | None:
                 expect_peer=raw.get("expect_peer", "none") if raw.get("expect_peer") in ("none", "warn") else "none",
                 dynamic=bool(raw.get("dynamic", False)), reason=str(raw.get("reason", "")),
                 description=str(raw.get("description", "")), source="runtime")
+
+
+def is_custom(pid: str) -> bool:
+    return pid.startswith(CUSTOM_PREFIX)
 
 
 def api_supported(api_version) -> bool:

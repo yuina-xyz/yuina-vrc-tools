@@ -467,7 +467,7 @@ def test_publish_feed_end_to_end(tmp_path):
     def run(channel, **kw):
         a = argparse.Namespace(**{**dict(channel=channel, site=tmp_path, key="k1", source=None, core=None, tool=[],
                                          tool_zip=[], remove_tool=[], news=None,
-                                         blocked=None, zip=None, warn_days=None, stop_days=None), **kw})
+                                         blocked=None, zip=None, warn_days=None, stop_days=None, custom_stop=None, custom_resume=False), **kw})
         return (publish_feed.refresh if channel is None else publish_feed.make)(
             *((a, keys, private) if channel is None else (a, keys, private, get)))
     assert run("preview", core="0.2.0", tool=["recenter_guard=0.1.1", "mixer=0.1.1"])["serial"] == 1
@@ -561,3 +561,23 @@ def test_publish_feed_end_to_end(tmp_path):
     for warn, stop in ((None, 300), (10, 30), (300, 200), (100, 9999)):
         with pytest.raises(publish_feed.PublishError):
             run(None, warn_days=warn, stop_days=stop)
+
+    # 中身のハッシュは、配った版をすべて残す。zip を消した後も、古い版のままの人のツールを起動できるように
+    made = run(DEV_CHANNEL)
+    assert set(made["hashes"]["mixer"]) == {f"0.2.{n}" for n in range(4)} and "mixer-0.2.0.zip" not in names
+    assert made["hashes"]["a"] == {"0.1.0": made["hashes"]["a"]["0.1.0"]}         # 本体に入っているもの
+    assert set(run("stable")["hashes"]["mixer"]) == {"0.1.1"} and "recenter_guard" in run("stable")["hashes"]
+    forgot = {**made, "hashes": {k: v for k, v in made["hashes"].items() if k != "mixer"}}
+    found = publish_feed.problems(forgot, made, {}, publish_feed.distribution())
+    assert any("起動できなくなる" in x for x in found) and any("消えている" in x for x in found)
+    extra = tmp_path / "x" / "video_stream-0.2.1.zip"
+    extra.parent.mkdir()
+    with zipfile.ZipFile(tool("video_stream", "0.2.1")[0]) as z:
+        extra.write_bytes(make_zip({**{n: z.read(n) for n in z.namelist()}, "old.pyc": b"x"}))
+    with pytest.raises(publish_feed.PublishError, match="残らない"):
+        run(DEV_CHANNEL, tool_zip=[extra])
+
+    # カスタムツールをすべて止める・解除する
+    (tmp_path / "reason.json").write_text(json.dumps(_texts("danger")))
+    assert all(f["custom_stop"] == {"reason": _texts("danger")} for f in run(None, custom_stop=tmp_path / "reason.json"))
+    assert run("preview")["custom_stop"] and not any("custom_stop" in f for f in run(None, custom_resume=True))

@@ -32,6 +32,67 @@
   "plugin.core_too_old": {
     "text": "This tool needs version {required} or later of the launcher (this is {version})"
   },
+  "plugin.tampered": {
+    "text": "Not started, because its files differ from the distributed version",
+    "hint": "Its files were changed, or it came from somewhere else. \"Restore the distributed version\" puts it back. To use a changed copy, give its folder and id a different name that starts with custom_"
+  },
+  "plugin.unverified": {
+    "text": "Not started, because it could not be checked against the distributed version",
+    "hint": "Connect to the internet, check for updates in the News tab, then start it again"
+  },
+  "plugin.not_distributed": {
+    "text": "No distributed tool has this name ({id})",
+    "hint": "If you made this tool or got it from someone, give its folder and id a name that starts with custom_"
+  },
+  "plugin.unreadable": {
+    "text": "Its files could not be read, so they could not be checked"
+  },
+  "custom.off": {
+    "text": "Turn on custom tools in the settings before starting this",
+    "hint": "See \"Custom tools\" in the Settings tab"
+  },
+  "custom.stopped": {
+    "text": "Custom tools have been stopped for safety"
+  },
+  "custom.stop_running": {
+    "text": "Custom tools have been stopped for safety. Please stop the ones that are running"
+  },
+  "custom.declined": {
+    "text": "Not started, because you did not agree"
+  },
+  "custom.mark": {
+    "text": "Custom"
+  },
+  "custom.setting": {
+    "text": "Custom tools"
+  },
+  "custom.enable": {
+    "text": "Allow custom tools"
+  },
+  "custom.setting_note": {
+    "text": "Custom tools are ones you made or got from someone, not from \"Add tools\". Their names start with custom_. Turning this off also stops any that are running"
+  },
+  "custom.enable_warning": {
+    "text": "Custom tools are programs that the author of this app has not checked.\n\n・They can freely read and write files and use the network on your PC. Only use ones you trust.\n・For safety, custom tools may be stopped without notice. If that happens, the ones you use now will stop working too."
+  },
+  "custom.enable_ok": {
+    "text": "Allow"
+  },
+  "custom.consent_title": {
+    "text": "Starting a custom tool"
+  },
+  "custom.consent": {
+    "text": "You are starting the custom tool \"{name}\" for the first time.\n\nAuthor (as written in the tool): {author}\nFolder: {dir}\n\nThe author of this app has not checked it. Only start it if you trust it."
+  },
+  "custom.consent_changed": {
+    "text": "The files of the custom tool \"{name}\" have changed since you last agreed to start it.\n\nAuthor (as written in the tool): {author}\nFolder: {dir}\n\nIf you did not change them, do not start it. The author of this app has not checked it."
+  },
+  "custom.consent_ok": {
+    "text": "Start"
+  },
+  "custom.author_unknown": {
+    "text": "not given"
+  },
   "plugin.api_version_unsupported": {
     "text": "Plugin requires API {required}, this app supports {supported}"
   },
@@ -295,7 +356,7 @@
     "text": "Check now"
   },
   "ui.redeploy_note": {
-    "text": "Standard plugins are updated automatically, just like the tools you add. A plugin whose files you have changed is not updated; use \"Redeploy standard plugins\" to return it to the bundled version."
+    "text": "Standard plugins are updated automatically, just like the tools you add. A plugin whose files you have changed is neither updated nor started; use \"Restore the distributed version\" on its row to put it back."
   },
   "ui.help_screen_title": {
     "text": "Reading the screen"
@@ -325,7 +386,7 @@
     "text": "Standard plugins and \"Redeploy standard plugins\""
   },
   "ui.help_redeploy_body": {
-    "text": "Standard plugins are the tools that are there from the start (OSC Bridge, Mixer, XInput Emulator and so on). Once installed, they are treated like the tools you add with \"Add tools\".\nAutomatic updates: a new version replaces the old one when the launcher starts. A plugin whose files you have edited is not replaced, so that your edits are not lost (a warning goes to the log).\n\"Redeploy standard plugins\" overwrites every standard plugin with the bundled version, whether or not you have edited it.\n• Kept: each tool's settings (data folder) and its parts (Python packages).\n• Lost: your own edits inside the standard plugins' folders.\n• A running tool is stopped, replaced and started again.\nUse it when you want to undo your edits to a standard plugin, or when a standard plugin's files have been deleted or damaged.\nA standard plugin you delete does not come back when the launcher restarts. Use \"Add tools\" or \"Redeploy standard plugins\" to install it again."
+    "text": "Standard plugins are the tools that are there from the start (OSC Bridge, Mixer, XInput Emulator and so on). Once installed, they are treated like the tools you add with \"Add tools\".\nAutomatic updates: a new version replaces the old one when the launcher starts. A plugin whose files you have edited is not replaced, so that your edits are not lost. For safety, a tool whose files differ from the distributed version is not started either.\n\"Redeploy standard plugins\" overwrites every standard plugin with the bundled version, whether or not you have edited it.\n• Kept: each tool's settings (data folder) and its parts (Python packages).\n• Lost: your own edits inside the standard plugins' folders.\n• A running tool is stopped, replaced and started again.\nUse it when a standard plugin's files have been deleted or damaged. To put back just one tool, use \"Restore the distributed version\" on its row.\nTo use a tool you have changed, copy its folder and give the folder and its id a different name that starts with custom_. Allow custom tools in the Settings tab, then start it as a custom tool.\nA standard plugin you delete does not come back when the launcher restarts. Use \"Add tools\" or \"Redeploy standard plugins\" to install it again."
   },
   "ui.help_other_title": {
     "text": "News, Statistics & Log, and Settings"
@@ -407,6 +468,18 @@
   },
   "ui.confirm_redeploy_bundled": {
     "text": "Overwrite every standard plugin with the version bundled with the launcher?\n\n• Each tool's settings (data folder) are kept.\n• Any changes you have made to the standard plugins' files are lost.\n• Standard plugins you have deleted are installed again.\n• A running tool is stopped, replaced and started again."
+  },
+  "ui.restore_tool": {
+    "text": "Restore the distributed version"
+  },
+  "ui.restore_tool_named": {
+    "text": "Restore the distributed version of {name}"
+  },
+  "ui.confirm_restore_tool": {
+    "text": "This overwrites \"{name}\" with the latest distributed version.\n\n・Its settings (data folder) are kept.\n・Anything you changed in the tool's folder is lost."
+  },
+  "ui.ok_restore_tool": {
+    "text": "Restore"
   },
   "ui.redeploying": {
     "text": "Redeploying standard plugins..."
@@ -797,6 +870,9 @@
   },
   "update.tool_added": {
     "text": "Added {name}"
+  },
+  "update.tool_restored": {
+    "text": "Restored the distributed version of {name}"
   },
   "update.check_failed": {
     "text": "Could not check for updates"

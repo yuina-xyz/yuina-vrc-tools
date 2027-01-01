@@ -411,11 +411,11 @@ class Updater:
             archive.unlink(missing_ok=True)
         return staged
 
-    def install_tool(self, tool: ToolRelease, staged: Path) -> None:
-        """入れ替える。止めてから呼ぶ。失敗したら旧版のまま UpdateError。"""
+    def install_tool(self, tool: ToolRelease, staged: Path, restore: bool = False) -> None:
+        """入れ替える。止めてから呼ぶ。失敗したら旧版のまま UpdateError。restore は、手を加えた分も消して戻すとき。"""
         dest = self.plugins_dir / tool.id
         try:
-            if dest.exists() and not bundled.untouched(dest):
+            if dest.exists() and not restore and not bundled.untouched(dest):
                 raise UpdateError("update.apply_failed", f"'{tool.id}' has been changed")
             bundled.place(staged, dest, source="feed")
         except OSError as e:

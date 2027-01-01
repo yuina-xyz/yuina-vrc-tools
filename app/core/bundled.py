@@ -30,6 +30,12 @@ RETIRED = ("analog_mixer", "digital_mixer")
 # 配らないもの(実行時のデータ・ビルドの中間物)。開発中のフォルダには残っている。
 SKIP_NAMES = ("__pycache__", ".pytest_cache", "_data", "_cache")
 SKIP_PATHS = (("native", "build"),)
+# Windows が勝手に作るもの。手を加えたことにしない
+INERT = ("desktop.ini", "thumbs.db")
+
+
+def inert(name: str) -> bool:
+    return name.lower() in INERT
 
 
 def _skipped(parts: tuple[str, ...]) -> bool:
@@ -40,8 +46,14 @@ def ignore_for(src: Path):
     """shutil.copytree の ignore。配らないものを除く(ビルドの installer\\build.py も使う)。"""
     def ignore(folder: str, names: list[str]) -> set[str]:
         parts = Path(folder).relative_to(src).parts
-        return {n for n in names if n in (RECORD, OLD_RECORD) or n.endswith(".pyc") or _skipped((*parts, n))}
+        return {n for n in names if n in (RECORD, OLD_RECORD) or n.endswith(".pyc") or inert(n) or _skipped((*parts, n))}
     return ignore
+
+
+def distributable(rel: str) -> bool:
+    """配置したときに残るファイルか(/ 区切りの相対パス)。残らないものを配ると、中身が配ったものと違うことになる。"""
+    parts = tuple(rel.split("/"))
+    return not (parts[-1] in (RECORD, OLD_RECORD) or rel.endswith(".pyc") or inert(parts[-1]) or _skipped(parts))
 
 
 def tree_hash(folder: Path, everything: bool = False) -> str:
@@ -49,7 +61,7 @@ def tree_hash(folder: Path, everything: bool = False) -> str:
     h = hashlib.sha256()
     for f in sorted(p for p in folder.rglob("*") if p.is_file()):
         rel = f.relative_to(folder)
-        if rel.name in (RECORD, OLD_RECORD) or "__pycache__" in rel.parts or f.suffix == ".pyc":
+        if rel.name in (RECORD, OLD_RECORD) or inert(rel.name) or "__pycache__" in rel.parts or f.suffix == ".pyc":
             continue
         if not everything and _skipped(rel.parts):
             continue

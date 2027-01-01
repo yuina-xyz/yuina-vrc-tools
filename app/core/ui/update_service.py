@@ -11,6 +11,7 @@ from datetime import datetime
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 
+from .. import bundled
 from ..localization import Msg
 from ..update_rules import CorePlan, Expiry, Feed, FeedError, ToolRelease, blocked_reason, newer, usable
 from ..updater import Cancelled, UpdateError
@@ -124,6 +125,7 @@ class UpdateService(QObject):
     def set_channel(self, channel: str) -> None:
         self.updater.channel = channel
         self.feed, self.checked_at, self.unsupported = self.updater.cached_feed(), None, False
+        self._feed_changed()
         self.plan, self.tools = CorePlan("none", False), []
         self._stop_background.set()
         self.changed.emit()
@@ -155,9 +157,15 @@ class UpdateService(QObject):
         self.unsupported = isinstance(error, FeedError) and error.unsupported
         if feed is not None:
             self.feed, self.checked_at = feed, datetime.now()
+            self._feed_changed()
         self._background_failed = False
         self.expiry = self.updater.expiry(self.feed)
         self._recompute()
+
+    def _feed_changed(self) -> None:
+        """ツールの確認(17_tool_guard.md)に使う更新情報も、新しいものにする。"""
+        if self.model.pm.guard is not None:
+            self.model.pm.guard.set_feed(self.feed)
 
     def _recompute(self) -> None:
         """何を更新できるかを見直す。ツールのハッシュを数えるのでワーカーで行う。"""
@@ -314,6 +322,47 @@ class UpdateService(QObject):
         if done:
             self.model.core_op(done)
         self._recompute()
+
+    def restore_source(self, pid: str) -> ToolRelease | str | None:
+        """「配布時の状態に戻す」で入れるもの。更新情報のツールか、同梱版が同じか新しければ "bundled"。無ければ None。"""
+        tool = self.feed.tools.get(pid) if self.feed is not None else None
+        if tool is not None and not usable(tool, self.feed, self.updater.version):
+            tool = None
+        if pid in bundled.bundled_ids():
+            version = bundled.version_text(bundled.paths.BUNDLED_PLUGINS_DIR / pid)
+            if tool is None or not newer(tool.version, version):
+                return "bundled"
+        return tool
+
+    def restore(self, pid: str) -> None:
+        """書き換えられた配布ツールを、配布版で上書きする(17_tool_guard.md §2.3)。起動はしない。"""
+        source = self.restore_source(pid)
+        if self.busy or source is None:
+            return
+        self.warning = None
+        self._set_busy(Msg.of("update.checking"), pid)
+        name = self.model.name(pid)
+
+        def work():
+            errors = []
+            self._join_background()
+            try:
+                if source == "bundled":
+                    def swap():
+                        bundled.redeploy(pid)
+                else:
+                    staged = self.updater.fetch_tool(source, self._progress(pid))
+
+                    def swap():
+                        self.updater.install_tool(source, staged, restore=True)
+                ended, result = threading.Event(), []
+                self.model.pm.replace_plugin(pid, swap, lambda e: (result.append(e), ended.set()))
+                ended.wait()
+                errors += [e for e in result if e is not None]
+            except (UpdateError, Cancelled, OSError) as e:
+                errors.append(e)
+            self._post.emit(lambda: self._tools_done(errors, None if errors else Msg.of("update.tool_restored", name=name)))
+        threading.Thread(target=work, name="update-restore", daemon=True).start()
 
     def add(self, tool: ToolRelease) -> None:
         """「ツールを追加」。起動はしない。"""

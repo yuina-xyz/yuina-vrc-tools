@@ -187,6 +187,9 @@ class MainWindow(QMainWindow):
 
     def ask(self, q: dict) -> None:
         m = self.model
+        if q.get("kind") == "custom":
+            self._ask_custom(q)
+            return
         if q.get("kind") != "download":
             return
         text = m.tr(Msg.of("deps.download_confirm", plugin=m.name(q["plugin"]), id=q["program"], url=q["url"]))
@@ -199,6 +202,19 @@ class MainWindow(QMainWindow):
         box.setDefaultButton(no)
         box.exec()
         m.pm.answer(q["id"], box.clickedButton() is yes)
+
+    def _ask_custom(self, q: dict) -> None:
+        """カスタムツールを初めて起動するときと、中身が変わったときの同意(17_tool_guard.md §3)。"""
+        m = self.model
+        text = m.tr("custom.consent_changed" if q["changed"] else "custom.consent", name=m.name(q["plugin"]),
+                    author=q["author"] or m.tr("custom.author_unknown"), dir=q["dir"])
+        box = QMessageBox(QMessageBox.Warning, m.tr("custom.consent_title"), text, parent=self)
+        box.setTextFormat(Qt.PlainText)                  # 名前と作者はツールが決める。書式として読まない
+        yes = box.addButton(m.tr("custom.consent_ok"), QMessageBox.AcceptRole)
+        no = box.addButton(m.tr("ui.cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(no)
+        box.exec()
+        m.answer_custom(q, box.clickedButton() is yes)
 
     def closeEvent(self, e) -> None:  # noqa: N802
         for win in self.popouts.values():

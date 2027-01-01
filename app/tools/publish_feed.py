@@ -25,6 +25,9 @@
 中身を変えずに、すべての系統の日付を新しくする。新しい版が無い月も、期限(16_updater.md §5.1)のために行う:
     python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ...
 
+カスタムツールをすべて止める(安全のための最後の手段)。全員に届くよう refresh で行う。解除は --custom-resume:
+    python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ... --custom-stop reason.json
+
 変更点の文は、zip に入っている更新履歴(changes.json)から、その版のものを取る。--news / --blocked は、その項目を丸ごと置き換える JSON の配列。
 GitHub Pages へのコミットとプッシュは行わない。差分を見てから手で行う。
 """
@@ -50,8 +53,8 @@ sys.path.insert(0, str(APP / "tools"))
 
 import key_store  # noqa: E402
 
-from core import changes  # noqa: E402
-from core.manifest import SUPPORTED_API  # noqa: E402
+from core import bundled, changes, guard  # noqa: E402
+from core.manifest import SUPPORTED_API, is_custom  # noqa: E402
 from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, STOP_DAYS_MIN, FeedError, newer,  # noqa: E402
                                parse_version, read_feed, verify)
 
@@ -182,11 +185,8 @@ def tool_entry(url: str, data: bytes) -> dict:
 
 # ---- ツールの中身を比べる -----------------------------------------------------
 def content_hash(files: dict[str, bytes]) -> str:
-    """zip の作り方(圧縮の違い)によらない、中身のハッシュ。"""
-    h = hashlib.sha256()
-    for rel in sorted(files):
-        h.update(rel.encode() + b"\0" + hashlib.sha256(files[rel]).digest())
-    return h.hexdigest()
+    """zip の作り方(圧縮の違い)によらない、中身のハッシュ。本体が起動の直前に比べるものと同じ(17_tool_guard.md §2)。"""
+    return guard.digest((rel, hashlib.sha256(data).digest()) for rel, data in files.items())
 
 
 def tool_content(data: bytes) -> str:
@@ -203,6 +203,30 @@ def bundled_tools(data: bytes) -> dict[str, tuple[dict, str]]:
                 pid, _, rel = n.removeprefix(BUNDLED).partition("/")
                 files.setdefault(pid, {})[rel] = z.read(n)
     return {pid: (tomllib.loads(f["plugin.toml"].decode("utf-8"))["plugin"], content_hash(f)) for pid, f in files.items()}
+
+
+def dropped_files(data: bytes) -> list[str]:
+    """zip に入っているが、配置すると残らないもの。あると、正しく入れても中身が違うことになる。"""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return [n for n in z.namelist() if not n.endswith("/") and not bundled.distributable(n.partition(BUNDLED)[2].partition("/")[2]
+                if n.startswith(BUNDLED) else n)]
+
+
+def add_hashes(hashes: dict, rows) -> None:
+    """rows は (id, 版, 中身のハッシュ)。前からあるものは消さない。古い版のままの人のツールも起動できるようにするため。"""
+    for pid, version, content in rows:
+        known = hashes.setdefault(pid, {}).setdefault(version, [])
+        if content not in known:
+            known.append(content)
+
+
+def rows_in(data: bytes) -> list[tuple[str, str, str]]:
+    """本体のコードの zip か、ツールの zip に入っているツールの (id, 版, 中身のハッシュ)。"""
+    found = bundled_tools(data)
+    if not found and "plugin.toml" in zipfile.ZipFile(io.BytesIO(data)).namelist():
+        plugin = plugin_in(data)
+        found = {plugin["id"]: (plugin, tool_content(data))}
+    return [(pid, plugin["version"], content) for pid, (plugin, content) in found.items()]
 
 
 def bundle_problems(code: bytes, tools: list[dict], read) -> list[str]:
@@ -232,6 +256,13 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
     now = versions(new)
     ids = [t["id"] for t in new.get("tools", [])]
     out += [f"{pid} が2回載っている" for pid in sorted({x for x in ids if ids.count(x) > 1})]
+    out += [f"{pid} はカスタムツールの名前なので配れない" for pid in ids if is_custom(pid)]
+    hashes = new.get("hashes", {})                       # この仕組みより前に出したものには、欄ごと無い
+    out += [f"{t['id']} {t['version']} の中身のハッシュ(hashes)が無い。このまま出すと起動できなくなる"
+            for t in new.get("tools", []) if "hashes" in new and not hashes.get(t["id"], {}).get(t["version"])]
+    for pid, kept in (old or {}).get("hashes", {}).items():
+        out += [f"{pid} {v} のハッシュが消えている。その版のままの人が起動できなくなる" for v, known in kept.items()
+                if not set(known) <= set(hashes.get(pid, {}).get(v, []))]
     out += [f"{k} の版 {v!r} が数字3つではない" for k, v in now.items() if parse_version(v) is None]
     for k, v in (versions(old) if old else {}).items():
         if k in now and newer(v, now[k]):
@@ -266,6 +297,8 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
     texts = [("core.notes", new["core"].get("notes"))]
     texts += [(f"{t['id']}.{k}", t.get(k)) for t in new.get("tools", []) for k in ("name", "summary", "notes")]
     texts += [(f"blocked {b.get('id')}", b.get("reason")) for b in new.get("blocked", [])]
+    if (stop := new.get("custom_stop")) is not None:
+        texts.append(("custom_stop", stop.get("reason")))
     texts += [(f"news {n.get('date')} {k}", n.get(k)) for n in new.get("news", []) for k in ("title", "body")]
     for where, table in texts:
         missing = [x for x in LANGS if not (isinstance(table, dict) and str(table.get(x) or "").strip())]
@@ -372,9 +405,19 @@ def _signed(new: dict, a, keys: dict, private_key) -> bytes:
     raw = sign(new, a.key, private_key)
     read = read_feed(verify(raw, keys), new["channel"], new["serial"])   # 本体と同じ読み方で確かめる
     if (len(read.tools) != len(new["tools"]) or len(read.blocked) != len(new["blocked"])
-            or len(read.releases) != len(new.get("releases", []))):
+            or len(read.releases) != len(new.get("releases", []))
+            or read.hashes != {p: {v: frozenset(h) for v, h in vs.items()} for p, vs in new.get("hashes", {}).items()}
+            or (read.custom_stop is None) != (new.get("custom_stop") is None)):
         raise PublishError("本体が読み飛ばす項目がある(ツールの api_version や使用停止の書き方を確かめる)")
     return raw
+
+
+def _custom_stop(new: dict, a) -> None:
+    """カスタムツールをすべて止める・また使えるようにする(17_tool_guard.md §3)。"""
+    if a.custom_stop:
+        new["custom_stop"] = {"reason": _json(a.custom_stop)}
+    elif a.custom_resume:
+        new.pop("custom_stop", None)
 
 
 def make(a, keys: dict, private_key, get=download) -> dict:
@@ -388,6 +431,9 @@ def make(a, keys: dict, private_key, get=download) -> dict:
            "tools": list(old.get("tools", [])) if old else [], "news": old.get("news", []) if old else []}
     if days := _days(a) or (old or {}).get("expiry"):
         new["expiry"] = days
+    if old and "custom_stop" in old:
+        new["custom_stop"] = old["custom_stop"]
+    _custom_stop(new, a)
     dev = a.channel == DEV_CHANNEL
     if (dev and (a.core or a.source or a.tool)) or (not dev and (a.zip or a.tool_zip)):
         raise PublishError(f"{DEV_CHANNEL} は --zip と --tool-zip で作る。ほかの系統では使わない")
@@ -436,7 +482,23 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         new["news"] = _json(a.news)
     if a.blocked:
         new["blocked"] = _json(a.blocked)
-    found = problems(new, old, {c: d for c, d in current.items() if c != a.channel}, dist)
+    new["hashes"] = {pid: {v: list(known) for v, known in versions.items()}
+                     for pid, versions in (old or {}).get("hashes", {}).items()}
+    zips = [z for z in (code, *made.values()) if z is not None]
+    if dev:                                              # 前に出したものは隣に残っている
+        zips += [f.read_bytes() for f in sorted((folder / DEV_CHANNEL).glob("*.zip"))]
+    else:
+        if old and "hashes" not in old:                  # この仕組みより前に出したもの
+            zips += [get(x["url"]) for x in (old["core"]["code"], *old.get("tools", []))]
+        zips += [get(t["url"]) for t in new["tools"] if t["version"] not in new["hashes"].get(t["id"], {})]
+        for c, feed in current.items():                  # 系統を変えた人のツールも確かめられるように
+            if c != DEV_CHANNEL:
+                add_hashes(new["hashes"], ((p, v, h) for p, vs in feed.get("hashes", {}).items()
+                                           for v, known in vs.items() for h in known))
+    for z in zips:
+        add_hashes(new["hashes"], rows_in(z))
+    found = [f"zip に、配置すると残らないものが入っている: {n}" for z in (code, *made.values()) if z for n in dropped_files(z)]
+    found += problems(new, old, {c: d for c, d in current.items() if c != a.channel}, dist)
     if code is not None:
         found += bundle_problems(code, new["tools"], lambda t: made.get(t["id"]) or (
             local_zip(folder, t).read_bytes() if dev else get(t["url"])))
@@ -445,15 +507,15 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     raw = _signed(new, a, keys, private_key)
     folder.mkdir(parents=True, exist_ok=True)
     if dev:
-        zips = folder / DEV_CHANNEL
-        zips.mkdir(exist_ok=True)
+        near = folder / DEV_CHANNEL
+        near.mkdir(exist_ok=True)
         if data is not None:
-            (zips / dev_zip_name(new["core"]["version"])).write_bytes(data)
+            (near / dev_zip_name(new["core"]["version"])).write_bytes(data)
         for t in new["tools"]:
             if t["id"] in made:
                 local_zip(folder, t).write_bytes(made[t["id"]])
-        for f in old_zips([f.name for f in zips.glob("*.zip")]):
-            (zips / f).unlink()
+        for f in old_zips([f.name for f in near.glob("*.zip")]):
+            (near / f).unlink()
     (folder / f"{a.channel}.json").write_bytes(raw)
     if old and a.channel == DEV_CHANNEL and old["core"]["base"] != new["core"]["base"]:
         print("注意: 土台が変わった。自動では届かないので、14日のうちに全員へ新しいインストーラーを渡す。")
@@ -468,6 +530,7 @@ def refresh(a, keys: dict, private_key) -> list[dict]:
         raise PublishError(f"{folder} にフィードが無い")
     for channel, old in current.items():
         new = {**old, "serial": old["serial"] + 1, "published_at": _now(), **({"expiry": days} if days else {})}
+        _custom_stop(new, a)
         found = problems(new, old, {c: d for c, d in current.items() if c != channel}, distribution())
         if found:
             raise PublishError(f"{channel} を公開できない:\n  - " + "\n  - ".join(found))
@@ -498,6 +561,9 @@ def main() -> int:
         p.add_argument("--key-file", help="開発版の鍵では要らない")
         p.add_argument("--warn-days", type=int, help="期限の警告までの日数。書かなければ、前のまま")
         p.add_argument("--stop-days", type=int, help="期限の停止までの日数")
+        x = p.add_mutually_exclusive_group()
+        x.add_argument("--custom-stop", metavar="理由.json", help="カスタムツールをすべて止める。理由は言語ごとの表")
+        x.add_argument("--custom-resume", action="store_true", help="カスタムツールを、また使えるようにする")
     m.add_argument("channel", choices=ALL)
     m.add_argument("--from", dest="source", choices=CHANNELS)
     m.add_argument("--zip", help=f"{DEV_CHANNEL} に載せる zip")

@@ -29,6 +29,7 @@ def repolish(w: QWidget) -> None:
 
 def label(text: str = "", role: str | None = None, tone: str | None = None, wrap: bool = False) -> QLabel:
     lb = QLabel(text)
+    lb.setTextFormat(Qt.PlainText)           # 名前などツールが決める文を、書式として読まない
     if role:
         lb.setProperty("role", role)
     if tone:
