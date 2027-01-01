@@ -20,8 +20,10 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path, PurePosixPath
 
 from . import bundled, paths
-from .update_rules import (CHANNELS, CorePlan, Expiry, Feed, FeedError, Package, ToolRelease, expiry, newer, on_start,
-                           parse_time, plan_core, plan_tools, read_feed, verify)
+from .manifest import is_custom
+from .update_rules import (CHANNELS, DEV_CHANNEL, CoreRelease, CorePlan, Expiry, Feed, FeedError, Package, ToolRelease,
+                           blocked_reason, expiry, is_old, newer, old_state, on_start, parse_time, plan_core, plan_switch,
+                           plan_tools, read_feed, verify, with_kept)
 
 FEED_URL = "https://yuina-xyz.github.io/yuina-vrc-tools/feed/v1/{channel}.json"
 DOWNLOAD_PAGE = "https://yuina-xyz.github.io/yuina-vrc-tools/"
@@ -124,17 +126,26 @@ class Updater:
     def note_start(self) -> dict:
         """起動したことを記録する。戻り値は update_rules.on_start の「分かったこと」。"""
         self.status, found = on_start(self.status, self.version)
-        notice = self.status.pop("notice", None)       # 前回の終了間際に起きた失敗(finish_core)
+        notice = self.status.pop("notice", None)       # 前回の終了間際に決まったこと(finish_core の失敗など)
         if notice:
             found["notice"] = notice
+        if "updated_from" in found:
+            self.log.core("INFO", "update", f"updated from {found['updated_from']} to {self.version}")
+        if "switched_from" in found:
+            self.log.core("INFO", "update", f"switched from {found['switched_from']} to {self.version}")
+        reverted = self.status.pop("revert_state", None)
+        if "failed" in found and reverted:               # 替わらなかったので、戻した設定も元に戻す
+            try:
+                self._put_state(paths.BACKUP_DIR / reverted / paths.STATE_FILE.name, keep=False)
+                found["state_reverted"] = True
+            except (OSError, ValueError) as e:
+                self.log.core("ERROR", "update", f"could not put the settings back: {e}")
+        if "failed" in found:
+            self.log.core("ERROR", "update", f"update to {found['failed']} did not take effect", "update.apply_failed")
         try:
             self.save_status()
         except OSError as e:
             self.log.core("WARN", "update", f"could not write status.json: {e}")
-        if "updated_from" in found:
-            self.log.core("INFO", "update", f"updated from {found['updated_from']} to {self.version}")
-        if "failed" in found:
-            self.log.core("ERROR", "update", f"update to {found['failed']} did not take effect", "update.apply_failed")
         if "attempted" not in self.status:
             self._clean_downloads()
         return found
@@ -163,7 +174,27 @@ class Updater:
 
     def fetch_feed(self) -> Feed:
         """取得・検証して保存する。通信の失敗は OSError、使えない中身は FeedError。"""
-        channel = self.channel
+        return self._with_kept(self._fetch_channel(self.channel), fetch=True)
+
+    def _with_kept(self, feed: Feed, fetch: bool) -> Feed:
+        """今の系統で配っていないツールが入っていれば、別の系統の情報を足す。取れなければ、前に受け取ったものを使う。"""
+        if feed.channel == DEV_CHANNEL:
+            return feed
+        lost = {p for p in self.installed_ids() if p not in feed.tools and p not in feed.retired and not is_custom(p)}
+        for channel in CHANNELS:
+            if not lost or channel in (feed.channel, DEV_CHANNEL):
+                continue
+            other = self._read_cached(channel)
+            if fetch and (other is None or lost & other.tools.keys()):
+                try:
+                    other = self._fetch_channel(channel)
+                except (OSError, FeedError) as e:
+                    self.log.core("INFO", "update", f"could not check '{channel}' for the kept tools: {e!r}")
+            if other is not None:
+                feed = with_kept(feed, other, lost)
+        return feed
+
+    def _fetch_channel(self, channel: str) -> Feed:
         if not self.keys:
             raise FeedError("no public keys are built in")
         raw = self._get(self.feed_url.format(channel=channel))
@@ -173,8 +204,13 @@ class Updater:
         return feed
 
     def cached_feed(self, channel: str | None = None) -> Feed | None:
-        """前回受け取ったフィード。使うたびに検証する。"""
-        channel = channel or self.channel
+        """前回受け取ったフィード。使うたびに検証する。系統を指定しなければ、今の系統に残したツールの情報を足したもの。"""
+        if channel is not None:
+            return self._read_cached(channel)
+        feed = self._read_cached(self.channel)
+        return self._with_kept(feed, fetch=False) if feed is not None else None
+
+    def _read_cached(self, channel: str) -> Feed | None:
         try:
             raw = (self.dir / f"feed-{channel}.json").read_bytes()
             return read_feed(verify(raw, self.keys), channel, self._serial(channel))
@@ -198,6 +234,56 @@ class Updater:
     def expiry(self, feed: Feed | None) -> Expiry:
         return expiry(feed, self.last_update(feed), self.version, self.now())
 
+    # ---- 古い版の固定(§6) ----
+    @property
+    def allow_old(self) -> bool:
+        return self.status.get("allow_old") is True
+
+    def set_allow_old(self, on: bool) -> None:
+        self.save_status(allow_old=True if on else None)
+
+    @property
+    def pins(self) -> dict[str, str]:
+        pins = self.status.get("pins")
+        return dict(pins) if isinstance(pins, dict) else {}
+
+    def set_pin(self, target: str, version: str | None) -> None:
+        pins = {k: v for k, v in self.pins.items() if k != target}
+        if version is not None:
+            pins[target] = version
+        self.save_status(pins=pins or None)
+
+    def installed_version(self, target: str) -> str:
+        return self.version if target == "core" else bundled.version_text(self.plugins_dir / target)
+
+    def check_pins(self, feed: Feed | None) -> list[str]:
+        """効かなくなった固定を外す。期限か使用停止で外したものを返す(このあと最新に上げる)。"""
+        over, pins = [], self.pins
+        for target, version in self.pins.items():
+            if self.installed_version(target) != version:    # 手で入れ替えた・削除した
+                del pins[target]
+            elif old_state(feed, target, version, self.now()).state == "stop" or blocked_reason(feed, target, version) is not None:
+                del pins[target]
+                over.append(target)
+        if pins != self.pins:
+            self.save_status(pins=pins or None)
+        return over
+
+    def old_pins(self, feed: Feed | None) -> list[tuple[str, str, Expiry]]:
+        """固定している古い版の (対象, 版, 期限)。更新情報が無ければ、固定しているものはすべて古いとみなす。"""
+        return [(t, v, old_state(feed, t, v, self.now())) for t, v in sorted(self.pins.items(), key=lambda x: (x[0] != "core", x[0]))
+                if feed is None or is_old(feed, t, v)]
+
+    def tool_block(self, feed: Feed | None, pid: str, version: str) -> tuple[str, dict] | None:
+        """起動させないツールの (文言の ID, 理由の表)。使用停止・古い版の期限切れ・配布を終えて日がたったもの。"""
+        reason = blocked_reason(feed, pid, version)
+        if reason is not None:
+            return "update.tool_blocked", reason
+        ex = old_state(feed, pid, version, self.now())
+        if ex.state != "stop":
+            return None
+        return ("update.tool_retired", feed.retired[pid][1]) if ex.reason == "retired" else ("update.tool_expired", {})
+
     def _open(self, url: str, timeout: float, headers: dict | None = None):
         # 版や利用者の情報は送らない(既定の User-Agent には Python の版が入る)
         req = urllib.request.Request(url, headers={"User-Agent": "YuinaVrcTools", "Cache-Control": "no-cache",
@@ -219,13 +305,16 @@ class Updater:
     def plan_core(self, feed: Feed | None) -> CorePlan:
         return plan_core(feed, self.version, self.base, self.status)
 
+    def plan_switch(self, release: CoreRelease) -> CorePlan:
+        return plan_switch(release, self.base)
+
     def plan_tools(self, feed: Feed | None) -> list[ToolRelease]:
         if feed is None:
             return []
-        installed = {}
+        installed, pins = {}, self.pins
         for pid, tool in feed.tools.items():
             folder = self.plugins_dir / pid
-            if not (folder / "plugin.toml").exists():
+            if pid in pins or not (folder / "plugin.toml").exists():
                 continue
             version = bundled.version_text(folder)
             # ハッシュの計算は重いので、版が新しいものだけ手が加えられていないかを確かめる
@@ -332,15 +421,23 @@ class Updater:
             shutil.rmtree(new, ignore_errors=True)
             raise UpdateError("update.verify_failed", "version.json in the archive does not match the feed")
 
-    def finish_core(self, plan: CorePlan) -> None:
-        """控えを取り、入れ替え役を起動する。呼んだあと本体はすぐに終了すること。全ツールを止めてから呼ぶ。"""
+    def finish_core(self, plan: CorePlan, pin: bool = False, settings: Path | None = None) -> None:
+        """控えを取り、入れ替え役を起動する。呼んだあと本体はすぐに終了すること。全ツールを止めてから呼ぶ。
+
+        pin は、入れた版に固定するか(しなければ固定を外す)。settings は、一緒に戻す state.json の控え。
+        """
         path = self.file_for(plan)
         if plan.kind == "large" and sha256_of(path) != plan.package.sha256:
             path.unlink(missing_ok=True)
             raise UpdateError("update.verify_failed", path.name)
-        self.backup()
+        saved = self.backup()
+        before = self.status.get("pins")
+        pins = {k: v for k, v in self.pins.items() if k != "core"}
+        if pin:
+            pins["core"] = plan.release.version
         try:
-            self.save_status(attempted=plan.release.version, attempt_reported=None)
+            self.save_status(attempted=plan.release.version, attempt_from=self.version, attempt_reported=None,
+                             pins=pins or None, revert_state=saved.name if settings is not None else None)
         except OSError as e:                             # 書けないまま進めると、失敗を起動のたびに繰り返しうる
             raise UpdateError("update.apply_failed", repr(e)) from e
         if plan.kind == "small":
@@ -352,8 +449,13 @@ class Updater:
         try:
             self._spawn(argv)
         except OSError as e:
-            self.save_status(attempted=None)
+            self.save_status(attempted=None, attempt_from=None, pins=before, revert_state=None)
             raise UpdateError("update.apply_failed", repr(e)) from e
+        if settings is not None:                         # 入れ替え役は本体の終了を待つので、先に書いても困らない
+            try:
+                self._put_state(settings, keep=True)
+            except (OSError, ValueError) as e:           # 今の設定のまま替わる
+                self.log.core("ERROR", "update", f"could not restore the old settings: {e}")
 
     def _spawn(self, argv: list[str]) -> None:
         subprocess.Popen(argv, cwd=str(self.root), creationflags=DETACHED_PROCESS, close_fds=True,
@@ -385,9 +487,65 @@ class Updater:
         except OSError as e:
             shutil.rmtree(tmp, ignore_errors=True)
             raise UpdateError("update.backup_failed", str(e)) from e
-        for old in paths.backups()[BACKUP_KEEP:]:
-            shutil.rmtree(old, ignore_errors=True)
+        self._prune_backups()
         return dest
+
+    def _prune_backups(self) -> None:
+        """新しい順に BACKUP_KEEP 個はすべて残す。それより古いものは、選べる版の最後の1つの state.json だけを残す。"""
+        feed = self.cached_feed()
+        past = {r.version for r in feed.past.get("core", ())} if feed is not None else set()
+        seen: set[str] = set()
+        for i, d in enumerate(paths.backups()):
+            version = d.name.split("-", 1)[0]
+            if i >= BACKUP_KEEP:
+                shutil.rmtree(d / "plugin_data" if version in past - seen else d, ignore_errors=True)
+            seen.add(version)
+
+    def core_settings(self, version: str) -> Path | None:
+        """その版を使っていた頃の state.json の控え。"""
+        for d in paths.backups():
+            f = d / paths.STATE_FILE.name
+            if d.name.split("-", 1)[0] == version and f.exists():
+                return f
+        return None
+
+    def _put_state(self, src: Path, keep: bool) -> None:
+        """控えの state.json を今の設定にする。keep なら、戻すと困る項目(系統・既読・カスタムツールの許可)は今のものを使う。"""
+        data = json.loads(src.read_text(encoding="utf-8"))
+        if keep and paths.STATE_FILE.exists():
+            now = json.loads(paths.STATE_FILE.read_text(encoding="utf-8"))
+            for key in ("update", "news", "custom_tools"):
+                data.pop(key, None)
+                if key in now:
+                    data[key] = now[key]
+        self._write(paths.STATE_FILE, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
+
+    def backup_tool(self, pid: str) -> None:
+        """ツールの設定を、版ごとに1つ控える。止めてから呼ぶ。"""
+        dest, data = paths.tool_backup(pid, self.installed_version(pid)), paths.data_dir(pid)
+        tmp = dest.with_name(dest.name + ".tmp")
+        try:
+            shutil.rmtree(tmp, ignore_errors=True)
+            if data.exists():
+                shutil.copytree(data, tmp)
+            else:
+                tmp.mkdir(parents=True)
+            shutil.rmtree(dest, ignore_errors=True)
+            tmp.rename(dest)
+        except OSError as e:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise UpdateError("update.backup_failed", str(e)) from e
+
+    def tool_settings(self, pid: str, version: str) -> Path | None:
+        d = paths.tool_backup(pid, version)
+        return d if version and d.is_dir() else None
+
+    def prune_tool_backups(self, feed: Feed | None) -> None:
+        """期限が切れて選べなくなった版の控えを消す。"""
+        root = paths.BACKUP_DIR / "tools"
+        for d in root.glob("*/*") if feed is not None and root.exists() else ():
+            if d.parent.name not in feed.retired and old_state(feed, d.parent.name, d.name, self.now()).state == "stop":
+                shutil.rmtree(d, ignore_errors=True)
 
     # ---- ツール ----
     def fetch_tool(self, tool: ToolRelease, progress=None, cancelled=None, deadline: float | None = None) -> Path:
@@ -411,15 +569,38 @@ class Updater:
             archive.unlink(missing_ok=True)
         return staged
 
-    def install_tool(self, tool: ToolRelease, staged: Path, restore: bool = False) -> None:
-        """入れ替える。止めてから呼ぶ。失敗したら旧版のまま UpdateError。restore は、手を加えた分も消して戻すとき。"""
-        dest = self.plugins_dir / tool.id
+    def install_tool(self, tool: ToolRelease, staged: Path, restore: bool = False, settings: Path | None = None) -> None:
+        """入れ替える。止めてから呼ぶ。失敗したら旧版のまま UpdateError。
+
+        restore は、手を加えた分も消して戻すとき。settings は、一緒に戻す設定の控え(tool_settings)。
+        """
+        dest, data = self.plugins_dir / tool.id, paths.data_dir(tool.id)
+        fresh, old = data.with_name(data.name + ".new"), data.with_name(data.name + ".old")
         try:
             if dest.exists() and not restore and not bundled.untouched(dest):
                 raise UpdateError("update.apply_failed", f"'{tool.id}' has been changed")
-            bundled.place(staged, dest, source="feed")
+            if settings is not None:                     # 入れ替える前に、写しをそろえておく
+                shutil.rmtree(fresh, ignore_errors=True)
+                shutil.copytree(settings, fresh)
+            if dest.exists() and not restore:
+                self.backup_tool(tool.id)
+            if settings is not None:
+                shutil.rmtree(old, ignore_errors=True)
+                if data.exists():
+                    data.rename(old)
+                fresh.rename(data)
+            try:
+                bundled.place(staged, dest, source="feed")
+            except OSError:
+                if settings is not None:                 # ツールが元のままなら、設定も元のままにする
+                    shutil.rmtree(data, ignore_errors=True)
+                    if old.exists():
+                        old.rename(data)
+                raise
+            shutil.rmtree(old, ignore_errors=True)
         except OSError as e:
             raise UpdateError("update.apply_failed", repr(e)) from e
         finally:
             shutil.rmtree(staged, ignore_errors=True)
+            shutil.rmtree(fresh, ignore_errors=True)
         self.log.core("INFO", "update", f"installed '{tool.id}' {tool.version} from the feed")

@@ -13,7 +13,9 @@ from PySide6.QtWidgets import QApplication
 
 from .. import bundled
 from ..localization import Msg
-from ..update_rules import CorePlan, Expiry, Feed, FeedError, ToolRelease, blocked_reason, newer, usable
+from ..manifest import is_custom
+from ..update_rules import (PIN_SINCE, CorePlan, Expiry, Feed, FeedError, ToolRelease, best_tool, blocked_reason,
+                            is_old, newer, old_state, usable)
 from ..updater import Cancelled, UpdateError
 
 CHECK_MS = 6 * 60 * 60 * 1000
@@ -43,7 +45,8 @@ class UpdateService(QObject):
         self.plan = CorePlan("none", False)
         self.expiry = updater.expiry(self.feed) if enabled else Expiry()     # 期限(§5.1)。使っている途中では止めない
         self.tools: list[ToolRelease] = []
-        self.pending: CorePlan | None = None         # 終了したら入れ替える
+        self.pending: tuple | None = None            # 終了したら入れ替える。finish_core に渡すもの
+        self._switched = False                       # 系統を変えてから、まだ確認していない
         self._background: threading.Thread | None = None
         self._stop_background = threading.Event()
         self._background_failed = False
@@ -98,7 +101,24 @@ class UpdateService(QObject):
             out.append(self.warning)
         if self.expiry_text() is not None:
             out.append(self.expiry_text())
+        ending = [e.left for pid, p in self.model.plugins().items()
+                  if (e := self.tool_expiry(pid, p["manifest"].version)).state != "ok"]
+        if ending:
+            out.append(Msg.of("update.tools_expiring", count=len(ending), left=min(ending)))
         return out
+
+    def tool_expiry(self, pid: str, version: str) -> Expiry:
+        return Expiry() if is_custom(pid) else old_state(self.feed, pid, version, self.updater.now())
+
+    def tool_note(self, pid: str, version: str) -> str:
+        """プラグインタブの行に出す、古い版・配布の終了の説明。無ければ空(13_ui_core_panel/plugins_tab.md §1.1)。"""
+        e = self.tool_expiry(pid, version)
+        if e.state == "stop" or not e.reason and e.since == 0:      # 止まっているときは、エラーの文に出ている
+            return ""
+        if e.reason == "retired":
+            return "\n".join(x for x in (self.model.tr("update.retired_note", left=e.left),
+                                         self.text(self.feed.retired[pid][1])) if x)
+        return self.model.tr("update.old_note", left=e.left)
 
     def expiry_text(self) -> Msg | None:
         """期限が近いことの知らせ。「止める」になっていても、使っている間は残り0日の警告として出す。"""
@@ -115,8 +135,9 @@ class UpdateService(QObject):
             return []
         have = set(self.model.plugins())
         core = self.updater.version
-        rows = [(t, usable(t, self.feed, core)) for pid, t in self.feed.tools.items()
-                if pid not in have and blocked_reason(self.feed, pid, t.version) is None]
+        rows = [(best_tool(self.feed, pid, core) or t, usable(t, self.feed, core) or best_tool(self.feed, pid, core) is not None)
+                for pid, t in self.feed.tools.items() if pid not in have and pid not in self.feed.kept
+                and (blocked_reason(self.feed, pid, t.version) is None or best_tool(self.feed, pid, core) is not None)]
         return sorted(rows, key=lambda r: self.text(r[0].name, r[0].id).lower())
 
     def text(self, table: dict, default: str = "") -> str:
@@ -128,6 +149,7 @@ class UpdateService(QObject):
         self.feed, self.checked_at, self.unsupported = self.updater.cached_feed(), None, False
         self._feed_changed()
         self.plan, self.tools = CorePlan("none", False), []
+        self._switched = True
         self._stop_background.set()
         self.changed.emit()
         self.check()
@@ -159,6 +181,9 @@ class UpdateService(QObject):
         if feed is not None:
             self.feed, self.checked_at = feed, datetime.now()
             self._feed_changed()
+            if self._switched and feed.kept:             # 残すか消すかを選んでもらう(16_updater.md §7.1)
+                self.model.question.emit({"kind": "kept_tools", "tools": sorted(feed.kept)})
+            self._switched = False
         self._background_failed = False
         self.expiry = self.updater.expiry(self.feed)
         self._recompute()
@@ -189,8 +214,8 @@ class UpdateService(QObject):
         self.model.state.mark_news_read(ids)
         self.changed.emit()
 
-    def _recompute(self) -> None:
-        """何を更新できるかを見直す。ツールのハッシュを数えるのでワーカーで行う。"""
+    def _recompute(self, then_tools: bool = False) -> None:
+        """何を更新できるかを見直す。ツールのハッシュを数えるのでワーカーで行う。then_tools なら、ツールはそのまま更新する。"""
         feed = self.feed
 
         def work():
@@ -202,6 +227,9 @@ class UpdateService(QObject):
                 return
             self.plan, self.tools = self.updater.plan_core(feed), tools
             self.changed.emit()
+            if then_tools and tools and not self.busy:
+                self._start_tools(tools)
+                return
             self._maybe_background()
         threading.Thread(target=work, name="update-plan", daemon=True).start()
 
@@ -277,7 +305,65 @@ class UpdateService(QObject):
         self.log.core("ERROR", "update", f"update failed: {e}", msg_id)
         self.warning = Msg.of(msg_id)
 
-    def _start_core(self, plan: CorePlan) -> None:
+    # ---- 版を選ぶ(§6) ----
+    def versions(self, target: str) -> list[dict]:
+        """選べる版を新しい順に。期限切れ・使用停止・今の本体で動かないもの・自分では入れ替えられないものは出さない。"""
+        feed, up = self.feed, self.updater
+        if feed is None or (target != "core" and target not in feed.tools):
+            return []
+        now = up.installed_version(target)
+        newest = feed.core if target == "core" else best_tool(feed, target, up.version)
+        out, seen = [], set()
+        for r in (feed.core if target == "core" else feed.tools[target], *feed.past.get(target, ())):
+            old = old_state(feed, target, r.version, up.now())
+            if r.version in seen or blocked_reason(feed, target, r.version) is not None or old.state == "stop":
+                continue
+            if target == "core":
+                plan = up.plan_switch(r)
+                if newer(PIN_SINCE, r.version) or not plan.appliable:
+                    continue
+                size, settings = plan.package.size, up.core_settings(r.version)
+            else:
+                if not usable(r, feed, up.version):
+                    continue
+                size, settings = r.package.size, up.tool_settings(target, r.version)
+            seen.add(r.version)
+            out.append({"release": r, "latest": newest is not None and r.version == newest.version,
+                        "steady": feed.steady.get(target) == r.version, "left": old.left if old.since else None,
+                        "newer": newer(r.version, now), "size": size, "settings": settings})
+        return out
+
+    def is_old(self, target: str) -> bool:
+        return self.feed is not None and is_old(self.feed, target, self.updater.installed_version(target))
+
+    def switch(self, target: str, row: dict, then: bool) -> None:
+        """versions() の1つへ替える。最新でなければ、その版に固定する。then は、その版の頃の設定に戻すか。"""
+        if self.busy:
+            return
+        self.warning = None
+        settings = row["settings"] if then else None
+        if target == "core":
+            self._start_core(self.updater.plan_switch(row["release"]), not row["latest"], settings)
+        else:
+            self._switch_tool(row["release"], not row["latest"], settings)
+
+    def set_allow_old(self, on: bool) -> None:
+        """「古い版を使えるようにする」。オフにしたら、固定をすべて外して最新に上げる。"""
+        try:
+            self.updater.set_allow_old(on)
+            if not on and self.updater.pins:
+                core = "core" in self.updater.pins
+                self.updater.save_status(pins=None)
+                plan = self.updater.plan_core(self.feed)
+                if core and plan.appliable:
+                    self._start_core(plan)               # ツールは、新しい本体で起動したときに上がる
+                else:
+                    self._recompute(then_tools=True)
+        except OSError as e:
+            self._failed(e)
+        self.changed.emit()
+
+    def _start_core(self, plan: CorePlan, pin: bool = False, settings=None) -> None:
         if not self.can_apply:
             return
         self._set_busy(Msg.of("update.checking"))
@@ -297,7 +383,7 @@ class UpdateService(QObject):
                 self._set_busy(None)
                 return
             self._set_busy(Msg.of("update.installing"))
-            self.pending = plan
+            self.pending = (plan, pin, settings)
             QApplication.instance().quit()           # 全ツールを止めたあと finish() が入れ替え役を起動する
         threading.Thread(target=work, name="update-core", daemon=True).start()
 
@@ -307,7 +393,7 @@ class UpdateService(QObject):
         if self.pending is None:
             return
         try:
-            self.updater.finish_core(self.pending)
+            self.updater.finish_core(*self.pending)
         except (UpdateError, OSError) as e:
             self._failed(e)
             self.updater.restart_after_failure(self.warning.id)
@@ -347,6 +433,11 @@ class UpdateService(QObject):
 
     def restore_source(self, pid: str) -> ToolRelease | str | None:
         """「配布時の状態に戻す」で入れるもの。更新情報のツールか、同梱版が同じか新しければ "bundled"。無ければ None。"""
+        pinned = self.updater.pins.get(pid)
+        if pinned and self.feed is not None:             # 固定している版のまま、配布時の状態に戻す
+            found = next((t for t in self.feed.past.get(pid, ()) if t.version == pinned), None)
+            if found is not None:
+                return found
         tool = self.feed.tools.get(pid) if self.feed is not None else None
         if tool is not None and not usable(tool, self.feed, self.updater.version):
             tool = None
@@ -385,6 +476,29 @@ class UpdateService(QObject):
                 errors.append(e)
             self._post.emit(lambda: self._tools_done(errors, None if errors else Msg.of("update.tool_restored", name=name)))
         threading.Thread(target=work, name="update-restore", daemon=True).start()
+
+    def _switch_tool(self, tool: ToolRelease, pin: bool, settings) -> None:
+        self._set_busy(Msg.of("update.checking"), tool.id)
+        name = self.model.name(tool.id)
+
+        def work():
+            errors = []
+            self._join_background()
+            try:
+                staged = self.updater.fetch_tool(tool, self._progress(tool.id))
+
+                def swap():
+                    self.updater.install_tool(tool, staged, settings=settings)
+                    self.updater.set_pin(tool.id, tool.version if pin else None)
+                ended, result = threading.Event(), []
+                self.model.pm.replace_plugin(tool.id, swap, lambda e: (result.append(e), ended.set()))
+                ended.wait()
+                errors += [e for e in result if e is not None]
+            except (UpdateError, Cancelled, OSError) as e:
+                errors.append(e)
+            done = None if errors else Msg.of("update.tool_switched", name=name, version=tool.version)
+            self._post.emit(lambda: self._tools_done(errors, done))
+        threading.Thread(target=work, name="update-switch", daemon=True).start()
 
     def add(self, tool: ToolRelease) -> None:
         """「ツールを追加」。起動はしない。"""

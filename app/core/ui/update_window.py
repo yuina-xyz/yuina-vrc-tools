@@ -16,11 +16,12 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QProgressBar, QVBoxLayout
 
 from .. import APP_NAME, DEV
 from ..localization import Msg
-from ..update_rules import CorePlan, Expiry, Feed, FeedError, blocked_reason
+from ..update_rules import CorePlan, Expiry, Feed, FeedError, blocked_reason, latest
 from ..updater import DOWNLOAD_PAGE, FEED_TIMEOUT_SEC, Cancelled, UpdateError
 from .widgets import button, label
 
 RETRY = 2                           # BlockedWindow で「もう一度確かめる」を押した(QDialog の 0・1 と重ならない値)
+LATEST = 3                          # ConsentWindow で「最新に戻して起動」を押した
 STARTUP_LIMIT_SEC = 30              # 起動時の取得を打ち切るまで(本体とツールの合計)
 
 
@@ -103,21 +104,56 @@ class UpdateWindow(QDialog):
         pass
 
 
-class BlockedWindow(QDialog):
-    """使用停止の版(§5)と、期限切れ(§5.1)。本体は起動せず、更新するか入れ直してもらう。"""
+class _TextWindow(QDialog):
+    """折り返した文がすべて見える高さにする窓(任せると、折り返す前の高さで切れる)。"""
 
-    def __init__(self, i18n, tokens, title: str, reason: str, can_update: bool, retry: bool = False) -> None:
-        super().__init__(None, Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
+    def _start(self, tokens, title: str, text: str) -> QVBoxLayout:
         self.setWindowTitle(APP_NAME)
         v = QVBoxLayout(self)
         v.setContentsMargins(*[tokens.px(24)] * 4)
         v.setSpacing(tokens.d("pad"))
         v.addWidget(label(title, "rowTitle", wrap=True))
-        if reason:
-            v.addWidget(label(reason, None, wrap=True))
+        if text:
+            v.addWidget(label(text, None, wrap=True))
         self.note = label("", "small", "error", wrap=True)
         self.note.hide()
         v.addWidget(self.note)
+        return v
+
+    def _fit(self) -> None:
+        self.ensurePolished()
+        self.layout().activate()
+        self.setFixedHeight(self.layout().totalHeightForWidth(self.width()))
+
+    def show_error(self, text: str) -> None:
+        self.note.setText(text)
+        self.note.show()
+        self._fit()
+
+
+class ConsentWindow(_TextWindow):
+    """古い版に固定している間、起動のたびに出す同意の窓(§6.1)。"""
+
+    def __init__(self, i18n, tokens, text: str) -> None:
+        super().__init__(None, Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
+        v = self._start(tokens, i18n.tr("update.old_title"), text)
+        h = QHBoxLayout()
+        h.addStretch(1)
+        h.addWidget(button(i18n.tr("ui.window_close"), None, self.reject))
+        h.addWidget(button(i18n.tr("ui.old_agree"), None, self.accept))
+        self.newest = button(i18n.tr("ui.old_latest"), "primary", lambda: self.done(LATEST))
+        h.addWidget(self.newest)
+        v.addLayout(h)
+        self.setFixedWidth(tokens.px(720))
+        self._fit()
+
+
+class BlockedWindow(_TextWindow):
+    """使用停止の版(§5)と、期限切れ(§5.1)。本体は起動せず、更新するか入れ直してもらう。"""
+
+    def __init__(self, i18n, tokens, title: str, reason: str, can_update: bool, retry: bool = False) -> None:
+        super().__init__(None, Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
+        v = self._start(tokens, title, reason)
         h = QHBoxLayout()
         h.addStretch(1)
         h.addWidget(button(i18n.tr("ui.window_close"), None, self.reject))
@@ -131,17 +167,6 @@ class BlockedWindow(QDialog):
         h.addWidget(self.go)
         v.addLayout(h)
         self.setFixedWidth(tokens.px(720))           # ボタン4つが、英語でも切れずに並ぶ幅
-        self._fit()
-
-    def _fit(self) -> None:
-        """折り返した文がすべて見える高さにする(任せると、折り返す前の高さで切れる)。"""
-        self.ensurePolished()
-        self.layout().activate()
-        self.setFixedHeight(self.layout().totalHeightForWidth(self.width()))
-
-    def show_error(self, text: str) -> None:
-        self.note.setText(text)
-        self.note.show()
         self._fit()
 
 
@@ -209,9 +234,10 @@ def core_stage(updater, i18n, tokens, log) -> Startup:
     out = Startup(found=updater.note_start())
     if "notice" in out.found:
         out.warning = Msg.of(out.found["notice"])
-    retried = False
+    retried, over = False, set()
     while True:
         _fetch(updater, out, log)
+        over |= set(updater.check_pins(out.feed))       # 期限の切れた固定を外し、このまま最新に上げる
         plan = updater.plan_core(out.feed)
         reason = blocked_reason(out.feed, "core", updater.version)
         if reason is not None:
@@ -221,6 +247,11 @@ def core_stage(updater, i18n, tokens, log) -> Startup:
             _update(updater, i18n, tokens, log, plan, out)
             ex = Expiry() if out.exit else updater.expiry(out.feed)      # まず更新を試し、それでも過ぎていれば止める
             if ex.state != "stop":
+                if out.exit and "core" in over:
+                    updater.save_status(notice="update.pin_ended")       # 新しい版で起動してから知らせる
+                out.found["pins_ended"] = over - {"core"}
+                if not out.exit:
+                    _consent(updater, i18n, tokens, log, out)
                 return out
             log.core("ERROR", "update", f"stopped: {ex.reason} for {ex.days} days")
             win = BlockedWindow(i18n, tokens, *expiry_texts(i18n, ex, plan), plan.appliable, retry=True)
@@ -230,6 +261,56 @@ def core_stage(updater, i18n, tokens, log) -> Startup:
             out.exit = True
             return out
         retried = True
+
+
+def tool_name(i18n, feed: Feed | None, pid: str) -> str:
+    """ツールを読み込む前なので、更新情報の名前を使う。"""
+    if pid == "core":
+        return i18n.tr("ui.core_app")
+    tool = feed.tools.get(pid) if feed is not None else None
+    return reason_text(i18n, tool.name if tool else None) or pid
+
+
+def old_text(i18n, feed: Feed | None, items: list) -> str:
+    """同意の窓の説明。古い版の一覧と期限。"""
+    rows = []
+    for target, version, ex in items:
+        now = latest(feed, target) if feed is not None else None
+        rows.append(i18n.tr("update.old_row", name=tool_name(i18n, feed, target), version=version, latest=now, left=ex.left)
+                    if now and ex.since else
+                    i18n.tr("update.old_row_unknown", name=tool_name(i18n, feed, target), version=version))
+    return "\n\n".join([i18n.tr("update.old_help"), "\n".join(rows)])
+
+
+def _consent(updater, i18n, tokens, log, out: Startup) -> None:
+    """古い版に固定していれば同意を求める。閉じたか、最新の本体へ替えるなら out.exit を立てる(§6.1)。"""
+    items = updater.old_pins(out.feed)
+    if not items:
+        return
+    log.core("INFO", "update", "old versions in use: " + ", ".join(f"{t} {v}" for t, v, _ in items))
+    win = ConsentWindow(i18n, tokens, old_text(i18n, out.feed, items))
+    while (answer := win.exec()) == LATEST:
+        if not out.fetched:
+            _fetch(updater, out, log)
+        plan = updater.plan_core(out.feed)
+        if not out.fetched:
+            win.show_error(i18n.tr("update.check_failed"))
+        elif "core" in updater.pins and plan.kind == "manual":
+            win.show_error(i18n.tr("update.handover", version=plan.release.version))
+        elif "core" in updater.pins and plan.appliable:
+            try:
+                _apply(updater, i18n, tokens, plan, None)
+            except (UpdateError, Cancelled) as e:
+                log.core("ERROR", "update", f"update failed: {e}")
+                win.show_error(i18n.tr(getattr(e, "msg_id", "update.download_failed")))
+                continue
+            updater.save_status(pins=None)              # ツールは、新しい本体で起動したときに上がる
+            out.exit = True
+            return
+        else:
+            updater.save_status(pins=None)              # ツールは、このあとの tool_stage で上がる
+            return
+    out.exit = answer != QDialog.Accepted
 
 
 def _update(updater, i18n, tokens, log, plan: CorePlan, out: Startup) -> None:
@@ -250,6 +331,7 @@ def _update(updater, i18n, tokens, log, plan: CorePlan, out: Startup) -> None:
 
 def tool_stage(updater, i18n, tokens, log, startup: Startup) -> None:
     """入れてあるツールを更新する。標準プラグインを配置したあと、どのツールも動いていないうちに呼ぶ。"""
+    updater.prune_tool_backups(startup.feed)
     if not startup.fetched:
         return
     tools = updater.plan_tools(startup.feed)
@@ -267,6 +349,8 @@ def tool_stage(updater, i18n, tokens, log, startup: Startup) -> None:
                 updater.install_tool(tool, updater.fetch_tool(tool, progress, None, startup.deadline))
             try:
                 job.run(work)
+                if tool.id in startup.found.get("pins_ended", ()):
+                    startup.warning = Msg.of("update.pin_ended")
             except Cancelled:
                 log.core("INFO", "update", "tool updates did not finish in time; will retry on the next start")
                 return

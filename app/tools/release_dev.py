@@ -211,7 +211,7 @@ def prepare(a) -> None:
         *(["--key-file", a.key_file] if a.key_file else []), *(["--zip", ZIP] if core else []),
         *(["--news", a.news] if a.news else []), *(x for i in a.remove_news for x in ("--remove-news", i)),
         *(x for f in made for x in ("--tool-zip", f)),
-        *(x for t in old["tools"] if t["id"] not in now for x in ("--remove-tool", t["id"])))
+        *(x for pid in a.retire for x in ("--retire", pid)), *(["--reason", a.reason] if a.reason else []))
 
     serial = verify(feed_file.read_bytes(), keys)["serial"]
     name = version if core else f"tools-{serial}"
@@ -284,6 +284,8 @@ def main() -> int:
     p.add_argument("--handoff-ok", action="store_true", help="引継ぎに途中の作業があっても進める")
     p.add_argument("--news", help="足すお知らせの JSON(publish_feed.py の --news と同じ)")
     p.add_argument("--remove-news", action="append", default=[], metavar="ID")
+    p.add_argument("--retire", action="append", default=[], metavar="ID", help="配布を終えるツール。--reason も付ける")
+    p.add_argument("--reason", metavar="理由.json")
     q = sub.add_parser("publish")
     q.add_argument("name", help="公開するもの。本体の版か、ツールだけのときは tools-<番号>。準備したものと違えば止まる")
     a = ap.parse_args()

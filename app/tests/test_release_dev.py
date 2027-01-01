@@ -148,7 +148,7 @@ def test_dev_key_signs_only_after_the_published_version_knows_it(tmp_path):
                             "plugins_bundled/a/plugin.toml": '[plugin]\nversion = "0.1.0"\n', publish_feed.CORE_CHANGES: notes,
                             publish_feed.KEYS_IN_ZIP: json.dumps(keys if known else {"k1": keys["k1"]})}))
         return publish_feed.make(argparse.Namespace(
-            channel=DEV_CHANNEL, site=tmp_path, key=key, source=None, core=None, tool=[], tool_zip=[], remove_tool=[],
+            channel=DEV_CHANNEL, site=tmp_path, key=key, source=None, core=None, tool=[], tool_zip=[], retire=[], block=[], unblock=[], reason=None,
             news=None, remove_news=[], blocked=None, zip=f, warn_days=None, stop_days=None, custom_stop=None, custom_resume=False), keys, private)
     make("0.3.0", "k1", k1, known=False)
     with pytest.raises(publish_feed.PublishError, match="知らない"):

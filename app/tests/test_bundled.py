@@ -52,20 +52,17 @@ def test_deleted_standard_plugins_stay_deleted(tmp_path):
     assert (plugins / "a").exists()
 
 
-def test_retired_plugins_are_removed_unless_modified(tmp_path):
+def test_pinned_and_dropped_tools_are_left_alone(tmp_path):
     bundled, plugins = tmp_path / "bundled", tmp_path / "plugins"
     log = AppLog(None)
-    _plugin(bundled, "mixer", "2.0.0")
+    _plugin(bundled, "mixer", "1.0.0")
     _plugin(bundled, "analog_mixer", "1.0.0")
-    _plugin(bundled, "digital_mixer", "1.0.0")
     deploy_bundled(log, bundled, plugins)
     shutil.rmtree(bundled / "analog_mixer")
-    shutil.rmtree(bundled / "digital_mixer")
-    (plugins / "digital_mixer" / "main.py").write_text("edited by user", encoding="utf-8")
-    deploy_bundled(log, bundled, plugins)
-    assert not (plugins / "analog_mixer").exists()
-    assert (plugins / "digital_mixer").exists()                        # 手を加えたものは残す
-    assert (plugins / "mixer").exists()
+    _plugin(bundled, "mixer", "2.0.0")
+    assert deploy_bundled(log, bundled, plugins, skip={"mixer"}) == 0       # 古い版に固定している
+    assert (plugins / "analog_mixer").exists()                             # 配らなくなっても消さない
+    assert deploy_bundled(log, bundled, plugins) == 1
 
 
 def test_deploy_without_marker_uses_version(tmp_path):

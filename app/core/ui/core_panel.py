@@ -18,12 +18,14 @@ from ..localization import Msg
 from ..manifest import SUPPORTED_API, is_custom
 from ..process import FLOOD_RATE, FLOOD_SEC, _load_known_domains
 from ..state import ACTIVITY_BLINK_CHOICES, NOTICE_ROTATE_CHOICES
+from ..update_rules import OLD_DAYS
 from ..updater import DOWNLOAD_PAGE, version_info
 from .model import (BYTE_UNITS, COUNT_UNITS, STATS_VIEWS, TABS, AppModel, fmt_bytes, fmt_num,
                     fmt_pct, open_folder)
 from .resources import ResourceSampler
 from .tokens import preset_width
 from .update_prompt import ask_update
+from .version_dialog import choose_version
 from .widgets import (ActivityMark, BadgeMark, ComboBox, DataTable, Indicator, NoticeLabel, button, clear_layout,
                       confirm, label, opbar, restore_scroll, segmented, set_min_text_width, setup_scroll)
 
@@ -383,6 +385,11 @@ class CorePanel(QWidget):
         title.addWidget(label(name, "rowTitle"))
         if is_custom(pid):
             title.addWidget(label(m.tr("custom.mark"), "badge"), 0, Qt.AlignVCenter)
+        u = m.updates
+        if u.feed is not None and pid in u.feed.kept:
+            title.addWidget(label(m.tr(f"ui.channel_{u.feed.kept[pid]}"), "badge"), 0, Qt.AlignVCenter)
+        if pid in u.updater.pins:
+            title.addWidget(label(m.tr("ui.pinned_mark"), "badge"), 0, Qt.AlignVCenter)
         title.addStretch(1)
         names.addLayout(title)
         # 左ペインと同じ文言・色・切り替え。隠したツールの通知(黄)もここで確かめられる(§1.1)
@@ -395,6 +402,13 @@ class CorePanel(QWidget):
                 names.addWidget(label(m.i18n.hint(man.error), "small", wrap=True))
         if p["error"] and p["error"].id == "plugin.tampered":
             self._tampered(names, pid, name)
+        if (note := u.tool_note(pid, man.version)):
+            names.addWidget(label(note, "small", wrap=True))
+        if man.error and man.error.id == "plugin.core_too_old" and u.versions(pid):    # 本体を古い版に戻した(16_updater.md §6)
+            line = QHBoxLayout()
+            line.addWidget(self._version_button(pid, "ui.versions_pick_working"))
+            line.addStretch(1)
+            names.addLayout(line)
         top.addLayout(names, 1)
         # 起動/停止 ・ 画面を表示 ・ 詳細表示 の3つ。他の操作と設定は詳細の中へ移した(§1.1)
         on = p["state"] in ("starting", "running")
@@ -419,6 +433,14 @@ class CorePanel(QWidget):
         if is_open:
             v.addWidget(self._plugin_detail(pid, p))
         return w
+
+    def _version_button(self, target: str, text: str) -> QWidget:
+        """版を選ぶ窓を開くボタン(16_updater.md §6)。"""
+        m, u = self.model, self.model.updates
+        busy = u.busy is not None and u.busy_tool == target
+        b = button(m.tr(u.busy) if busy else m.tr(text), "small", lambda: choose_version(m, self, target))
+        b.setEnabled(not u.busy and bool(u.versions(target)))
+        return b
 
     def _tampered(self, v: QVBoxLayout, pid: str, name: str) -> None:
         """配布したものと中身が違うので起動しなかったツール。勝手には戻さず、押したときだけ戻す(17_tool_guard.md §2.3)。"""
@@ -488,6 +510,12 @@ class CorePanel(QWidget):
         result = m.tr("ui.load_ok") if man.loaded else m.tr("ui.load_failed")
         v.addWidget(label(m.tr("ui.version_line", version=man.version or "?", result=result), "mono",
                           "muted" if man.loaded else "error"))
+        u = m.updates
+        if (u.updater.allow_old or pid in u.updater.pins) and u.versions(pid):
+            line = QHBoxLayout()
+            line.addWidget(self._version_button(pid, "ui.versions_pick"))
+            line.addStretch(1)
+            v.addLayout(line)
         v.addSpacing(t.d("gap"))
         v.addWidget(self._plugin_settings(pid))
         if man.loaded:
@@ -822,6 +850,28 @@ class CorePanel(QWidget):
             note += "\n" + m.tr("update.waiting_stable", version=waiting)
         g.addWidget(label(note, "small", wrap=True), r, 1)
         r += 1
+        u = m.updates
+        g.addWidget(label(m.tr("ui.old_setting")), r, 0)
+        old = QCheckBox(m.tr("ui.old_enable"))
+        old.setChecked(u.updater.allow_old)
+        old.setEnabled(u.enabled and not u.busy)
+        old.toggled.connect(self._toggle_old)
+        g.addWidget(old, r, 1)
+        r += 1
+        g.addWidget(label(m.tr("ui.old_setting_note"), "small", wrap=True), r, 1)
+        r += 1
+        if u.updater.allow_old or "core" in u.updater.pins:
+            line = QHBoxLayout()
+            line.setSpacing(t.d("gap"))
+            pinned = "ui.old_core_pinned" if "core" in u.updater.pins else "ui.old_core"
+            line.addWidget(label(m.tr(pinned, version=u.updater.version)))
+            line.addWidget(self._version_button("core", "ui.versions_pick"))
+            line.addStretch(1)
+            g.addLayout(line, r, 1)
+            r += 1
+            if not any(x["release"].version != u.updater.version for x in u.versions("core")):
+                g.addWidget(label(m.tr("ui.old_none"), "small", wrap=True), r, 1)
+                r += 1
         g.addWidget(label(m.tr("custom.setting")), r, 0)
         stopped = m.custom_stopped()
         custom = QCheckBox(m.tr("custom.enable"))
@@ -843,6 +893,18 @@ class CorePanel(QWidget):
         g.setColumnStretch(1, 1)
         g.setColumnMinimumWidth(0, t.px(180))
         self.body.addWidget(c)
+
+    def _toggle_old(self, on: bool) -> None:
+        """オンにするときは注意を、固定したままオフにするときは最新に戻ることを確かめる(16_updater.md §6)。"""
+        m, u = self.model, self.model.updates
+        if on:
+            days = u.feed.old_days if u.feed else OLD_DAYS
+            confirm(m, self, m.tr("ui.old_warning", days=days), "ui.old_enable_ok", lambda: u.set_allow_old(True))
+        elif u.updater.pins:
+            confirm(m, self, m.tr("ui.old_off"), "ui.old_off_ok", lambda: u.set_allow_old(False))
+        else:
+            u.set_allow_old(False)
+        m.changed.emit()                                 # やめたときは、チェックを元に戻す
 
     def _toggle_custom(self, on: bool) -> None:
         """オンにするときだけ、何が起こりうるかを説明して同意を得る(17_tool_guard.md §3)。"""

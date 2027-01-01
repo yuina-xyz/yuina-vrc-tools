@@ -71,7 +71,7 @@ def main() -> int:
     from core.ui.update_service import UpdateService
     from core.ui.update_window import core_stage, reason_text, tool_stage
     from core.ui.window import MainWindow
-    from core.update_rules import CHANNELS, DEV_CHANNEL, blocked_reason
+    from core.update_rules import CHANNELS, DEV_CHANNEL
     from core.updater import Updater
 
     state = StateStore(paths.STATE_FILE, log)
@@ -107,7 +107,10 @@ def main() -> int:
             log.close()
             instance.release()
             return 0
-    deploy_bundled(log)                           # 未配置・古くなった標準プラグインをコピーする
+        if "state_reverted" in startup.found:     # 古い版へ替えられなかったので、設定を元に戻した
+            state.load()
+            i18n.set_current(i18n.resolve_setting(state.window["language"]))
+    deploy_bundled(log, skip=updater.pins)                         # 未配置・古くなった標準プラグインをコピーする
     if installed:
         tool_stage(updater, i18n, tokens, log, startup)
         app.setQuitOnLastWindowClosed(True)
@@ -116,8 +119,8 @@ def main() -> int:
     pm = ProcessManager(log, i18n, state.window["theme"], i18n.current)
     if startup is not None and startup.feed is not None:
         def block_rule(pid, version, feed=startup.feed):
-            reason = blocked_reason(feed, pid, version)
-            return None if reason is None else reason_text(i18n, reason)
+            found = updater.tool_block(feed, pid, version)
+            return None if found is None else (Msg.of(found[0]), reason_text(i18n, found[1]))
         pm.block_rule = block_rule                # 使っている間に見つかったものは、次の起動から止める(§5)
     if installed or trial_url:                    # 開発環境では、書き換えながら試せるように確かめない(17_tool_guard.md §1)
         pm.guard = ToolGuard(paths.BUNDLED_PLUGINS_DIR, allow_custom=state.custom_tools["enabled"],
@@ -130,6 +133,8 @@ def main() -> int:
                                   can_apply=installed, startup=startup)
     if startup is not None and "updated_from" in startup.found:
         model.core_op(Msg.of("update.done", version=updater.version))
+    elif startup is not None and "switched_from" in startup.found:
+        model.core_op(Msg.of("update.switched", version=updater.version))
     if args.select:
         model.selected = args.select
     if args.tab == "log":                            # ログは「統計・ログ」タブの中の切り替え

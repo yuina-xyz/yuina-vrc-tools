@@ -1,5 +1,6 @@
 """更新の取得・検証・適用(doc_v2/core/16_updater.md)と、フィード作成(doc_v2/build/06_update_feed.md §4)。"""
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -466,7 +467,7 @@ def test_publish_feed_end_to_end(tmp_path):
 
     def run(channel, **kw):
         a = argparse.Namespace(**{**dict(channel=channel, site=tmp_path, key="k1", source=None, core=None, tool=[],
-                                         tool_zip=[], remove_tool=[], news=None, remove_news=[],
+                                         tool_zip=[], retire=[], block=[], unblock=[], reason=None, news=None, remove_news=[],
                                          blocked=None, zip=None, warn_days=None, stop_days=None, custom_stop=None, custom_resume=False), **kw})
         return (publish_feed.refresh if channel is None else publish_feed.make)(
             *((a, keys, private) if channel is None else (a, keys, private, get)))
@@ -525,7 +526,7 @@ def test_publish_feed_end_to_end(tmp_path):
         made = run(DEV_CHANNEL, zip=dev(f"0.3.{n}"))
     assert [r["version"] for r in made["releases"]] == ["0.3.0", "0.3.1", "0.3.2", "0.3.3"]
     zips = sorted((tmp_path / "feed/v1" / DEV_CHANNEL).iterdir())
-    assert [f.name[-9:] for f in zips] == ["0.3.1.zip", "0.3.2.zip", "0.3.3.zip"]
+    assert [f.name[-9:] for f in zips] == ["0.3.0.zip", "0.3.1.zip", "0.3.2.zip", "0.3.3.zip"]
     assert hashlib.sha256(zips[-1].read_bytes()).hexdigest() == made["core"]["code"]["sha256"]
     assert made["core"]["code"]["url"].endswith(f"/feed/v1/{DEV_CHANNEL}/{zips[-1].name}") and "installer" not in made["core"]
     with pytest.raises(publish_feed.PublishError):           # 同じ番号のまま中身を変えない
@@ -556,10 +557,16 @@ def test_publish_feed_end_to_end(tmp_path):
     assert {t.id: (t.version, t.min_core) for t in feed.tools.values()} == {"mixer": ("0.2.3", "0.3.0"),
                                                                             "video_stream": ("0.2.0", "0.3.0")}
     names = {f.name for f in (tmp_path / "feed/v1" / DEV_CHANNEL).iterdir()}
-    assert {n for n in names if n[0] != "Y"} == {"video_stream-0.2.0.zip", *(f"mixer-0.2.{n}.zip" for n in (1, 2, 3))}
+    assert {n for n in names if n[0] != "Y"} == {"video_stream-0.2.0.zip", *(f"mixer-0.2.{n}.zip" for n in range(4))}
     for t in feed.tools.values():
         data = (tmp_path / "feed/v1" / DEV_CHANNEL / t.package.url.rsplit("/", 1)[1]).read_bytes()
         assert t.package.url.startswith(publish_feed.PAGES) and hashlib.sha256(data).hexdigest() == t.package.sha256
+
+    # 選べる過去の版。次の版が出た日を残し、zip も選べる間は残す
+    assert [d["version"] for d in made["past"]["mixer"]] == ["0.2.2", "0.2.1", "0.2.0"]
+    assert set(made["ended"]["core"]) == {"0.3.0", "0.3.1", "0.3.2", "0.3.3"} and made["ended"]["core"]["0.3.0"].startswith("20")
+    assert made["core"]["released_at"] and "core" in made["past"]
+    assert {d["code"]["url"].rsplit("/", 1)[1] for d in made["past"]["core"]} <= names
 
     # 日付だけを新しくする
     old = {f.stem: publish_feed.verify(f.read_bytes(), keys) for f in (tmp_path / "feed/v1").glob("*.json")}
@@ -576,7 +583,7 @@ def test_publish_feed_end_to_end(tmp_path):
 
     # 中身のハッシュは、配った版をすべて残す。zip を消した後も、古い版のままの人のツールを起動できるように
     made = run(DEV_CHANNEL)
-    assert set(made["hashes"]["mixer"]) == {f"0.2.{n}" for n in range(4)} and "mixer-0.2.0.zip" not in names
+    assert set(made["hashes"]["mixer"]) == {f"0.2.{n}" for n in range(4)}
     assert made["hashes"]["a"] == {"0.1.0": made["hashes"]["a"]["0.1.0"]}         # 本体に入っているもの
     assert set(run("stable")["hashes"]["mixer"]) == {"0.1.1"} and "recenter_guard" in run("stable")["hashes"]
     forgot = {**made, "hashes": {k: v for k, v in made["hashes"].items() if k != "mixer"}}
@@ -593,3 +600,174 @@ def test_publish_feed_end_to_end(tmp_path):
     (tmp_path / "reason.json").write_text(json.dumps(_texts("danger")))
     assert all(f["custom_stop"] == {"reason": _texts("danger")} for f in run(None, custom_stop=tmp_path / "reason.json"))
     assert run("preview")["custom_stop"] and not any("custom_stop" in f for f in run(None, custom_resume=True))
+
+    # 使用停止の指定と、配布の終了。安定版を変えると、先行版も一緒に作り直す
+    reason = tmp_path / "reason.json"
+    for bad in (dict(block=["mixer=0.1.0"]), dict(block=["mixer"], reason=reason), dict(retire=["mixer"]), dict(retire=["nope"], reason=reason)):
+        with pytest.raises(publish_feed.PublishError):
+            run("stable", **bad)
+    row = {"id": "mixer", "min": "0.0.1", "max": "0.1.0", "reason": _texts("danger")}
+    assert all(row in f["blocked"] for f in run(None, block=["mixer=0.0.1-0.1.0"], reason=reason))
+    assert not any(b["id"] == "mixer" for f in run(None, unblock=["mixer"]) for b in f["blocked"])
+    serial = json.loads(base64.b64decode(json.loads((tmp_path / "feed/v1/preview.json").read_bytes())["payload"]))["serial"]
+    made = run("stable", retire=["mixer"], reason=reason)
+    assert made["tools"] == [] and made["retired"]["mixer"]["reason"] == _texts("danger") and "mixer" in made["hashes"]
+    preview = publish_feed.verify((tmp_path / "feed/v1/preview.json").read_bytes(), keys)
+    assert preview["serial"] == serial + 1 and "mixer" not in preview["steady"] and "mixer" in {t["id"] for t in preview["tools"]}
+    assert run("stable")["retired"].keys() == {"mixer"} and run("stable", tool=["mixer=0.1.1"])["retired"] == {}
+
+
+def _fake(version, **kw):
+    return {"id": "mixer", "version": version, "min_core": "0.1.0", "url": f"https://example.com/mixer-{version}.zip",
+            "size": 1, "sha256": "0" * 64, **kw}
+
+
+def _feed(when, core="0.3.0", mixer="0.1.0", **kw):
+    url = {"url": f"https://example.com/c-{core}.zip", "size": 1, "sha256": "0" * 64}
+    return {"published_at": when, "core": {"version": core, "base": "B1", "code": url}, "tools": [_fake(mixer)], "hashes": {}, **kw}
+
+
+def test_history_keeps_selectable_versions_and_every_date():
+    a = _feed("2027-01-01T00:00:00Z")
+    publish_feed.history(a, None)
+    b = _feed("2027-02-01T00:00:00Z", "0.3.1", "0.2.0", hashes={"mixer": {"0.0.9": "x", "0.1.0": "x", "0.2.0": "x"}})
+    publish_feed.history(b, a)
+    assert [d["version"] for d in b["past"]["core"]] == ["0.3.0"] and b["core"]["released_at"] == "2027-02-01T00:00:00Z"
+    assert b["ended"]["mixer"] == {"0.1.0": "2027-02-01T00:00:00Z", "0.0.9": "2027-02-01T00:00:00Z"}
+    c = _feed("2027-09-01T00:00:00Z", "0.3.1", "0.3.0")
+    publish_feed.history(c, b)
+    assert "core" not in c["past"] and c["ended"]["core"] == b["ended"]["core"]           # 選べなくなっても、日付は残る
+    assert c["core"]["released_at"] == b["core"]["released_at"]
+    assert [d["version"] for d in c["past"]["mixer"]] == ["0.2.0"]
+    old = _feed("2027-01-01T00:00:00Z", "0.2.6", releases=[{"version": "0.2.5", "released_at": "2026-12-01T00:00:00Z"},
+                                                           {"version": "0.2.6", "released_at": "2026-12-20T00:00:00Z"}])
+    d = _feed("2027-01-02T00:00:00Z", "0.2.7")
+    publish_feed.history(d, old)                             # この仕組みより前の本体は選べないが、期限は数える
+    assert d["ended"]["core"] == {"0.2.5": "2026-12-20T00:00:00Z", "0.2.6": "2027-01-02T00:00:00Z"} and "core" not in d["past"]
+
+
+def test_preview_follows_the_stable_dates():
+    stable = _feed("2027-01-01T00:00:00Z")
+    publish_feed.history(stable, None)
+    before = _feed("2027-01-01T00:00:00Z")
+    publish_feed.history(before, None, stable)
+    preview = _feed("2027-02-01T00:00:00Z", "0.4.0")
+    publish_feed.history(preview, before, stable)
+    assert preview["steady"]["core"] == "0.3.0" and "core" not in preview["ended"]
+    assert [d["version"] for d in preview["past"]["core"]] == ["0.3.0"]
+    newer = _feed("2027-05-01T00:00:00Z", "0.4.0")
+    publish_feed.history(newer, stable)
+    after = {**preview, "published_at": "2027-05-01T00:00:00Z"}
+    publish_feed.history(after, preview, newer)
+    assert after["steady"]["core"] == "0.4.0" and after["ended"]["core"] == {"0.3.0": "2027-05-01T00:00:00Z"}
+
+
+@pytest.fixture
+def roaming(tmp_path, monkeypatch):
+    """設定と控えの置き場所を、一時フォルダにする。"""
+    home = tmp_path / "roaming"
+    home.mkdir()
+    monkeypatch.setattr(paths, "ROAMING", home)
+    monkeypatch.setattr(paths, "STATE_FILE", home / "state.json")
+    monkeypatch.setattr(paths, "BACKUP_DIR", home / "backup")
+    monkeypatch.setattr(paths, "data_dir", lambda pid: home / "plugin_data" / pid)
+    return home
+
+
+def _past_core(version="0.2.7", current="0.3.0", when="2027-01-01T00:00:00Z"):
+    return read_feed(feed_dict(current, past={"core": [{"version": version, "base": "B1", "code": feed_dict()["core"]["code"],
+                                                        "installer": feed_dict()["core"]["installer"]}]},
+                               ended={"core": {version: when}}), "stable")
+
+
+def test_choosing_an_old_core_pins_it_and_restores_its_settings(tmp_path, monkeypatch, roaming):
+    u, calls = updater(tmp_path, version="0.3.0"), []
+    monkeypatch.setattr(u, "_spawn", calls.append)
+    u.note_start()
+    saved = paths.BACKUP_DIR / "0.2.7-20260101-000000"
+    saved.mkdir(parents=True)
+    (saved / "state.json").write_text('{"theme": "old", "news": ["a"], "update": {"channel": "stable"}}')
+    now = {"theme": "new", "news": ["a", "b"], "update": {"channel": "preview"}}
+    paths.STATE_FILE.write_text(json.dumps(now))
+    plan = u.plan_switch(_past_core().past["core"][0])
+    u.finish_core(plan, pin=True, settings=u.core_settings("0.2.7"))
+    assert json.loads(paths.STATE_FILE.read_text()) == {**now, "theme": "old"} and len(calls) == 1   # 系統と既読は今のもの
+    back = updater(tmp_path, version="0.2.7")
+    assert back.note_start() == {"switched_from": "0.3.0"} and back.pins == {"core": "0.2.7"}
+    assert not back.plan_core(_past_core()).automatic
+
+    monkeypatch.setattr(u, "_spawn", calls.append)          # 替わらなかったときは、設定も固定も元に戻る
+    paths.STATE_FILE.write_text(json.dumps(now))
+    u.status = {"last_run": "0.3.0"}
+    monkeypatch.setattr(u, "version", "0.3.1")              # 控えの名前は秒までなので、重ならないようにする
+    u.finish_core(plan, pin=True, settings=saved / "state.json")
+    monkeypatch.setattr(u, "version", "0.3.2")
+    same = updater(tmp_path, version="0.3.1")
+    found = same.note_start()
+    assert found["failed"] == "0.2.7" and found["state_reverted"] and not same.pins
+    assert json.loads(paths.STATE_FILE.read_text()) == now
+
+    u.status = {"last_run": "0.3.0"}
+    monkeypatch.setattr(u, "_spawn", lambda argv: (_ for _ in ()).throw(OSError("x")))
+    with pytest.raises(UpdateError):
+        u.finish_core(plan, pin=True, settings=saved / "state.json")
+    assert not u.pins and "attempted" not in u.status and json.loads(paths.STATE_FILE.read_text()) == now
+
+
+def test_pins_end_with_the_limit_a_block_or_a_manual_change(tmp_path, monkeypatch):
+    u = updater(tmp_path, version="0.2.7")
+    feed = _past_core()
+    t0 = feed.ended["core"]["0.2.7"]
+    u.set_pin("core", "0.2.7")
+    u.set_pin("mixer", "0.1.0")
+    monkeypatch.setattr(u, "now", lambda: t0 + 179 * 86400)
+    assert u.check_pins(feed) == [] and u.pins == {"core": "0.2.7"}          # 入っていないツールの固定は、黙って外す
+    assert [(t, v, e.left) for t, v, e in u.old_pins(feed)] == [("core", "0.2.7", 1)] and u.old_pins(None)
+    monkeypatch.setattr(u, "now", lambda: t0 + 180 * 86400)
+    assert u.check_pins(feed) == ["core"] and not u.pins and u.plan_core(feed).automatic
+    u.set_pin("core", "0.2.7")
+    blocked = read_feed(feed_dict(blocked=[{"id": "core", "min": "0.2.0", "max": "0.2.9"}]), "stable")
+    assert u.check_pins(blocked) == ["core"]
+
+
+def test_tool_settings_come_back_with_the_old_version(tmp_path, server, monkeypatch, roaming):
+    u, data = updater(tmp_path, server), paths.data_dir("heart_rate")
+
+    def put(version, **kw):
+        feed = _tool_feed(server, _plugin_zip(version=version, body=version), version)
+        t = feed.tools["heart_rate"]
+        u.install_tool(t, u.fetch_tool(t), **kw)
+    put("0.2.0")
+    data.mkdir(parents=True)
+    (data / "c.json").write_text("for 0.2.0")
+    put("0.3.0")
+    (data / "c.json").write_text("for 0.3.0")
+    u.set_pin("heart_rate", "0.3.0")
+    assert u.plan_tools(_tool_feed(server, _plugin_zip(version="0.4.0"), "0.4.0")) == []       # 固定中は上げない
+    place = bundled.place
+    monkeypatch.setattr(bundled, "place", lambda *a, **kw: (_ for _ in ()).throw(OSError("in use")))
+    with pytest.raises(UpdateError):
+        put("0.2.0", settings=u.tool_settings("heart_rate", "0.2.0"))
+    assert (data / "c.json").read_text() == "for 0.3.0" and u.installed_version("heart_rate") == "0.3.0"
+    monkeypatch.setattr(bundled, "place", place)
+    put("0.2.0", settings=u.tool_settings("heart_rate", "0.2.0"))
+    assert (data / "c.json").read_text() == "for 0.2.0" and u.installed_version("heart_rate") == "0.2.0"
+    assert (u.tool_settings("heart_rate", "0.3.0") / "c.json").read_text() == "for 0.3.0"
+    assert sorted(p.name for p in data.parent.iterdir()) == ["heart_rate"]                     # 途中のものが残らない
+    feed = read_feed(feed_dict(tools=[tool(version="0.3.0")], ended={"heart_rate": {"0.2.0": "2020-01-01T00:00:00Z"}}), "stable")
+    u.prune_tool_backups(feed)
+    assert u.tool_settings("heart_rate", "0.2.0") is None and u.tool_settings("heart_rate", "0.3.0")
+
+
+def test_kept_tools_use_the_other_channel(tmp_path, server):
+    key = Ed25519PrivateKey.generate()
+    u = updater(tmp_path, server, keys={"k1": public(key)})
+    server.files["/stable.json"] = envelope(feed_dict(), key)
+    server.files["/preview.json"] = envelope({**feed_dict(tools=[tool()]), "channel": "preview"}, key)
+    assert u.fetch_feed().kept == {}
+    folder = u.plugins_dir / "heart_rate"
+    folder.mkdir(parents=True)
+    (folder / "plugin.toml").write_text('[plugin]\nid = "heart_rate"\nname = "x"\nversion = "0.1.0"\n')
+    assert u.fetch_feed().kept == {"heart_rate": "preview"}
+    server.files.clear()
+    assert u.cached_feed().tools["heart_rate"].version == "0.2.0"

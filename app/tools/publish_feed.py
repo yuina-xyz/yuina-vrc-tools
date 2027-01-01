@@ -28,6 +28,14 @@
 カスタムツールをすべて止める(安全のための最後の手段)。全員に届くよう refresh で行う。解除は --custom-resume:
     python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ... --custom-stop reason.json
 
+重大な不具合のある版を使わせない(使用停止)。解除は --unblock。本体は core、両端を含む:
+    python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ... --block mixer=0.2.0-0.2.3 --reason reason.json
+
+ツールの配布を終える。180日は使え、その間に理由が出る:
+    python src\\app\\tools\\publish_feed.py make stable --site ... --key-file ... --retire heart_rate --reason reason.json
+
+過去の版と期限の日付(past・ended)は、前の更新情報から自動で作る。安定版を変えたら、先行版の更新情報も一緒に作り直す。
+
 変更点の文は、zip に入っている更新履歴(changes.json)から、その版のものを取る。--blocked は、その項目を丸ごと置き換える JSON の配列。
 お知らせは --news で足す(JSON の配列。id が同じものは置き換える)。取り下げは --remove-news。全員へ知らせるときは refresh で行う:
     python src\\app\\tools\\publish_feed.py refresh --site ... --key-file ... --news news.json
@@ -57,8 +65,8 @@ import key_store  # noqa: E402
 
 from core import bundled, changes, guard  # noqa: E402
 from core.manifest import SUPPORTED_API, is_custom  # noqa: E402
-from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, NEWS_ID, NEWS_MAX, STOP_DAYS_MIN,  # noqa: E402
-                               FeedError, newer, parse_version, read_feed, verify)
+from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, NEWS_ID, NEWS_MAX, OLD_DAYS, PIN_SINCE,  # noqa: E402
+                               STOP_DAYS_MIN, FeedError, newer, parse_time, parse_version, read_feed, verify)
 
 RELEASES = "https://github.com/yuina-xyz/yuina-vrc-tools/releases/download"
 KEYS_FILE = APP / "core" / "data" / "update_keys.json"
@@ -69,7 +77,7 @@ BUNDLED = "plugins_bundled/"
 LEGACY = "dev"                       # 0.1.1 で開発者版を選んだ人だけが読む。安定版の写しにする
 ALL = (*CHANNELS, LEGACY)
 PAGES = "https://yuina-xyz.github.io/yuina-vrc-tools"
-DEV_ZIPS_KEEP = 3                    # 取りに行く途中の人がいるので、前の版の zip も少し残す
+DEV_ZIPS_KEEP = 3                    # 取りに行く途中の人がいるので、更新情報に無くなった版の zip も少し残す
 RELEASES_MAX = 50
 STOP_DAYS_MAX = 730
 
@@ -146,14 +154,22 @@ def local_zip(folder: Path, tool: dict) -> Path:
     return folder / DEV_CHANNEL / tool["url"].rsplit("/", 1)[1]
 
 
-def old_zips(names: list[str]) -> list[str]:
-    """消してよい zip。本体とツールごとに、新しい順に DEV_ZIPS_KEEP 個を残す。"""
+def linked_zips(feed: dict) -> set[str]:
+    """更新情報が指している zip の名前。今の版と、選べる過去の版。"""
+    rows = [feed["core"]["code"], *feed.get("tools", [])]
+    rows += [d["code"] if target == "core" else d for target, past in feed.get("past", {}).items() for d in past]
+    return {d["url"].rsplit("/", 1)[1] for d in rows}
+
+
+def old_zips(names: list[str], linked=frozenset()) -> list[str]:
+    """消してよい zip。更新情報が指しているものと、本体とツールごとに新しい順に DEV_ZIPS_KEEP 個を残す。"""
     groups: dict[str, list] = {}
     for n in names:
         target, _, version = n.removesuffix(".zip").rpartition("-")
         if (v := parse_version(version)) is not None:
             groups.setdefault(target, []).append((v, n))
-    return [n for rows in groups.values() for _, n in sorted(rows, reverse=True)[DEV_ZIPS_KEEP:]]
+    return [n for rows in groups.values() for _, n in sorted(rows, reverse=True)[DEV_ZIPS_KEEP:]
+            if n not in linked]
 
 
 def tool_url(channel: str, pid: str, version: str) -> str:
@@ -247,6 +263,61 @@ def bundle_problems(code: bytes, tools: list[dict], read) -> list[str]:
     return out
 
 
+# ---- 古い版(06_update_feed.md §2.2) --------------------------------------------
+def _entries(feed: dict | None) -> dict[str, dict]:
+    """今の版の {対象: 項目}。対象は core かツールの id。"""
+    return {"core": feed["core"], **{t["id"]: t for t in feed.get("tools", [])}} if feed else {}
+
+
+def _seed_ended(feed: dict) -> dict:
+    """この仕組みより前に出した開発版の本体は、releases の日付から数える。"""
+    rows = feed.get("releases", [])
+    return {"core": {a["version"]: b["released_at"] for a, b in zip(rows, rows[1:], strict=False)}} if rows else {}
+
+
+def history(new: dict, old: dict | None, stable: dict | None = None) -> None:
+    """new に past・ended・steady・retired を書く。old は同じ系統の前の中身、stable は先行版を作るときの安定版の中身。"""
+    when, now, was = new["published_at"], _entries(new), _entries(old)
+    past = {t: list(rows) for t, rows in (old or {}).get("past", {}).items()}
+    ended = {t: dict(rows) for t, rows in ((old or {}).get("ended") or (_seed_ended(old) if old else {})).items()}
+    for target, entry in now.items():
+        before = was.get(target)
+        if before is None or before["version"] != entry["version"]:
+            entry = {**entry, "released_at": when}
+        elif "released_at" in before:
+            entry = {**entry, "released_at": before["released_at"]}
+        now[target] = entry
+        if before is not None and before["version"] != entry["version"]:
+            past.setdefault(target, []).append(before)
+            ended.setdefault(target, {}).setdefault(before["version"], when)
+        for v in new.get("hashes", {}).get(target, {}):  # 日付の分からない古い版は、この仕組みで初めて出した日から数える
+            if newer(entry["version"], v):
+                ended.setdefault(target, {}).setdefault(v, when)
+    new["core"], new["tools"] = now["core"], [now[t["id"]] for t in new["tools"]]
+    steady = {}
+    for target, entry in _entries(stable).items():       # 先行版では、安定版の日付で数える
+        if target not in now:
+            continue
+        steady[target] = entry["version"]
+        known = {d["version"] for d in past.get(target, [])} | {now[target]["version"]}
+        past.setdefault(target, []).extend(d for d in (entry, *stable.get("past", {}).get(target, [])) if d["version"] not in known)
+        dates = ended.setdefault(target, {})
+        dates.update(stable.get("ended", {}).get(target, {}))
+        dates.pop(entry["version"], None)
+    limit = parse_time(when) - new.get("old_days", OLD_DAYS) * 86400
+
+    def selectable(target, d):
+        since = ended.get(target, {}).get(d["version"])
+        return (newer(now[target]["version"], d["version"]) and (since is None or parse_time(since) > limit)
+                and not (target == "core" and newer(PIN_SINCE, d["version"])))
+    past = {t: sorted((d for d in rows if selectable(t, d)), key=lambda d: parse_version(d["version"]), reverse=True)
+            for t, rows in past.items() if t in now}
+    new["past"] = {t: rows for t, rows in sorted(past.items()) if rows}
+    new["ended"] = {t: dates for t, dates in sorted(ended.items()) if dates}
+    new["steady"] = steady
+    new["retired"] = {t: d for t, d in new.get("retired", {}).items() if t not in now}
+
+
 # ---- 確かめる(06_update_feed.md §4) ------------------------------------------
 def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -> list[str]:
     """公開してはいけない理由。old は同じ系統のいまの中身、others はほかの系統の中身。"""
@@ -265,6 +336,9 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
     for pid, kept in (old or {}).get("hashes", {}).items():
         out += [f"{pid} {v} のハッシュが消えている。その版のままの人が起動できなくなる" for v, known in kept.items()
                 if not set(known) <= set(hashes.get(pid, {}).get(v, []))]
+    if channel != LEGACY:
+        out += [f"{pid} を配るのをやめるなら、--retire で理由を付ける。黙って消すと、更新も期限も届かなくなる"
+                for pid in (versions(old) if old else {}) if pid not in now and pid not in new.get("retired", {})]
     out += [f"{k} の版 {v!r} が数字3つではない" for k, v in now.items() if parse_version(v) is None]
     for k, v in (versions(old) if old else {}).items():
         if k in now and newer(v, now[k]):
@@ -298,6 +372,7 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
             out.append("dev のフィードは安定版と同じ中身にする(開発中の版は公開側で配らない)。--from stable で作る")
     texts = [("core.notes", new["core"].get("notes"))]
     texts += [(f"{t['id']}.{k}", t.get(k)) for t in new.get("tools", []) for k in ("name", "summary", "notes")]
+    texts += [(f"retired {pid}", d.get("reason")) for pid, d in new.get("retired", {}).items()]
     texts += [(f"blocked {b.get('id')}", b.get("reason")) for b in new.get("blocked", [])]
     if (stop := new.get("custom_stop")) is not None:
         texts.append(("custom_stop", stop.get("reason")))
@@ -418,7 +493,9 @@ def _signed(new: dict, a, keys: dict, private_key) -> bytes:
     read = read_feed(verify(raw, keys), new["channel"], new["serial"])   # 本体と同じ読み方で確かめる
     if (len(read.tools) != len(new["tools"]) or len(read.blocked) != len(new["blocked"])
             or len(read.news) != len(new.get("news", []))
-            or len(read.releases) != len(new.get("releases", []))
+            or {t: len(rows) for t, rows in read.past.items()} != {t: len(rows) for t, rows in new.get("past", {}).items()}
+            or {t: set(d) for t, d in read.ended.items()} != {t: set(d) for t, d in new.get("ended", {}).items()}
+            or read.steady != new.get("steady", {}) or set(read.retired) != set(new.get("retired", {}))
             or read.hashes != {p: {v: frozenset(h) for v, h in vs.items()} for p, vs in new.get("hashes", {}).items()}
             or (read.custom_stop is None) != (new.get("custom_stop") is None)):
         raise PublishError("本体が読み飛ばす項目がある(ツールの api_version や使用停止の書き方を確かめる)")
@@ -441,6 +518,30 @@ def _news(new: dict, a) -> None:
     new["news"] = sorted(rows + kept, key=lambda n: str(n.get("date")), reverse=True)[:NEWS_MAX]
 
 
+def _block(new: dict, a) -> None:
+    """使用停止を足す・外す(16_updater.md §5)。"""
+    reason = _json(a.reason) if a.reason else None
+    rows = [b for b in new["blocked"] if b.get("id") not in a.unblock]
+    for spec in a.block:
+        target, _, span = spec.partition("=")
+        lo, _, hi = span.partition("-")
+        if reason is None:
+            raise PublishError("--block には、--reason で理由を付ける")
+        rows = [b for b in rows if (b["id"], b["min"], b["max"]) != (target, lo, hi or lo)]
+        rows.append({"id": target, "min": lo, "max": hi or lo, "reason": reason})
+    new["blocked"] = rows
+
+
+def _with_stable(new: dict, old: dict, a, keys: dict, private_key, current: dict) -> bytes:
+    """安定版を変えたときに、一緒に作り直す先行版。「安定版で今も最新の版」が変わるため。"""
+    preview = {**old, "serial": old["serial"] + 1, "published_at": new["published_at"]}
+    history(preview, old, new)
+    found = problems(preview, old, {**{c: d for c, d in current.items() if c != "preview"}, "stable": new}, distribution())
+    if found:
+        raise PublishError("先行版を公開できない:\n  - " + "\n  - ".join(found))
+    return _signed(preview, a, keys, private_key)
+
+
 def _check_removed(a, feeds) -> None:
     if unknown := set(a.remove_news) - {n.get("id") for f in feeds if f for n in f.get("news", [])}:
         raise PublishError(f"取り下げるお知らせが無い: {', '.join(sorted(unknown))}")
@@ -454,9 +555,12 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     new = {"format": FORMAT, "channel": a.channel, "serial": (old["serial"] if old else 0) + 1,
            "published_at": _now(),
            "core": old["core"] if old else None, "blocked": old.get("blocked", []) if old else [],
-           "tools": list(old.get("tools", [])) if old else [], "news": old.get("news", []) if old else []}
+           "tools": list(old.get("tools", [])) if old else [], "news": old.get("news", []) if old else [],
+           "retired": dict(old.get("retired", {})) if old else {}}
     if days := _days(a) or (old or {}).get("expiry"):
         new["expiry"] = days
+    if old and "old_days" in old:
+        new["old_days"] = old["old_days"]
     if old and "custom_stop" in old:
         new["custom_stop"] = old["custom_stop"]
     _custom_stop(new, a)
@@ -484,6 +588,7 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     if new["core"] is None:
         raise PublishError("最初の1回は --core・--from・--zip のどれかで本体の版を指定する")
     if a.channel == DEV_CHANNEL:                         # 新しい版を入れない日数を、本体が数えるため(16_updater.md §5.1)
+        # 0.2.6 以前の本体が読む。今の本体は ended を使う
         releases = list(old.get("releases", [])) if old else []
         if not old or newer(new["core"]["version"], old["core"]["version"]):
             releases.append({"version": new["core"]["version"], "released_at": new["published_at"]})
@@ -503,11 +608,16 @@ def make(a, keys: dict, private_key, get=download) -> dict:
             continue                                     # 変わっていないものは、出したときのまま残す
         made[entry["id"]] = content
         new["tools"] = [t for t in new["tools"] if t["id"] != entry["id"]] + [entry]
-    new["tools"] = sorted((t for t in new["tools"] if t["id"] not in a.remove_tool), key=lambda t: t["id"])
+    for pid in a.retire:
+        if pid not in {t["id"] for t in new["tools"]} or not a.reason:
+            raise PublishError(f"{pid} は配っていないか、--reason の理由が無い")
+        new["retired"][pid] = {"ended_at": new["published_at"], "reason": _json(a.reason)}
+    new["tools"] = sorted((t for t in new["tools"] if t["id"] not in a.retire), key=lambda t: t["id"])
     _check_removed(a, [old])
     _news(new, a)
     if a.blocked:
         new["blocked"] = _json(a.blocked)
+    _block(new, a)
     new["hashes"] = {pid: {v: list(known) for v, known in versions.items()}
                      for pid, versions in (old or {}).get("hashes", {}).items()}
     zips = [z for z in (code, *made.values()) if z is not None]
@@ -523,6 +633,10 @@ def make(a, keys: dict, private_key, get=download) -> dict:
                                            for v, known in vs.items() for h in known))
     for z in zips:
         add_hashes(new["hashes"], rows_in(z))
+    if a.channel == LEGACY:                              # 安定版の写し。この仕組みを知らない本体だけが読む
+        del new["retired"]
+    else:
+        history(new, old, current.get("stable") if a.channel == "preview" else None)
     found = [f"zip に、配置すると残らないものが入っている: {n}" for z in (code, *made.values()) if z for n in dropped_files(z)]
     found += problems(new, old, {c: d for c, d in current.items() if c != a.channel}, dist)
     if code is not None:
@@ -531,6 +645,8 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     if found:
         raise PublishError("公開できない:\n  - " + "\n  - ".join(found))
     raw = _signed(new, a, keys, private_key)
+    preview = (_with_stable(new, current["preview"], a, keys, private_key, current)
+               if a.channel == "stable" and "preview" in current else None)
     folder.mkdir(parents=True, exist_ok=True)
     if dev:
         near = folder / DEV_CHANNEL
@@ -540,26 +656,35 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         for t in new["tools"]:
             if t["id"] in made:
                 local_zip(folder, t).write_bytes(made[t["id"]])
-        for f in old_zips([f.name for f in near.glob("*.zip")]):
+        for f in old_zips([f.name for f in near.glob("*.zip")], linked_zips(new)):
             (near / f).unlink()
     (folder / f"{a.channel}.json").write_bytes(raw)
+    if preview is not None:
+        (folder / "preview.json").write_bytes(preview)
+        print("安定版に合わせて、先行版の更新情報も作り直した。一緒に公開する。")
     if old and a.channel == DEV_CHANNEL and old["core"]["base"] != new["core"]["base"]:
-        print("注意: 土台が変わった。自動では届かないので、14日のうちに全員へ新しいインストーラーを渡す。")
+        print(f"注意: 土台が変わった。自動では届かないので、全員へ新しいインストーラーを渡す。期限は {OLD_DAYS}日(0.2.6 以前の本体の人は14日)。")
     return new
 
 
 def refresh(a, keys: dict, private_key) -> list[dict]:
     """すべての系統を、日付と serial だけ新しくして署名し直す。1つでも問題があれば何も書かない。"""
-    folder, days, out = Path(a.site) / "feed" / "v1", _days(a), []
+    folder, days, made = Path(a.site) / "feed" / "v1", _days(a), {}
     current = _current(folder, keys)
     if not current:
         raise PublishError(f"{folder} にフィードが無い")
     _check_removed(a, current.values())
-    for channel, old in current.items():
+    for channel, old in sorted(current.items(), key=lambda x: x[0] != "stable"):      # 先行版は、新しい安定版に合わせる
         new = {**old, "serial": old["serial"] + 1, "published_at": _now(), **({"expiry": days} if days else {})}
         _custom_stop(new, a)
         _news(new, a)
-        found = problems(new, old, {c: d for c, d in current.items() if c != channel}, distribution())
+        _block(new, a)
+        if channel != LEGACY:
+            history(new, old, made.get("stable") if channel == "preview" else None)
+        made[channel] = new
+    out = []
+    for channel, new in made.items():
+        found = problems(new, current[channel], {c: d for c, d in made.items() if c != channel}, distribution())
         if found:
             raise PublishError(f"{channel} を公開できない:\n  - " + "\n  - ".join(found))
         out.append((folder / f"{channel}.json", _signed(new, a, keys, private_key), new))
@@ -591,6 +716,9 @@ def main() -> int:
         p.add_argument("--stop-days", type=int, help="期限の停止までの日数")
         p.add_argument("--news", metavar="お知らせ.json", help="足すお知らせの配列。id が同じものは置き換える")
         p.add_argument("--remove-news", action="append", default=[], metavar="ID", help="お知らせを取り下げる")
+        p.add_argument("--block", action="append", default=[], metavar="対象=最小-最大", help="使用停止。対象は core かツールの id")
+        p.add_argument("--unblock", action="append", default=[], metavar="対象")
+        p.add_argument("--reason", metavar="理由.json", help="--block・--retire の理由。言語ごとの表")
         x = p.add_mutually_exclusive_group()
         x.add_argument("--custom-stop", metavar="理由.json", help="カスタムツールをすべて止める。理由は言語ごとの表")
         x.add_argument("--custom-resume", action="store_true", help="カスタムツールを、また使えるようにする")
@@ -600,7 +728,7 @@ def main() -> int:
     m.add_argument("--core")
     m.add_argument("--tool", action="append", default=[], metavar="ID=版")
     m.add_argument("--tool-zip", action="append", default=[], metavar="ファイル", help=f"{DEV_CHANNEL} に載せるツールの zip")
-    m.add_argument("--remove-tool", action="append", default=[], metavar="ID")
+    m.add_argument("--retire", action="append", default=[], metavar="ID", help="ツールの配布を終える")
     m.add_argument("--blocked")
     a = ap.parse_args()
     try:

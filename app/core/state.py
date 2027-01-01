@@ -116,7 +116,7 @@ class StateStore:
         self.data = _normalise(_migrate(raw))
 
     def _restore_backup(self, version: int) -> bool:
-        """前の版へ戻したとき、読める中で最も新しい控えを使う(16_updater.md §6.1)。元のファイルは退避する。"""
+        """前の版へ戻したとき、読める中で最も新しい控えを使う(16_updater.md §6.2)。元のファイルは退避する。"""
         from . import paths
         for folder in paths.backups():
             try:

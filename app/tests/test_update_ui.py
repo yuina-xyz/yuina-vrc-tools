@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 from PySide6.QtCore import QObject, Signal  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QLabel  # noqa: E402
-from test_update_rules import envelope, feed_dict, public  # noqa: E402
+from test_update_rules import envelope, feed_dict, public, tool  # noqa: E402
 from test_updater import _code_zip, _core_feed, _plugin_zip, _tool_feed, pkg, server, updater  # noqa: E402, F401
 
 from core import paths  # noqa: E402
@@ -150,15 +150,16 @@ def test_expired_app_updates_first(prepared, monkeypatch):
     assert stage(prepared).exit and len(prepared.finished) == 1
 
 
-def test_dev_app_asks_for_an_installer_and_stops_after_two_weeks(prepared, server, monkeypatch, app):  # noqa: F811
+def test_dev_app_asks_for_an_installer_and_stops_after_180_days(prepared, server, monkeypatch, app):  # noqa: F811
     prepared.channel = DEV_CHANNEL
     key = Ed25519PrivateKey.generate()
     prepared.keys = {"k1": public(key)}
-    data = feed_dict(base="B2", published_at="2027-01-01T00:00:00Z", channel=DEV_CHANNEL,
-                     releases=[{"version": "0.3.0", "released_at": "2027-01-01T00:00:00Z"}])
+    data = feed_dict(base="B2", channel=DEV_CHANNEL, ended={"core": {"0.2.0": "2027-01-01T00:00:00Z"}},
+                     published_at="2027-06-01T00:00:00Z")
     del data["core"]["installer"]
     server.files[f"/{DEV_CHANNEL}.json"] = envelope(data, key)
-    _days_ago(prepared, 13)
+    t0 = parse_time("2027-01-01T00:00:00Z")
+    monkeypatch.setattr(prepared, "now", lambda: t0 + 179 * DAY)
     out = stage(prepared)
     assert not out.exit and not prepared.finished
     model = Model()
@@ -167,9 +168,42 @@ def test_dev_app_asks_for_an_installer_and_stops_after_two_weeks(prepared, serve
     s.start()                                               # 自分では入れ替えられない
     assert s.busy is None and s.has_offer and s.offer_size() == 0
     assert [n.id for n in s.notices()] == ["update.behind"] and s.expiry.left == 1
-    _days_ago(prepared, 14)
+    monkeypatch.setattr(prepared, "now", lambda: t0 + 180 * DAY)
     monkeypatch.setattr(update_window.BlockedWindow, "exec", lambda self: QDialog.Rejected)
     assert stage(prepared).exit
+
+
+def test_consent_is_asked_on_every_start_while_pinned(prepared, server, monkeypatch):  # noqa: F811
+    asked, errors = [], []
+
+    def answer(*values):
+        left = list(values)
+        monkeypatch.setattr(update_window.ConsentWindow, "exec", lambda self: (asked.append(1), left.pop(0))[1])
+    monkeypatch.setattr(update_window.ConsentWindow, "show_error", lambda self, text: errors.append(text))
+    prepared.set_pin("core", "0.2.0")
+    for _ in range(2):
+        answer(QDialog.Accepted)
+        assert not stage(prepared).exit
+    assert len(asked) == 2 and prepared.pins == {"core": "0.2.0"} and not prepared.finished
+    answer(QDialog.Rejected)
+    assert stage(prepared).exit and prepared.pins and not prepared.finished
+    answer(update_window.LATEST)
+    assert stage(prepared).exit and not prepared.pins and len(prepared.finished) == 1
+    prepared.set_pin("core", "0.2.0")
+    feed = server.files.pop("/stable.json")                 # つながらない。固定は外さず、窓に理由を出す
+    answer(update_window.LATEST, QDialog.Accepted)
+    assert not stage(prepared).exit and errors and prepared.pins
+    server.files["/stable.json"] = feed
+    prepared.set_pin("core", None)
+    answer()                                                # 固定していなければ聞かない
+    assert stage(prepared).exit
+
+
+def test_expired_pin_is_updated_instead_of_asking(prepared, monkeypatch):
+    prepared.publish(ended={"core": {"0.2.0": "2020-01-01T00:00:00Z"}})
+    prepared.set_pin("core", "0.2.0")
+    monkeypatch.setattr(update_window.ConsentWindow, "exec", lambda self: pytest.fail("聞かずに上げる"))
+    assert stage(prepared).exit and len(prepared.finished) == 1 and prepared.status["notice"] == "update.pin_ended"
 
 
 class Model(QObject):
@@ -230,7 +264,7 @@ def test_small_and_tool_updates_are_downloaded_in_the_background(prepared, app, 
 
 
 def test_held_version_is_not_downloaded_in_the_background(prepared, app, server):  # noqa: F811
-    prepared.status["hold"] = "0.3.0"                       # 前の版へ戻した直後
+    prepared.set_pin("core", "0.2.0")
     s = update_service.UpdateService(prepared, Model(), AppLog(None), enabled=True, can_apply=True,
                                      startup=update_window.Startup(feed=_core_feed(server, _code_zip()), fetched=True))
     spin(app, lambda: s.plan.kind == "small")
@@ -302,3 +336,35 @@ def test_unread_news_comes_first_and_new_users_start_with_everything_read(prepar
     model = Model()
     model.state.data["news"]["read"] = []                   # この項目ができる前からの利用者
     assert [n["id"] for n in service(model, first).unread_news(important=True)] == ["old"]
+
+
+def test_versions_and_switching(prepared, app, monkeypatch):
+    def past(v, base="B1"):
+        return {"version": v, "base": base, "code": feed_dict()["core"]["code"], "installer": feed_dict()["core"]["installer"]}
+    day = "2027-01-01T00:00:00Z"
+    feed = read_feed(feed_dict("0.3.0", tools=[tool(version="0.4.0", min_core="0.9.0")],
+                               past={"core": [past("0.2.9"), past("0.2.8"), past("0.2.7"), past("0.2.6")],
+                                     "heart_rate": [tool(version="0.3.0"), tool(version="0.2.0")]},
+                               ended={"core": {"0.2.9": day, "0.2.8": day, "0.2.7": "2020-01-01T00:00:00Z", "0.2.6": day},
+                                      "heart_rate": {"0.3.0": day, "0.2.0": day}},
+                               blocked=[{"id": "core", "min": "0.2.9", "max": "0.2.9"}]), "stable")
+    monkeypatch.setattr(prepared, "now", lambda: parse_time(day) + 10 * DAY)
+    monkeypatch.setattr(prepared, "version", "0.3.0")
+    monkeypatch.setattr(prepared, "installed_version", lambda target: "0.3.0")
+    s = update_service.UpdateService(prepared, Model(), AppLog(None), enabled=False, can_apply=True,
+                                     startup=update_window.Startup(feed=feed, fetched=True))
+    rows = s.versions("core")                               # 使用停止・期限切れ・仕組みより前の版は出さない
+    assert [(r["release"].version, r["latest"], r["left"]) for r in rows] == [("0.3.0", True, None), ("0.2.8", False, 170)]
+    tools = s.versions("heart_rate")                        # 今の本体で動かない 0.4.0 は出さず、0.3.0 を最新として扱う
+    assert [(r["release"].version, r["latest"]) for r in tools] == [("0.3.0", True), ("0.2.0", False)]
+    assert s.versions("nope") == []
+    monkeypatch.setattr(prepared, "fetch_core", lambda plan, progress: None)
+    monkeypatch.setattr(QApplication, "quit", lambda *a: None)
+    s.switch("core", rows[1], then=False)
+    spin(app, lambda: s.pending is not None)
+    assert s.pending[0].release.version == "0.2.8" and s.pending[1:] == (True, None)
+    s.busy = None
+    prepared.set_allow_old(True)
+    prepared.set_pin("heart_rate", "0.2.0")
+    s.set_allow_old(False)
+    assert not prepared.pins and not prepared.allow_old

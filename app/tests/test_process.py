@@ -8,7 +8,7 @@ import pytest
 
 from core import paths
 from core.applog import AppLog
-from core.localization import Localizer
+from core.localization import Localizer, Msg
 from core.process import ProcessManager
 
 MOCK = (Path(__file__).parent / "mock_plugins" / "mock_plugin.py").as_posix()
@@ -202,7 +202,7 @@ def test_replace_and_block_while_running():
     toml = paths.PLUGINS_DIR / "swapped" / "plugin.toml"
     log = AppLog(None)
     m = ProcessManager(log, Localizer([paths.CORE_I18N_DIR]), "dark", "en-GB")
-    m.block_rule = lambda pid, version: "bad build" if (pid, version) == ("swapped", "0.0.3") else None
+    m.block_rule = lambda pid, version: (Msg.of("update.tool_blocked"), "bad build") if (pid, version) == ("swapped", "0.0.3") else None
     try:
         m.scan()
         time.sleep(0.5)

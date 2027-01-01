@@ -908,7 +908,7 @@
     "text": "No new update information for {days} days. The app will stop working in {left} day(s)"
   },
   "update.behind": {
-    "text": "A newer version has not been installed. The app will stop working in {left} day(s)"
+    "text": "You are using an old version. The app will stop working in {left} days"
   },
   "update.expired": {
     "text": "Stopped for safety because there has been no new update information for a long time"
@@ -919,11 +919,47 @@
   "update.expired_dev": {
     "text": "If this does not help, ask the developer for a new installer."
   },
+  "update.old_title": {
+    "text": "You are using old versions"
+  },
+  "update.old_help": {
+    "text": "Old versions may still have bugs and security problems that are fixed in the latest version. When the time limit is reached, they are updated to the latest version at the next start."
+  },
+  "update.old_row": {
+    "text": "・{name}  {version} (the latest is {latest}; {left} days left)"
+  },
+  "update.old_row_unknown": {
+    "text": "・{name}  {version}"
+  },
+  "update.old_note": {
+    "text": "This is an old version. {left} days left"
+  },
+  "update.retired_note": {
+    "text": "This tool is no longer distributed. {left} days left"
+  },
+  "update.tools_expiring": {
+    "text": "Some tools will stop working soon ({count}). The shortest has {left} days left"
+  },
+  "update.tool_expired": {
+    "text": "This old version has passed its time limit. Update it to use it again"
+  },
+  "update.tool_retired": {
+    "text": "This tool is no longer distributed and can no longer be used. Its settings are kept"
+  },
+  "update.pin_ended": {
+    "text": "An old version passed its time limit and was updated to the latest version"
+  },
+  "update.switched": {
+    "text": "Switched to {version}"
+  },
+  "update.tool_switched": {
+    "text": "{name} was switched to {version}"
+  },
   "update.behind_stopped": {
-    "text": "A newer version came out {days} days ago. Update to keep using the app"
+    "text": "The next version came out {days} days ago. Update to keep using the app"
   },
   "update.behind_help": {
-    "text": "Please update to {version}. If you cannot, ask the developer for a new installer. Your settings and tools have been kept."
+    "text": "Please update to {version}. If you cannot update, install the new installer over this one. Your settings and tools are kept."
   },
   "ui.update_window_title": {
     "text": "Updating to {version}"
@@ -936,6 +972,105 @@
   },
   "ui.update_restart": {
     "text": "Update and restart"
+  },
+  "ui.old_agree": {
+    "text": "Agree and start"
+  },
+  "ui.old_latest": {
+    "text": "Update to the latest and start"
+  },
+  "ui.core_app": {
+    "text": "App"
+  },
+  "ui.old_setting": {
+    "text": "Old versions"
+  },
+  "ui.old_enable": {
+    "text": "Allow old versions"
+  },
+  "ui.old_enable_ok": {
+    "text": "Allow"
+  },
+  "ui.old_setting_note": {
+    "text": "Use this when an update causes problems. While it is on, you can choose the version of the app here, and of each tool under Details on the Plugins tab"
+  },
+  "ui.old_warning": {
+    "text": "Old versions may still have bugs and security problems that are fixed in the latest version.\n\n・While you use an old version, you are asked to confirm every time the app starts.\n・A version can be used until {days} days after the next version came out. After that it is updated to the latest version.\n・A version with a serious problem may stop working before its time limit."
+  },
+  "ui.old_off": {
+    "text": "All old versions you chose are updated to the latest version. If the app itself is an old version, it restarts."
+  },
+  "ui.old_off_ok": {
+    "text": "Update to the latest"
+  },
+  "ui.old_core": {
+    "text": "App: {version}"
+  },
+  "ui.old_core_pinned": {
+    "text": "App: {version} (pinned)"
+  },
+  "ui.old_none": {
+    "text": "There is no other version of the app to choose from now"
+  },
+  "ui.pinned_mark": {
+    "text": "Pinned"
+  },
+  "ui.versions_pick": {
+    "text": "Choose version"
+  },
+  "ui.versions_pick_working": {
+    "text": "Choose a version that works"
+  },
+  "ui.versions_title": {
+    "text": "Choose the version of {name}"
+  },
+  "ui.versions_help": {
+    "text": "An old version can be used until {days} days after the next version came out. The version you choose stays as it is and is not updated automatically."
+  },
+  "ui.versions_latest": {
+    "text": "latest"
+  },
+  "ui.versions_steady": {
+    "text": "stable"
+  },
+  "ui.versions_now": {
+    "text": "in use"
+  },
+  "ui.versions_released": {
+    "text": "Released {date}"
+  },
+  "ui.versions_left": {
+    "text": "{left} days left"
+  },
+  "ui.versions_keep": {
+    "text": "Keep the current settings"
+  },
+  "ui.versions_then": {
+    "text": "Go back to the settings from when you used that version"
+  },
+  "ui.versions_no_settings": {
+    "text": "There are no saved settings from that version, so the current settings are used"
+  },
+  "ui.versions_core_note": {
+    "text": "All running tools stop and the app restarts. Tools that do not work with that version cannot be started"
+  },
+  "ui.versions_go": {
+    "text": "Switch"
+  },
+  "ui.versions_restart": {
+    "text": "Switch and restart"
+  },
+  "ui.kept_title": {
+    "text": "Some tools are not available here"
+  },
+  "ui.kept_text": {
+    "text": "The following tools are not available on the update channel you chose. If you keep them, they still work and keep receiving updates from the previous channel. If you delete them, their settings are kept."
+  },
+  "ui.kept_keep": {
+    "text": "Keep"
+  },
+  "ui.kept_delete": {
+    "text": "Delete"
   },
   "ui.update_later": {
     "text": "Later"
@@ -1001,7 +1136,7 @@
     "text": "Try new features early. There may still be bugs"
   },
   "ui.channel_dev_note": {
-    "text": "A version still in development, which may stop working at times. You need to update within 14 days of a new version coming out, or the app will stop working"
+    "text": "Versions in development. They may stop working"
   },
   "ui.news_failed": {
     "text": "Could not check"

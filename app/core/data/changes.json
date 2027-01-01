@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.2.7",
+    "en-GB": "An update for the development app.\n・With \"Allow old versions\" on in the Settings tab, you can go back to an earlier version of the app or of a single tool. While you use one, you are asked to confirm every time the app starts.\n・An old version can be used until 180 days after the next version came out. The 14-day limit of the development app is gone.\n・The settings of a tool are now backed up before it is updated.\n・Tools that are no longer distributed show the reason and can still be used for 180 days.",
+    "ja": "開発用のアプリの更新です。\n・「設定」タブの「古い版を使えるようにする」をオンにすると、本体とツールを1つずつ、前の版に戻して使えるようにしました。使っている間は、起動するたびに確認が出ます。\n・古い版は、次の版が出てから180日まで使えます。開発用のアプリの14日の期限は無くなりました。\n・ツールを更新する前に、設定の控えを取るようにしました。\n・配布を終えたツールも、理由を出したうえで180日は使えるようにしました。"
+  },
+  {
     "version": "0.2.6",
     "en-GB": "An update for the development app.\n・Announcements can now be marked as read one by one. A bell appears on the title bar and the Core functions row while there are unread ones.\n・If there is an unread important announcement, you are told when the app starts.",
     "ja": "開発用のアプリの更新です。\n・お知らせを1件ずつ既読にできるようにしました。未読があるときは、タイトルバーと本体機能の行にベルの印が出ます。\n・重要なお知らせに未読があるときは、起動したときに知らせます。"

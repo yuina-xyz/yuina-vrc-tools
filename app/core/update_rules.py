@@ -9,7 +9,7 @@ import base64
 import binascii
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from .manifest import ID_RE, api_supported, is_custom
@@ -21,7 +21,8 @@ DEV_KEYS = ("d1",)                  # 開発用のアプリの更新情報だけ
 # 期限(16_updater.md §5.1)。警告と停止の日数は、フィードの expiry に書いてあればそちらを使う
 WARN_DAYS, STOP_DAYS = 120, 240
 STOP_DAYS_MIN = 60                  # 書き間違いで全員を止めないための下限
-BEHIND_STOP_DAYS, BEHIND_WARN_DAYS = 14, 7      # 開発用のアプリで、新しい版を入れないままの日数
+OLD_DAYS, OLD_WARN_DAYS = 180, 14    # 次の版が出てから使える日数と、残り何日から知らせるか(16_updater.md §5.2)
+PIN_SINCE = "0.2.7"                 # 選べる本体のうち最も古い版。これより前の本体は、固定も同意も知らない
 DAY = 86400
 NEWS_MAX = 20
 BASE_TAG = "en-GB"
@@ -90,6 +91,7 @@ class CoreRelease:
     code: Package
     installer: Package | None       # 開発用のアプリでは無い(公開側に置かず、直接渡す)
     notes: dict = field(default_factory=dict)
+    released: float | None = None   # その系統に出した日
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,7 @@ class ToolRelease:
     name: dict = field(default_factory=dict)
     summary: dict = field(default_factory=dict)
     notes: dict = field(default_factory=dict)
+    released: float | None = None
 
 
 @dataclass(frozen=True)
@@ -113,9 +116,15 @@ class Feed:
     news: tuple
     published: float | None = None  # 更新情報の日付(UNIX 秒)
     expiry: tuple = (WARN_DAYS, STOP_DAYS)
-    releases: tuple = ()            # (版, 出した日)。開発用のアプリだけ
     hashes: dict = field(default_factory=dict)      # {id: {版: 中身のハッシュの集合}}。配った版すべて(17_tool_guard.md §2)
     custom_stop: dict | None = None                 # カスタムツールをすべて止める指定。理由の表(空のことがある)
+    # 古い版(16_updater.md §5.2・§6)。対象は "core" かツールの id
+    past: dict = field(default_factory=dict)        # {対象: (選べる過去の版, …)}。新しい順
+    ended: dict = field(default_factory=dict)       # {対象: {版: 次の版が出た日}}
+    steady: dict = field(default_factory=dict)      # {対象: 安定版で今も最新の版}。先行版だけが持つ
+    retired: dict = field(default_factory=dict)     # {id: (配るのをやめた日, 理由の表)}
+    old_days: int = OLD_DAYS
+    kept: dict = field(default_factory=dict)        # {id: 系統}。今の系統では配らず、別の系統から更新を受け取るもの
 
 
 def _texts(value) -> dict:
@@ -169,7 +178,43 @@ def _tool(d) -> ToolRelease | None:
     except FeedError:
         return None
     return ToolRelease(pid, version, min_core, pkg, _texts(d.get("name")), _texts(d.get("summary")),
-                       _texts(d.get("notes")))
+                       _texts(d.get("notes")), parse_time(d.get("released_at")))
+
+
+def _core(c, dev: bool) -> CoreRelease:
+    if not isinstance(c, dict) or parse_version(c.get("version")) is None:
+        raise FeedError("core is missing or has no valid version")
+    if not isinstance(c.get("base"), str) or not c["base"]:
+        raise FeedError("core.base is missing")
+    installer = None if dev and c.get("installer") is None else _package(c.get("installer"))
+    return CoreRelease(c["version"], c["base"], _package(c.get("code")), installer, _texts(c.get("notes")),
+                       parse_time(c.get("released_at")))
+
+
+def _past(value, dev: bool) -> dict:
+    """選べる過去の版。読めないものは飛ばす。"""
+    out = {}
+    for target, rows in value.items() if isinstance(value, dict) else ():
+        found = []
+        for d in rows if isinstance(rows, list) else ():
+            try:
+                r = _core(d, dev) if target == "core" else _tool(d)
+            except FeedError:
+                continue
+            if r is not None and (r.id == target if target != "core" else not newer(PIN_SINCE, r.version)):
+                found.append(r)
+        out[target] = tuple(sorted(found, key=lambda r: parse_version(r.version), reverse=True))
+    return out
+
+
+def _ended(value) -> dict:
+    return {target: {v: t for v, d in rows.items() if parse_version(v) and (t := parse_time(d)) is not None}
+            for target, rows in (value.items() if isinstance(value, dict) else ()) if isinstance(rows, dict)}
+
+
+def _retired(value) -> dict:
+    return {pid: (t, _texts(d.get("reason"))) for pid, d in (value.items() if isinstance(value, dict) else ())
+            if isinstance(d, dict) and (t := parse_time(d.get("ended_at"))) is not None}
 
 
 def _hashes(value) -> dict:
@@ -190,14 +235,8 @@ def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
     serial = data.get("serial")
     if isinstance(serial, bool) or not isinstance(serial, int) or serial < last_serial:
         raise FeedError(f"serial {serial!r} is older than {last_serial}")
-    c = data.get("core")
-    if not isinstance(c, dict) or parse_version(c.get("version")) is None:
-        raise FeedError("core is missing or has no valid version")
-    if not isinstance(c.get("base"), str) or not c["base"]:
-        raise FeedError("core.base is missing")
-    installer = None if channel == DEV_CHANNEL and c.get("installer") is None else _package(c.get("installer"))
-    core = CoreRelease(c["version"], c["base"], _package(c.get("code")), installer,
-                       _texts(c.get("notes")))
+    dev = channel == DEV_CHANNEL
+    core = _core(data.get("core"), dev)
 
     def rows(key):
         value = data.get(key)
@@ -209,12 +248,14 @@ def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
                             "title": _texts(n["title"]), "body": _texts(n.get("body"))}
                   for n in rows("news") if isinstance(n, dict) and isinstance(n.get("id"), str)
                   and NEWS_ID.fullmatch(n["id"]) and _texts(n.get("title"))}.values())[:NEWS_MAX]
-    releases = tuple((r["version"], t) for r in rows("releases") if isinstance(r, dict)
-                     and parse_version(r.get("version")) and (t := parse_time(r.get("released_at"))) is not None)
+    steady, days = data.get("steady"), data.get("old_days")
     stop = data.get("custom_stop")
     return Feed(channel, serial, core, tools, blocked, news, parse_time(data.get("published_at")),
-                _expiry(data.get("expiry")), releases, _hashes(data.get("hashes")),
-                _texts(stop.get("reason")) if isinstance(stop, dict) else None)
+                _expiry(data.get("expiry")), _hashes(data.get("hashes")),
+                _texts(stop.get("reason")) if isinstance(stop, dict) else None,
+                _past(data.get("past"), dev), _ended(data.get("ended")),
+                {k: v for k, v in steady.items() if parse_version(v)} if isinstance(steady, dict) else {},
+                _retired(data.get("retired")), days if type(days) is int and days >= STOP_DAYS_MIN else OLD_DAYS)
 
 
 def blocked_reason(feed: Feed | None, target: str, version: str) -> dict | None:
@@ -228,31 +269,61 @@ def blocked_reason(feed: Feed | None, target: str, version: str) -> dict | None:
     return None
 
 
+def with_kept(feed: Feed, other: Feed, installed) -> Feed:
+    """今の系統で配っていないが、入れてあるツールの情報を、別の系統から足す(16_updater.md §7.1)。"""
+    add = [pid for pid in installed if pid in other.tools and pid not in feed.tools and pid not in feed.retired]
+    if not add:
+        return feed
+
+    def more(key):
+        return {**getattr(feed, key), **{p: v for p, v in getattr(other, key).items() if p in add}}
+    return replace(feed, tools=more("tools"), past=more("past"), ended=more("ended"), steady=more("steady"), hashes=more("hashes"),
+                   blocked=feed.blocked + tuple(b for b in other.blocked if b["id"] in add),
+                   kept={**feed.kept, **dict.fromkeys(add, other.channel)})
+
+
 # ---- 起動の記録 ---------------------------------------------------------------
 def on_start(status: dict, version: str) -> tuple[dict, dict]:
     """起動した版を記録に反映する。(新しい記録, 分かったこと) を返す(16_updater.md §4.2・§6)。
 
-    分かったこと: updated_from = 自動で上がる前の版 / failed = 入れ替えたのに上がらなかった版
+    分かったこと: updated_from = 自動で上がる前の版 / switched_from = 選んだ版に替わる前の版 /
+    failed = 入れ替えたのに替わらなかった版
     """
     s, found = dict(status), {}
-    last, attempted = s.get("last_run"), s.get("attempted")
+    last, attempted, hold = s.get("last_run"), s.get("attempted"), s.pop("hold", None)
+    pins = dict(s.pop("pins", None) or {})
     if attempted:
-        if not newer(attempted, version):             # 目当ての版か、それより新しい版で起動できた
-            s.pop("attempted", None)
-            s.pop("attempt_reported", None)
+        down = newer(s.get("attempt_from"), attempted)     # 古い版へ戻そうとしていた
+        if version == attempted or (newer(version, attempted) and not (down and version == s["attempt_from"])):
+            _forget_attempt(s)
             if newer(version, last):
                 found["updated_from"] = last
+            elif newer(last, version):
+                found["switched_from"] = last
+        elif down:
+            _forget_attempt(s)                             # 自動では繰り返さないので、覚えておかなくてよい
+            found["failed"] = attempted
         elif not s.get("attempt_reported"):
             found["failed"] = attempted
-            s["attempt_reported"] = True              # 知らせるのは1回だけ
-    if newer(last, version):                          # 手で前の版へ戻した
-        s["hold"] = last
-        s.pop("attempted", None)
+            s["attempt_reported"] = True                   # 知らせるのは1回だけ
+    if newer(last, version) and attempted != version:      # 手で前の版へ戻した。その版に固定したとみなす
+        pins["core"] = version
+        _forget_attempt(s)
         found.pop("failed", None)
-    elif s.get("hold") and not newer(s["hold"], version):
-        s.pop("hold", None)
+        found.pop("updated_from", None)
+    elif hold and newer(hold, version):                    # 0.2.6 までの記録
+        pins.setdefault("core", version)
+    if pins.get("core") not in (None, version):
+        del pins["core"]
+    if pins:
+        s["pins"] = pins
     s["last_run"] = version
     return s, found
+
+
+def _forget_attempt(s: dict) -> None:
+    for key in ("attempted", "attempt_from", "attempt_reported"):
+        s.pop(key, None)
 
 
 # ---- 何をするか ---------------------------------------------------------------
@@ -281,28 +352,69 @@ def plan_core(feed: Feed | None, version: str, base: str, status: dict) -> CoreP
     kind = "small" if base and feed.core.base == base else "large"
     if kind == "large" and feed.core.installer is None:
         return CorePlan("manual", False, feed.core)
-    held = bool(status.get("hold")) and not newer(feed.core.version, status["hold"])
+    held = (status.get("pins") or {}).get("core") == version
     failed = status.get("attempted") == feed.core.version
     return CorePlan(kind, not held and not failed, feed.core)
 
 
+def plan_switch(release: CoreRelease, base: str) -> CorePlan:
+    """選んだ版へ替える。自動では行わない。"""
+    kind = "small" if base and release.base == base else "large" if release.installer is not None else "manual"
+    return CorePlan(kind, False, release)
+
+
+def best_tool(feed: Feed, pid: str, core_version: str) -> ToolRelease | None:
+    """今の本体で動く中で、最も新しい版。本体を固定していると、フィードの最新は動かないことがある。"""
+    rows = [*([feed.tools[pid]] if pid in feed.tools else []), *feed.past.get(pid, ())]
+    return max((t for t in rows if usable(t, feed, core_version)), key=lambda t: parse_version(t.version), default=None)
+
+
 def plan_tools(feed: Feed | None, installed: dict[str, str], core_version: str) -> list[ToolRelease]:
-    """更新するツール。installed は {id: 版} で、手が加えられていない、更新してよいものだけを渡す。"""
+    """更新するツール。installed は {id: 版} で、手が加えられておらず固定もしていない、更新してよいものだけを渡す。"""
     if feed is None:
         return []
-    return [t for pid, t in sorted(feed.tools.items())
-            if pid in installed and newer(t.version, installed[pid]) and usable(t, feed, core_version)]
+    rows = [(best_tool(feed, pid, core_version), installed[pid]) for pid in sorted(feed.tools) if pid in installed]
+    return [t for t, have in rows if t is not None and newer(t.version, have)]
 
 
 def usable(tool: ToolRelease, feed: Feed, core_version: str) -> bool:
     return not newer(tool.min_core, core_version) and blocked_reason(feed, tool.id, tool.version) is None
 
 
+# ---- 古い版(16_updater.md §5.2) ------------------------------------------------
+def latest(feed: Feed, target: str) -> str | None:
+    release = feed.core if target == "core" else feed.tools.get(target)
+    return release.version if release else None
+
+
+def is_old(feed: Feed, target: str, version: str) -> bool:
+    """最新でなく、安定版で今も最新の版でもない。"""
+    return newer(latest(feed, target), version) and feed.steady.get(target) != version
+
+
+def ended_at(feed: Feed, target: str, version: str) -> float | None:
+    """その版の次が出た日。載っていない古い版は、それより新しい版の中で最も早く終わった日とみなす。"""
+    rows = feed.ended.get(target, {})
+    return rows.get(version) or min((t for v, t in rows.items() if newer(v, version)), default=None)
+
+
+def old_state(feed: Feed | None, target: str, version: str, now: float) -> Expiry:
+    """古い版と、配布を終えたツールの期限。日付が分からなければ止めない。"""
+    if feed is None:
+        return Expiry()
+    if target in feed.retired and target not in feed.tools:
+        return _judge("retired", feed.retired[target][0], now, feed.old_days - OLD_WARN_DAYS, feed.old_days)
+    since = ended_at(feed, target, version) if is_old(feed, target, version) else None
+    if since is None:
+        return Expiry()
+    return _judge("behind", since, now, feed.old_days - OLD_WARN_DAYS, feed.old_days)
+
+
 # ---- 期限(16_updater.md §5.1) --------------------------------------------------
 @dataclass(frozen=True)
 class Expiry:
     state: str = "ok"    # "ok" | "warn" | "stop"
-    reason: str = ""     # "stale" = 更新情報が古い / "behind" = 新しい版を入れていない(開発用のアプリだけ)
+    reason: str = ""     # "stale" = 更新情報が古い / "behind" = 古い版のまま / "retired" = 配布を終えたツール
     days: int = 0        # 数え始めからの日数
     left: int = 0        # 止まるまでの日数
     since: float = 0.0   # 数え始めの日時
@@ -319,10 +431,7 @@ def expiry(feed: Feed | None, last_update: float | None, version: str, now: floa
     found = []
     if last_update is not None:
         found.append(_judge("stale", last_update, now, *(feed.expiry if feed else (WARN_DAYS, STOP_DAYS))))
-    if feed is not None and feed.channel == DEV_CHANNEL and newer(feed.core.version, version):
-        missing = [t for v, t in feed.releases if newer(v, version)]
-        if missing:                                    # 入れていない版のうち、最初に出た日から数える
-            found.append(_judge("behind", min(missing), now, BEHIND_WARN_DAYS, BEHIND_STOP_DAYS))
+    found.append(old_state(feed, "core", version, now))
     order = {"stop": 0, "warn": 1}
     found = sorted((e for e in found if e.state in order), key=lambda e: (order[e.state], e.left))
     return found[0] if found else Expiry()

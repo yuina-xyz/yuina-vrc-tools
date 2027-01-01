@@ -907,7 +907,7 @@
     "text": "更新情報が {days}日間新しくなっていません。あと {left}日で使えなくなります"
   },
   "update.behind": {
-    "text": "新しい版への更新が済んでいません。あと {left}日で使えなくなります"
+    "text": "古い版を使っています。あと {left}日で使えなくなります"
   },
   "update.expired": {
     "text": "更新情報が長いあいだ新しくなっていないため、安全のために使えなくしています"
@@ -918,11 +918,47 @@
   "update.expired_dev": {
     "text": "直らないときは、作者から新しいインストーラーを受け取ってください。"
   },
+  "update.old_title": {
+    "text": "古い版を使っています"
+  },
+  "update.old_help": {
+    "text": "古い版には、最新の版で直した不具合や安全上の問題が残っていることがあります。期限が来ると、次の起動で最新の版に上がります。"
+  },
+  "update.old_row": {
+    "text": "・{name}  {version}(最新は {latest}。あと {left}日使えます)"
+  },
+  "update.old_row_unknown": {
+    "text": "・{name}  {version}"
+  },
+  "update.old_note": {
+    "text": "古い版です。あと {left}日使えます"
+  },
+  "update.retired_note": {
+    "text": "配布を終えました。あと {left}日使えます"
+  },
+  "update.tools_expiring": {
+    "text": "もうすぐ使えなくなる版のツールがあります ({count})。残りは最短 {left}日です"
+  },
+  "update.tool_expired": {
+    "text": "古い版の期限が過ぎたため、更新するまで使えません"
+  },
+  "update.tool_retired": {
+    "text": "配布を終えてから日がたったため、使えません。設定は残っています"
+  },
+  "update.pin_ended": {
+    "text": "古い版の期限が過ぎたため、最新の版に上げました"
+  },
+  "update.switched": {
+    "text": "{version} に切り替えました"
+  },
+  "update.tool_switched": {
+    "text": "{name} を {version} に切り替えました"
+  },
   "update.behind_stopped": {
-    "text": "新しい版が出てから {days}日たったため、更新するまで使えません"
+    "text": "次の版が出てから {days}日たったため、更新するまで使えません"
   },
   "update.behind_help": {
-    "text": "{version} に更新してください。更新できないときは、作者から新しいインストーラーを受け取ってください。設定とツールは残っています。"
+    "text": "{version} に更新してください。更新できないときは、新しいインストーラーで上書きしてください。設定とツールは残っています。"
   },
   "ui.update_window_title": {
     "text": "{version} に更新しています"
@@ -935,6 +971,105 @@
   },
   "ui.update_restart": {
     "text": "更新して再起動"
+  },
+  "ui.old_agree": {
+    "text": "同意して起動"
+  },
+  "ui.old_latest": {
+    "text": "最新に戻して起動"
+  },
+  "ui.core_app": {
+    "text": "本体"
+  },
+  "ui.old_setting": {
+    "text": "古い版"
+  },
+  "ui.old_enable": {
+    "text": "古い版を使えるようにする"
+  },
+  "ui.old_enable_ok": {
+    "text": "使えるようにする"
+  },
+  "ui.old_setting_note": {
+    "text": "更新で不具合が出たときのための設定です。オンにすると、本体はここで、ツールはプラグインタブの「詳細表示」で版を選べます"
+  },
+  "ui.old_warning": {
+    "text": "古い版には、最新の版で直した不具合や安全上の問題が残っていることがあります。\n\n・古い版を使っている間は、起動するたびに確認が出ます。\n・選んだ版は、次の版が出てから {days}日まで使えます。過ぎると最新の版に上がります。\n・重大な不具合が見つかった版は、期限の前でも使えなくなります。"
+  },
+  "ui.old_off": {
+    "text": "選んだ古い版をやめて、すべて最新の版に上げます。本体も古い版のときは、本体が再起動します。"
+  },
+  "ui.old_off_ok": {
+    "text": "最新に上げる"
+  },
+  "ui.old_core": {
+    "text": "本体: {version}"
+  },
+  "ui.old_core_pinned": {
+    "text": "本体: {version}(固定中)"
+  },
+  "ui.old_none": {
+    "text": "本体には、いま選べるほかの版がありません"
+  },
+  "ui.pinned_mark": {
+    "text": "固定中"
+  },
+  "ui.versions_pick": {
+    "text": "版を選ぶ"
+  },
+  "ui.versions_pick_working": {
+    "text": "動く版を選ぶ"
+  },
+  "ui.versions_title": {
+    "text": "{name} の版を選ぶ"
+  },
+  "ui.versions_help": {
+    "text": "古い版は、次の版が出てから {days}日まで使えます。選んだ版のまま変わらないので、新しい版が出ても自動では上がりません。"
+  },
+  "ui.versions_latest": {
+    "text": "最新"
+  },
+  "ui.versions_steady": {
+    "text": "安定版"
+  },
+  "ui.versions_now": {
+    "text": "使用中"
+  },
+  "ui.versions_released": {
+    "text": "{date} 公開"
+  },
+  "ui.versions_left": {
+    "text": "あと {left}日使えます"
+  },
+  "ui.versions_keep": {
+    "text": "今の設定のまま使う"
+  },
+  "ui.versions_then": {
+    "text": "その版を使っていた頃の設定に戻す"
+  },
+  "ui.versions_no_settings": {
+    "text": "この版を使っていた頃の設定は残っていないため、今の設定のまま使います"
+  },
+  "ui.versions_core_note": {
+    "text": "稼働中のツールはすべて止まり、本体が再起動します。この版の本体で動かないツールは、起動できなくなります"
+  },
+  "ui.versions_go": {
+    "text": "切り替える"
+  },
+  "ui.versions_restart": {
+    "text": "切り替えて再起動"
+  },
+  "ui.kept_title": {
+    "text": "配っていないツールがあります"
+  },
+  "ui.kept_text": {
+    "text": "選んだ「受け取る更新」では、次のツールを配っていません。残すと、これまでどおり使え、元の系統の更新を受け取り続けます。削除しても、設定は残ります。"
+  },
+  "ui.kept_keep": {
+    "text": "残す"
+  },
+  "ui.kept_delete": {
+    "text": "削除する"
   },
   "ui.update_later": {
     "text": "あとで"
@@ -1000,7 +1135,7 @@
     "text": "新しい機能を早く試せます。不具合が残っていることがあります"
   },
   "ui.channel_dev_note": {
-    "text": "開発中の版です。動かなくなることがあります。新しい版が出てから14日のうちに更新しないと、使えなくなります"
+    "text": "開発中の版です。動かなくなることがあります"
   },
   "ui.news_failed": {
     "text": "確認できませんでした"

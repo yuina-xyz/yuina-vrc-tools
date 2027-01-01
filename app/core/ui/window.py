@@ -196,6 +196,9 @@ class MainWindow(QMainWindow):
         if q.get("kind") == "custom":
             self._ask_custom(q)
             return
+        if q.get("kind") == "kept_tools":
+            self._ask_kept(q["tools"])
+            return
         if q.get("kind") != "download":
             return
         text = m.tr(Msg.of("deps.download_confirm", plugin=m.name(q["plugin"]), id=q["program"], url=q["url"]))
@@ -208,6 +211,21 @@ class MainWindow(QMainWindow):
         box.setDefaultButton(no)
         box.exec()
         m.pm.answer(q["id"], box.clickedButton() is yes)
+
+    def _ask_kept(self, tools: list[str]) -> None:
+        """系統を変えて、配っていないツールになったもの。残せば、元の系統の更新を受け取り続ける(16_updater.md §7.1)。"""
+        m = self.model
+        rows = "\n".join("• " + m.name(pid) for pid in tools)
+        box = QMessageBox(QMessageBox.Question, m.tr("ui.kept_title"), m.tr("ui.kept_text") + "\n\n" + rows, parent=self)
+        box.setTextFormat(Qt.PlainText)
+        keep = box.addButton(m.tr("ui.kept_keep"), QMessageBox.AcceptRole)
+        remove = box.addButton(m.tr("ui.kept_delete"), QMessageBox.DestructiveRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        box.exec()
+        if box.clickedButton() is remove:
+            for pid in tools:
+                m.pm.delete_plugin(pid, False)
 
     def show_important_news(self) -> None:
         """重要なお知らせに未読があれば知らせる。起動したときに1回だけ呼ぶ(13_ui_core_panel/other_tabs.md §5.2)。"""

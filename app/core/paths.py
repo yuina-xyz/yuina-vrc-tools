@@ -61,6 +61,11 @@ def data_dir(pid: str) -> Path:
     return ROAMING / "plugin_data" / pid
 
 
+def tool_backup(pid: str, version: str) -> Path:
+    """ツールの設定の控え。版ごとに最後の1つ(core/16_updater.md §6.2)。"""
+    return BACKUP_DIR / "tools" / pid / version
+
+
 def permission_file(pid: str) -> Path:
     return ROAMING / "permission_data" / f"{pid}.json"
 
@@ -79,7 +84,7 @@ def installed() -> bool:
 
 
 def backups() -> list[Path]:
-    """更新前の控えを新しい順に(core/16_updater.md §6.1)。名前は `<版>-<日付>-<時刻>`。"""
+    """更新前の控えを新しい順に(core/16_updater.md §6.2)。名前は `<版>-<日付>-<時刻>`。"""
     if not BACKUP_DIR.exists():
         return []
     found = [d for d in BACKUP_DIR.iterdir() if d.is_dir() and d.name.count("-") == 2 and not d.name.endswith(".tmp")]

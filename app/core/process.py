@@ -43,6 +43,7 @@ DEBOUNCE_SEC = 0.5
 DROP_WINDOW_SEC = 5
 PERMISSION_CATEGORIES = ("links.publish", "links.subscribe", "links.discovery", "external_programs")
 BADGE_KINDS = ("message", "generic")
+BLOCK_ERRORS = ("update.tool_blocked", "update.tool_expired", "update.tool_retired")
 NOTICE_LEVELS = ("normal", "info", "success", "warn", "error", "live", "count")   # plugin/03_control_channel/to_core.md §1
 NOTICE_MAX = 10
 TOOL_REQUEST_MAX = 50                         # プラグインから届いた「本体での扱い」の変更要求の保持上限
@@ -118,7 +119,8 @@ class ProcessManager:
         self.registry = Registry()
         self.link = LinkDispatcher(log, on_disconnect=lambda pid: self.call(self._on_link_lost, pid))
         self.job = KillOnCloseJob()
-        # 使用停止の判定(core/16_updater.md §5)。(id, 版) -> 理由の文か None。起動時に main が決め、使っている間は変えない
+        # 使用停止と古い版の期限(core/16_updater.md §5)。(id, 版) -> (文言, 理由の文) か None。起動時に main が決め、
+        # 使っている間は変えない
         self.block_rule = lambda pid, version: None
         self.guard: guard.ToolGuard | None = None    # 起動してよいかの確認。main が入れる。開発環境では None のまま
         self._held: set[str] = set()             # 入れ替え中のプラグイン。終わるまで起動させない
@@ -322,15 +324,15 @@ class ProcessManager:
         self.log.core("INFO", "registry", f"loaded {len(found)} plugins")
 
     def _apply_block(self, p: Plugin) -> bool:
-        """使用停止の版なら、動いていないものを赤にする。更新などで外れていたら戻す。"""
+        """使用停止か期限切れの版なら、動いていないものを赤にする。更新などで外れていたら戻す。"""
         if p.alive or p.manifest.error:
             return False
         reason = self.block_rule(p.pid, p.manifest.version)
         if reason is not None:
             p.state, p.phase, p.restart_at = "error", None, None
-            p.error, p.error_detail = Msg.of("update.tool_blocked"), reason
+            p.error, p.error_detail = reason
             return True
-        if p.error is not None and p.error.id == "update.tool_blocked":
+        if p.error is not None and p.error.id in BLOCK_ERRORS:
             p.state, p.error, p.error_detail = "idle", None, ""
         return False
 
@@ -967,7 +969,8 @@ class ProcessManager:
         self._kill_for_maintenance(p)
         targets = [p.manifest.dir]
         if complete:
-            targets += [paths.data_dir(pid), paths.cache_dir(pid), paths.venv_dir(pid), paths.permission_file(pid)]
+            targets += [paths.data_dir(pid), paths.cache_dir(pid), paths.venv_dir(pid), paths.permission_file(pid),
+                        paths.BACKUP_DIR / "tools" / pid]
 
         def work():
             time.sleep(0.3)          # プロセス終了でファイルの掴みが外れるのを待つ

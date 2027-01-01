@@ -6,8 +6,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from core.update_rules import (DAY, DEV_CHANNEL, FeedError, blocked_reason, expiry, newer, on_start, parse_time, plan_core,
-                               plan_tools, read_feed, verify)
+from core.update_rules import (DAY, DEV_CHANNEL, FeedError, best_tool, blocked_reason, expiry, is_old, newer, old_state,
+                               on_start, parse_time, plan_core, plan_switch, plan_tools, read_feed, verify, with_kept)
 
 PKG = {"url": "https://example.com/x", "size": 10, "sha256": "0" * 64}
 
@@ -94,9 +94,9 @@ def test_plan_core_small_or_large():
 def test_automatic_update_is_held_after_rollback_and_failure():
     f = read_feed(feed_dict(), "stable")
     assert plan_core(f, "0.2.0", "B1", {}).automatic
-    held = plan_core(f, "0.2.0", "B1", {"hold": "0.3.0"})
+    held = plan_core(f, "0.2.0", "B1", {"pins": {"core": "0.2.0"}})
     assert held.kind == "small" and not held.automatic      # 印は出し続ける
-    assert plan_core(f, "0.2.0", "B1", {"hold": "0.2.5"}).automatic
+    assert plan_core(f, "0.2.0", "B1", {"pins": {"mixer": "0.2.0"}}).automatic
     assert not plan_core(f, "0.2.0", "B1", {"attempted": "0.3.0"}).automatic
     assert plan_core(f, "0.2.0", "B1", {"attempted": "0.2.9"}).automatic
 
@@ -120,11 +120,21 @@ def test_on_start_records():
     s, found = on_start(s, "0.2.0")
     assert not found and s["attempted"] == "0.3.0"          # 知らせるのは1回だけ。自動の更新は止めたまま
     s, found = on_start({"last_run": "0.3.0", "serial": {"stable": 4}}, "0.2.0")
-    assert s == {"last_run": "0.2.0", "hold": "0.3.0", "serial": {"stable": 4}} and not found
+    assert s == {"last_run": "0.2.0", "pins": {"core": "0.2.0"}, "serial": {"stable": 4}} and not found      # 手で戻した
     s, _ = on_start(s, "0.2.0")
-    assert s["hold"] == "0.3.0"
+    assert s["pins"] == {"core": "0.2.0"}
     s, _ = on_start(s, "0.3.0")
-    assert "hold" not in s
+    assert "pins" not in s
+    s, _ = on_start({"last_run": "0.2.0", "hold": "0.3.0"}, "0.2.0")        # 0.2.6 までの記録
+    assert s == {"last_run": "0.2.0", "pins": {"core": "0.2.0"}}
+
+
+def test_on_start_after_choosing_an_old_version():
+    chosen = {"last_run": "0.3.0", "attempted": "0.2.0", "attempt_from": "0.3.0", "pins": {"core": "0.2.0", "mixer": "0.1.0"}}
+    s, found = on_start(chosen, "0.2.0")
+    assert found == {"switched_from": "0.3.0"} and s == {"last_run": "0.2.0", "pins": chosen["pins"]}
+    s, found = on_start(chosen, "0.3.0")                    # 替わらなかった。固定も外し、次の版への更新は止めない
+    assert found == {"failed": "0.2.0"} and s == {"last_run": "0.3.0", "pins": {"mixer": "0.1.0"}}
 
 
 def test_plan_tools():
@@ -140,9 +150,8 @@ def test_plan_tools():
 T0 = parse_time("2027-01-01T00:00:00Z")
 
 
-def dev_feed(version="0.2.2", base="B1", releases=(), **kw):
-    data = feed_dict(version, base, published_at="2027-01-01T00:00:00Z",
-                     releases=[{"version": v, "released_at": d} for v, d in releases], **kw)
+def dev_feed(version="0.2.2", base="B1", **kw):
+    data = feed_dict(version, base, published_at="2027-01-01T00:00:00Z", **kw)
     data["core"] = {k: v for k, v in data["core"].items() if k != "installer"}
     return read_feed({**data, "channel": DEV_CHANNEL}, DEV_CHANNEL)
 
@@ -167,16 +176,55 @@ def test_days_can_be_changed_by_the_feed_but_not_too_short():
         assert days(bad) == (120, 240)
 
 
-def test_dev_app_counts_from_the_first_version_not_installed():
-    f = dev_feed(releases=[("0.2.0", "2026-12-01T00:00:00Z"), ("0.2.1", "2027-01-01T00:00:00Z"),
-                           ("0.2.2", "2027-01-13T00:00:00Z")])
-    def at(d, version="0.2.0"):
-        return expiry(f, T0, version, T0 + d * DAY)
-    assert [at(d).state for d in (6, 7, 13, 14)] == ["ok", "warn", "warn", "stop"]      # 0.2.2 が出ても延びない
-    assert at(14).reason == "behind" and at(14, "0.2.1").state == "ok"
-    assert at(99, "0.2.2").state == "ok"                    # 最新を入れていれば数えない
-    stable = read_feed(feed_dict("0.2.2", releases=[{"version": "0.2.2", "released_at": "2027-01-01T00:00:00Z"}]), "stable")
-    assert expiry(stable, T0, "0.2.0", T0 + 50 * DAY).state == "ok"    # 通常版では数えない
+def test_old_versions_stop_after_180_days_from_the_next_version():
+    data = dict(tools=[tool(version="0.3.0")], ended={"core": {"0.2.0": "2027-01-01T00:00:00Z", "0.2.1": "2027-03-01T00:00:00Z"},
+                                                      "heart_rate": {"0.1.0": "2027-01-01T00:00:00Z"}, "bad": 5})
+    for f in (dev_feed(**data), read_feed(feed_dict("0.2.2", **data), "stable")):        # 系統によらない
+        def at(d, version="0.2.0", f=f):
+            return expiry(f, T0 + d * DAY, version, T0 + d * DAY)
+        assert [at(d).state for d in (165, 166, 179, 180)] == ["ok", "warn", "warn", "stop"]
+        assert (at(170).reason, at(170).left) == ("behind", 10)
+        assert at(180, "0.2.1").state == "ok" and at(999, "0.2.2").state == "ok"
+        assert at(180, "0.1.9").state == "stop"             # 載っていない古い版は、次に新しい版の日付で数える
+        assert old_state(f, "heart_rate", "0.1.0", T0 + 180 * DAY).state == "stop"
+        assert old_state(f, "heart_rate", "0.2.0", T0 + 999 * DAY).state == "ok"         # 日付が分からなければ止めない
+    assert old_state(None, "core", "0.2.0", T0 + 999 * DAY).state == "ok"
+    for value, days in ((90, 90), (30, 180), ("90", 180), (True, 180)):
+        assert dev_feed(old_days=value).old_days == days
+
+
+def test_the_current_stable_version_is_not_old_in_preview():
+    f = read_feed({**feed_dict(steady={"core": "0.2.0"}, ended={"core": {"0.2.0": "2020-01-01T00:00:00Z"}}), "channel": "preview"}, "preview")
+    assert not is_old(f, "core", "0.2.0") and is_old(f, "core", "0.1.0") and not is_old(f, "core", "0.3.0")
+    assert old_state(f, "core", "0.2.0", T0 + 999 * DAY).state == "ok"
+
+
+def test_ended_tools_stop_with_a_reason():
+    f = read_feed(feed_dict(retired={"heart_rate": {"ended_at": "2027-01-01T00:00:00Z", "reason": {"en-GB": "merged"}}, "x": {}}), "stable")
+    assert [old_state(f, "heart_rate", "0.1.0", T0 + d * DAY).state for d in (0, 166, 180)] == ["ok", "warn", "stop"]
+    assert old_state(f, "heart_rate", "0.1.0", T0).reason == "retired" and f.retired["heart_rate"][1] == {"en-GB": "merged"}
+
+
+def test_tools_use_the_newest_version_that_runs_on_this_core():
+    f = read_feed(feed_dict(tools=[tool(version="0.4.0", min_core="0.3.0")],
+                            past={"heart_rate": [tool(version="0.3.0"), tool(version="0.2.0"), {"id": "heart_rate"}],
+                                  "core": [{"version": "0.2.8", "base": "B0", "code": PKG, "installer": PKG}]},
+                            blocked=[{"id": "heart_rate", "min": "0.3.0", "max": "0.3.0"}]), "stable")
+    assert best_tool(f, "heart_rate", "0.3.0").version == "0.4.0" and best_tool(f, "heart_rate", "0.2.0").version == "0.2.0"
+    assert best_tool(f, "heart_rate", "0.0.1") is None
+    assert [t.version for t in plan_tools(f, {"heart_rate": "0.1.0"}, "0.2.0")] == ["0.2.0"]
+    assert plan_tools(f, {"heart_rate": "0.3.0"}, "0.2.0") == []         # 自動では下げない
+    old = f.past["core"][0]
+    assert plan_switch(old, "B0").kind == "small" and plan_switch(old, "B1").kind == "large"
+    assert not plan_switch(old, "B0").automatic
+
+
+def test_kept_tools_follow_the_other_channel():
+    date = {"heart_rate": {"0.1.0": "2027-01-01T00:00:00Z"}, "mixer": {"0.1.0": "2027-01-01T00:00:00Z"}}
+    other = read_feed({**feed_dict("0.9.0", tools=[tool(), tool("mixer")], ended=date), "channel": "preview"}, "preview")
+    f = with_kept(read_feed(feed_dict(tools=[tool("mixer", "0.1.0")]), "stable"), other, {"heart_rate", "mixer"})
+    assert f.kept == {"heart_rate": "preview"} and f.core.version == "0.3.0"
+    assert f.tools["heart_rate"].version == "0.2.0" and f.tools["mixer"].version == "0.1.0" and set(f.ended) == {"heart_rate"}
 
 
 def test_dev_app_needs_a_new_installer_when_the_base_changes():

@@ -3,9 +3,9 @@
 標準プラグインは「最初から入っている」だけで、入れた後の扱いは追加ツールと同じ。同梱版は起動時に次のように使う。
 - 一度も配置していない ...................... コピーする
 - 配置したことがあるのに無い ................ 利用者が削除したもの。戻さない(「ツールを追加」から入れ直せる)
-- 同梱版の version が新しい ................. 置き換える。手が加えられていれば置き換えず、ログへ警告する
+- 同梱版の version が新しい ................. 置き換える。古い版に固定しているもの(skip)は
+                                              置き換えない。手が加えられていれば置き換えず、ログへ警告する
 - それ以外 .................................. 何もしない
-- 同梱をやめたもの(RETIRED) ................ 手が加えられていなければ取り除く
 開発環境では、版を上げずに直したものも試せるように、中身が変わっただけでも置き換える。
 
 配置したときの中身のハッシュ・版・入れた経路を `<plugin>\\.installed.json` に、配置したことのある id を `.bundled.json` に記録する。
@@ -25,8 +25,6 @@ from . import paths
 RECORD = ".installed.json"
 GIVEN = ".bundled.json"              # プラグインフォルダの直下に置く。配置したことのある標準プラグインの id
 OLD_RECORD = ".bundled.sha256"       # 以前の記録。ハッシュだけを持つ。経路が bundled の記録として読む
-# 同梱をやめた標準プラグイン。配置先に残っていて手が加えられていなければ、起動時に取り除く(設定は残す)
-RETIRED = ("analog_mixer", "digital_mixer")
 # 配らないもの(実行時のデータ・ビルドの中間物)。開発中のフォルダには残っている。
 SKIP_NAMES = ("__pycache__", ".pytest_cache", "_data", "_cache")
 SKIP_PATHS = (("native", "build"),)
@@ -174,8 +172,9 @@ def _wants(src: Path, dst: Path, by_content: bool) -> bool:
 
 
 def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | None = None,
-                   by_content: bool | None = None) -> int:
-    """配置・更新したプラグインの数を返す。by_content は、中身が変わっただけでも置き換えるか(既定では開発環境だけ)。"""
+                   by_content: bool | None = None, skip=()) -> int:
+    """配置・更新したプラグインの数を返す。by_content は、中身が変わっただけでも置き換えるか(既定では開発環境だけ)。
+    skip は、古い版に固定しているもの(core/16_updater.md §6)。"""
     by_content = not paths.installed() if by_content is None else by_content
     bundled_dir = bundled_dir or paths.BUNDLED_PLUGINS_DIR
     plugins_dir = plugins_dir or paths.PLUGINS_DIR
@@ -191,16 +190,6 @@ def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | Non
         else:
             shutil.rmtree(leftover, ignore_errors=True)
     count = 0
-    for pid in RETIRED:
-        dst = plugins_dir / pid
-        if not dst.is_dir() or (bundled_dir / pid).exists():
-            continue
-        record = read_record(dst)
-        if record is not None and not _untouched(dst, record[0]):
-            log.core("WARN", "process", f"retired standard plugin '{pid}' was kept because its files have been changed")
-            continue
-        shutil.rmtree(dst, ignore_errors=True)
-        log.core("INFO", "process", f"removed retired standard plugin '{pid}'")
     before = _given(plugins_dir)
     given = set(before)
     for src in sorted(bundled_dir.iterdir()):
@@ -212,7 +201,7 @@ def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | Non
             continue
         if dst.exists():
             given.add(src.name)
-            if not _wants(src, dst, by_content):
+            if src.name in skip or not _wants(src, dst, by_content):
                 continue
             record = read_record(dst)
             if record is not None and not _untouched(dst, record[0]):
