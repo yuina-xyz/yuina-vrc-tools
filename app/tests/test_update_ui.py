@@ -289,10 +289,11 @@ def test_redeploy_goes_through_replace_and_reports_failures(app, monkeypatch):
                 on_done(None)
             except OSError as e:
                 on_done(e)
-    monkeypatch.setattr(bundled, "bundled_ids", lambda: ["a", "b", "c"])
+    monkeypatch.setattr(bundled, "bundled_ids", lambda: ["a", "b", "c", "d"])
     monkeypatch.setattr(bundled, "redeploy", redeploy)
     emit = type("S", (), {"emit": lambda self, *a: done.append(a)})()
     m = type("M", (), {"_redeploying": False, "pm": Pm(), "log": AppLog(None), "_redeployed": emit,
+                       "updates": type("U", (), {"excluded": lambda self: {"d"}})(),      # 引き継ぎに関わるものは置かない
                        "core_op": lambda self, msg: None})()
     AppModel.redeploy_bundled(m)
     AppModel.redeploy_bundled(m)                             # 続けて押しても1回だけ

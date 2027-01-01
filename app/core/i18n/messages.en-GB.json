@@ -1185,5 +1185,35 @@
   },
   "ui.add_tools_none": {
     "text": "There are no tools to add"
+  },
+  "update.old_row_handed": {
+    "text": "・{name}  {version} (now replaced by {to}; {left} days left)"
+  },
+  "handover.done": {
+    "text": "Replaced {old} with {new}"
+  },
+  "handover.news_done": {
+    "text": "On this PC, {old} was replaced with {new}. The settings were passed on."
+  },
+  "handover.next_start": {
+    "text": "Will be replaced with {names} the next time you start the app"
+  },
+  "handover.back": {
+    "text": "Go back to {names}"
+  },
+  "handover.back_confirm": {
+    "text": "{old} will go back to {names}, with the settings from before the change.\n\nAll running tools stop and the app restarts. The tools you go back to are treated as old versions: you are asked to confirm every time the app starts, and they stop working when the time limit is reached."
+  },
+  "handover.forward": {
+    "text": "Switch to {names}"
+  },
+  "handover.forward_confirm": {
+    "text": "Switch to {names}. Your current settings are passed on.\n\nAll running tools stop and the app restarts."
+  },
+  "handover.back_failed": {
+    "text": "Could not go back to the previous tools. Nothing was changed"
+  },
+  "ui.list_separator": {
+    "text": ", "
   }
 }

@@ -23,6 +23,7 @@ WARN_DAYS, STOP_DAYS = 120, 240
 STOP_DAYS_MIN = 60                  # 書き間違いで全員を止めないための下限
 OLD_DAYS, OLD_WARN_DAYS = 180, 14    # 次の版が出てから使える日数と、残り何日から知らせるか(16_updater.md §5.2)
 PIN_SINCE = "0.2.7"                 # 選べる本体のうち最も古い版。これより前の本体は、固定も同意も知らない
+HANDOVER_SINCE = "0.2.8"            # 引き継ぎを知っている本体のうち最も古い版。引き継ぐ先のツールは、これ以降の本体を求める
 DAY = 86400
 NEWS_MAX = 20
 BASE_TAG = "en-GB"
@@ -107,6 +108,36 @@ class ToolRelease:
 
 
 @dataclass(frozen=True)
+class Handover:
+    """ツールの役目を、別のツールが引き継ぐ(統合・分離・名前の変更・吸収・切り出し。16_updater.md §4.5)。"""
+    sources: tuple[str, ...]        # 引き継ぐ元
+    to: dict[str, str]              # {引き継ぐ先の id: 引き継いだ後の最初の版}。元と同じ id が入ることがある(切り出し)
+    at: float | None = None         # その系統で始めた日
+    news: str = ""                  # 知らせるお知らせの id
+
+    @property
+    def key(self) -> str:
+        return f"{','.join(self.sources)}={','.join(self.to)}"
+
+    @property
+    def gone(self) -> tuple[str, ...]:
+        """配らなくなるもの。"""
+        return tuple(p for p in self.sources if p not in self.to)
+
+    @property
+    def ids(self) -> tuple[str, ...]:
+        return (*self.gone, *self.to)
+
+    def waiting(self, have: dict[str, str]) -> list[str]:
+        """まだ引き継いでいない元のツール。have は入っているツールの {id: 版}。"""
+        return [p for p in self.sources if p in have and (p not in self.to or newer(self.to[p], have[p]))]
+
+    def done(self, have: dict[str, str]) -> bool:
+        """引き継いだ後のツールが1つでも入っているか。"""
+        return any(p in have and not newer(v, have[p]) for p, v in self.to.items())
+
+
+@dataclass(frozen=True)
 class Feed:
     channel: str
     serial: int
@@ -125,6 +156,12 @@ class Feed:
     retired: dict = field(default_factory=dict)     # {id: (配るのをやめた日, 理由の表)}
     old_days: int = OLD_DAYS
     kept: dict = field(default_factory=dict)        # {id: 系統}。今の系統では配らず、別の系統から更新を受け取るもの
+    handovers: tuple = ()                           # 引き継ぎ(Handover)。古い順
+
+    @property
+    def gone(self) -> frozenset:
+        """ほかのツールに引き継いで、配らなくなったもの。"""
+        return frozenset(p for h in self.handovers for p in h.gone if p not in self.tools)
 
 
 def _texts(value) -> dict:
@@ -217,6 +254,20 @@ def _retired(value) -> dict:
             if isinstance(d, dict) and (t := parse_time(d.get("ended_at"))) is not None}
 
 
+def _handovers(value) -> tuple:
+    """引き継ぎ。読めないものは飛ばす。"""
+    out = []
+    for d in value if isinstance(value, list) else ():
+        if not isinstance(d, dict) or not isinstance(d.get("from"), list) or not isinstance(d.get("to"), dict):
+            continue
+        ids = [*d["from"], *d["to"]]
+        if (d["from"] and d["to"] and all(isinstance(p, str) and ID_RE.fullmatch(p) and not is_custom(p) for p in ids)
+                and len(set(d["from"])) == len(d["from"]) and all(parse_version(v) for v in d["to"].values())):
+            news = d.get("news")
+            out.append(Handover(tuple(d["from"]), dict(d["to"]), parse_time(d.get("at")), news if isinstance(news, str) else ""))
+    return tuple(out)
+
+
 def _hashes(value) -> dict:
     out = {}
     for pid, versions in value.items() if isinstance(value, dict) else ():
@@ -255,7 +306,8 @@ def read_feed(data: dict, channel: str, last_serial: int = 0) -> Feed:
                 _texts(stop.get("reason")) if isinstance(stop, dict) else None,
                 _past(data.get("past"), dev), _ended(data.get("ended")),
                 {k: v for k, v in steady.items() if parse_version(v)} if isinstance(steady, dict) else {},
-                _retired(data.get("retired")), days if type(days) is int and days >= STOP_DAYS_MIN else OLD_DAYS)
+                _retired(data.get("retired")), days if type(days) is int and days >= STOP_DAYS_MIN else OLD_DAYS,
+                handovers=_handovers(data.get("handovers")))
 
 
 def blocked_reason(feed: Feed | None, target: str, version: str) -> dict | None:
@@ -271,15 +323,20 @@ def blocked_reason(feed: Feed | None, target: str, version: str) -> dict | None:
 
 def with_kept(feed: Feed, other: Feed, installed) -> Feed:
     """今の系統で配っていないが、入れてあるツールの情報を、別の系統から足す(16_updater.md §7.1)。"""
-    add = [pid for pid in installed if pid in other.tools and pid not in feed.tools and pid not in feed.retired]
-    if not add:
+    lost = [p for p in installed if p not in feed.tools and p not in feed.retired and p not in feed.gone]
+    known = {h.key for h in feed.handovers}
+    # 残したツールが引き継がれたら、引き継いだ先も同じ系統から受け取る
+    passed = tuple(h for h in other.handovers if h.key not in known and any(p in h.ids for p in lost))
+    add = [p for p in dict.fromkeys([*lost, *(t for h in passed for t in h.to)]) if p in other.tools and p not in feed.tools]
+    if not add and not passed:
         return feed
+    extra = {*add, *(p for h in passed for p in h.gone if p not in feed.tools)}
 
     def more(key):
-        return {**getattr(feed, key), **{p: v for p, v in getattr(other, key).items() if p in add}}
+        return {**getattr(feed, key), **{p: v for p, v in getattr(other, key).items() if p in extra}}
     return replace(feed, tools=more("tools"), past=more("past"), ended=more("ended"), steady=more("steady"), hashes=more("hashes"),
-                   blocked=feed.blocked + tuple(b for b in other.blocked if b["id"] in add),
-                   kept={**feed.kept, **dict.fromkeys(add, other.channel)})
+                   blocked=feed.blocked + tuple(b for b in other.blocked if b["id"] in extra),
+                   kept={**feed.kept, **dict.fromkeys(add, other.channel)}, handovers=feed.handovers + passed)
 
 
 # ---- 起動の記録 ---------------------------------------------------------------
@@ -381,6 +438,58 @@ def usable(tool: ToolRelease, feed: Feed, core_version: str) -> bool:
     return not newer(tool.min_core, core_version) and blocked_reason(feed, tool.id, tool.version) is None
 
 
+# ---- 引き継ぎ(16_updater.md §4.5) ----------------------------------------------
+def held(feed: Feed | None, have: dict[str, str]) -> set[str]:
+    """引き継ぎがまだなので、単独では入れない・上げないもの。入れると、元のツールと同じ働きが二重になる。"""
+    return {t for h in (feed.handovers if feed else ()) if h.waiting(have)
+            for t, v in h.to.items() if t not in have or newer(v, have[t])}
+
+
+def replaced(feed: Feed | None, have: dict[str, str]) -> set[str]:
+    """引き継いだ先が入っているので、追加させないもの。"""
+    return {p for h in (feed.handovers if feed else ()) if h.done(have) for p in h.gone}
+
+
+def plan_handover(h: Handover, feed: Feed, have: dict[str, str], pins: dict, core_version: str) -> list[ToolRelease] | None:
+    """引き継ぐために入れるもの。まだ引き継げない・引き継ぐものが無いときは None。空なら、元のツールを片付けるだけでよい。"""
+    if not h.waiting(have) or any(p in pins for p in h.ids):
+        return None
+    out = []
+    for pid, least in h.to.items():
+        if pid in have and not newer(least, have[pid]):
+            continue
+        tool = best_tool(feed, pid, core_version)
+        if tool is None or newer(least, tool.version):
+            return None
+        out.append(tool)
+    return out
+
+
+def plan_back(h: Handover, feed: Feed, before: dict[str, str] | None, local: dict[str, str], have: dict[str, str],
+              core_version: str, now: float) -> dict[str, ToolRelease | None] | None:
+    """引き継ぐ前の組み合わせへ戻すために入れるもの。{id: 入れる版。手元に残してあるものは None}。戻せなければ None。
+
+    before は引き継ぐ前に入っていたもの(記録が無ければ None)、local は手元に残してあるもの。どちらも {id: 版}。
+    """
+    if not h.done(have):
+        return None
+
+    def allowed(pid, version):
+        return blocked_reason(feed, pid, version) is None and old_state(feed, pid, version, now).state != "stop"
+
+    def newest(pid):
+        rows = [r for r in feed.past.get(pid, ()) if usable(r, feed, core_version) and allowed(pid, r.version)
+                and (pid not in h.to or newer(h.to[pid], r.version))]
+        return max(rows, key=lambda r: parse_version(r.version), default=None)
+    ids = list(before) if before else [*h.gone, *(p for p in h.to if p in have and (p in h.sources or newest(p)))]
+    out = {}
+    for pid in ids:
+        out[pid] = None if pid in local and allowed(pid, local[pid]) else newest(pid)
+        if out[pid] is None and not (pid in local and allowed(pid, local[pid])):
+            return None
+    return out or None
+
+
 # ---- 古い版(16_updater.md §5.2) ------------------------------------------------
 def latest(feed: Feed, target: str) -> str | None:
     release = feed.core if target == "core" else feed.tools.get(target)
@@ -388,8 +497,8 @@ def latest(feed: Feed, target: str) -> str | None:
 
 
 def is_old(feed: Feed, target: str, version: str) -> bool:
-    """最新でなく、安定版で今も最新の版でもない。"""
-    return newer(latest(feed, target), version) and feed.steady.get(target) != version
+    """最新でなく、安定版で今も最新の版でもない。引き継いで配らなくなったツールは、どの版も古い。"""
+    return (target in feed.gone or newer(latest(feed, target), version)) and feed.steady.get(target) != version
 
 
 def ended_at(feed: Feed, target: str, version: str) -> float | None:

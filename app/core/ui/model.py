@@ -623,7 +623,10 @@ class AppModel(QObject):
 
         def work():
             count, failed = 0, []
+            skip = self.updates.excluded() if self.updates is not None else set()
             for pid in bundled.bundled_ids():
+                if pid in skip:                          # 引き継いだツール・引き継ぐ前のツールと、二重にしない
+                    continue
                 ended, result = threading.Event(), []
                 self.pm.replace_plugin(pid, lambda p=pid: bundled.redeploy(p),
                                        lambda e, r=result, ev=ended: (r.append(e), ev.set()))

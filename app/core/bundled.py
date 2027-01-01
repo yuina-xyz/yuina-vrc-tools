@@ -174,7 +174,7 @@ def _wants(src: Path, dst: Path, by_content: bool) -> bool:
 def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | None = None,
                    by_content: bool | None = None, skip=()) -> int:
     """配置・更新したプラグインの数を返す。by_content は、中身が変わっただけでも置き換えるか(既定では開発環境だけ)。
-    skip は、古い版に固定しているもの(core/16_updater.md §6)。"""
+    skip は、古い版に固定しているもの(core/16_updater.md §6)と、引き継ぎがまだのもの(同 §4.5)。"""
     by_content = not paths.installed() if by_content is None else by_content
     bundled_dir = bundled_dir or paths.BUNDLED_PLUGINS_DIR
     plugins_dir = plugins_dir or paths.PLUGINS_DIR
@@ -197,7 +197,7 @@ def deploy_bundled(log, bundled_dir: Path | None = None, plugins_dir: Path | Non
             continue
         dst = plugins_dir / src.name
         action = "deployed"
-        if not dst.exists() and src.name in given:
+        if not dst.exists() and (src.name in given or src.name in skip):
             continue
         if dst.exists():
             given.add(src.name)

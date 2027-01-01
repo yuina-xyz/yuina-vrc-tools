@@ -177,6 +177,12 @@ class StateStore:
         self.data["news"]["read"] = (old + [x for x in ids if x not in old])[-NEWS_READ_MAX:]
         self.changed()
 
+    def mark_news_unread(self, nid: str) -> None:
+        """もう一度知らせる。お知らせに書かれたことが、この PC で実際に起きたとき。"""
+        if nid in (self.news_read or []):
+            self.data["news"]["read"] = [x for x in self.news_read if x != nid]
+            self.changed()
+
     def custom_consents(self) -> dict[str, str]:
         """同意したカスタムツールの {id: そのときの中身のハッシュ}(17_tool_guard.md §3)。"""
         return {pid: t["custom_consent"] for pid, t in self.data["tools"].items()
@@ -198,6 +204,30 @@ class StateStore:
     def ordered_ids(self, known: list[str]) -> list[str]:
         order = [pid for pid in self.data["tools_order"] if pid in known]
         return order + [pid for pid in known if pid not in order]
+
+    def take_over(self, sources: list[str], new: list[str], known: set[str]) -> dict:
+        """引き継いだツールに、元のツールの自動起動・一覧に表示・並び順を渡す(16_updater.md §4.5)。known は前から入っていたもの。
+
+        戻り値を undo_take_over へ渡せば、元に戻せる。
+        """
+        before = copy.deepcopy({"tools": self.data["tools"], "tools_order": self.data["tools_order"]})
+        tools, order = self.data["tools"], self.data["tools_order"]
+        rows = [tools[s] for s in sources if isinstance(tools.get(s), dict)]
+        for pid in new:
+            entry = tools.setdefault(pid, {})
+            mine = [entry] if pid in known else []
+            entry["autostart"] = any(r.get("autostart") is True for r in rows + mine)
+            entry["hidden"] = bool(rows) and all(r.get("hidden") is True for r in rows + mine)
+        placed = [p for p in new if p not in known]
+        at = min((order.index(s) for s in sources if s in order), default=len(order))
+        rest = [p for p in order[:at] if p not in placed]
+        self.data["tools_order"] = rest + placed + [p for p in order[at:] if p not in placed]
+        self.save_now()
+        return before
+
+    def undo_take_over(self, before: dict) -> None:
+        self.data.update(before)
+        self.save_now()
 
     def swap(self, a: str, b: str, known: list[str]) -> None:
         """2つのツールの位置を入れ替える。並べ替えは隠したツールも含めて隣と入れ替える

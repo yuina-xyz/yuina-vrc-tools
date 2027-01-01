@@ -269,7 +269,7 @@ class CorePanel(QWidget):
         head.addStretch(1)
         if unread:
             head.addWidget(button(m.tr("ui.news_mark_read"), "small", lambda: u.mark_read([n["id"]])))
-        self._card(u.text(n["title"]), u.text(n["body"]), head)
+        self._card(u.text(n["title"]), "\n\n".join(x for x in (u.text(n["body"]), u.news_done(n)) if x), head)
 
     def _card(self, title: str, body: str, head: QHBoxLayout | None = None) -> None:
         t = self.model.tokens
@@ -409,6 +409,8 @@ class CorePanel(QWidget):
             line.addWidget(self._version_button(pid, "ui.versions_pick_working"))
             line.addStretch(1)
             names.addLayout(line)
+        if p["state"] == "error" and u.back(pid) is not None:       # 引き継いだ後、まだ一度も動いていない(16_updater.md §4.5)
+            names.addLayout(self._handover_line(pid))
         top.addLayout(names, 1)
         # 起動/停止 ・ 画面を表示 ・ 詳細表示 の3つ。他の操作と設定は詳細の中へ移した(§1.1)
         on = p["state"] in ("starting", "running")
@@ -441,6 +443,23 @@ class CorePanel(QWidget):
         b = button(m.tr(u.busy) if busy else m.tr(text), "small", lambda: choose_version(m, self, target))
         b.setEnabled(not u.busy and bool(u.versions(target)))
         return b
+
+    def _handover_line(self, pid: str) -> QHBoxLayout:
+        """引き継ぐ前のツールに戻す・引き継いだ先に替えるボタン。どちらも本体を起動し直す(16_updater.md §4.5)。"""
+        m, u = self.model, self.model.updates
+        h = QHBoxLayout()
+        h.setSpacing(m.tokens.d("gap"))
+        for found, back in ((u.back(pid), True), (u.forward(pid), False)):
+            if found is None:
+                continue
+            names = u.names(u.back_ids(found) if back else found.to)
+            key = "handover.back" if back else "handover.forward"
+            b = button(m.tr(key, names=names), "small", lambda x=found, y=back, k=key, n=names: confirm(
+                m, self, m.tr(f"{k}_confirm", names=n, old=u.names(x.to)), "ui.versions_restart", lambda: u.hand(x, y)))
+            b.setEnabled(not u.busy and u.enabled)
+            h.addWidget(b)
+        h.addStretch(1)
+        return h
 
     def _tampered(self, v: QVBoxLayout, pid: str, name: str) -> None:
         """配布したものと中身が違うので起動しなかったツール。勝手には戻さず、押したときだけ戻す(17_tool_guard.md §2.3)。"""
@@ -516,6 +535,8 @@ class CorePanel(QWidget):
             line.addWidget(self._version_button(pid, "ui.versions_pick"))
             line.addStretch(1)
             v.addLayout(line)
+        if u.back(pid) is not None and p["state"] != "error" or u.forward(pid) is not None:
+            v.addLayout(self._handover_line(pid))
         v.addSpacing(t.d("gap"))
         v.addWidget(self._plugin_settings(pid))
         if man.loaded:

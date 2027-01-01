@@ -1184,5 +1184,35 @@
   },
   "ui.add_tools_none": {
     "text": "追加できるツールはありません"
+  },
+  "update.old_row_handed": {
+    "text": "・{name}  {version}(今は {to} に引き継がれています。あと {left}日使えます)"
+  },
+  "handover.done": {
+    "text": "{old} を {new} に入れ替えました"
+  },
+  "handover.news_done": {
+    "text": "この PC では、{old} を {new} に入れ替えました。設定も渡してあります。"
+  },
+  "handover.next_start": {
+    "text": "次に起動したとき、{names} に入れ替わります"
+  },
+  "handover.back": {
+    "text": "{names} に戻す"
+  },
+  "handover.back_confirm": {
+    "text": "{old} を、入れ替える前の {names} に戻します。設定も、入れ替える前のものに戻ります。\n\n稼働中のツールはすべて止まり、本体が再起動します。戻したツールは古い版として扱うので、起動するたびに確認が出て、期限が来ると使えなくなります。"
+  },
+  "handover.forward": {
+    "text": "{names} に入れ替える"
+  },
+  "handover.forward_confirm": {
+    "text": "{names} に入れ替えます。今の設定も渡します。\n\n稼働中のツールはすべて止まり、本体が再起動します。"
+  },
+  "handover.back_failed": {
+    "text": "入れ替える前のツールに戻せませんでした。今のまま使えます"
+  },
+  "ui.list_separator": {
+    "text": "、"
   }
 }

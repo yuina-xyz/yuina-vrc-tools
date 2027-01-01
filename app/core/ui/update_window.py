@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QProgressBar, QVBoxLayout
 
 from .. import APP_NAME, DEV
 from ..localization import Msg
-from ..update_rules import CorePlan, Expiry, Feed, FeedError, blocked_reason, latest
+from ..update_rules import CorePlan, Expiry, Feed, FeedError, Handover, blocked_reason, latest
 from ..updater import DOWNLOAD_PAGE, FEED_TIMEOUT_SEC, Cancelled, UpdateError
 from .widgets import button, label
 
@@ -35,6 +35,7 @@ class Startup:
     warning: Msg | None = None
     unsupported: bool = False
     deadline: float = 0.0
+    handed: list = field(default_factory=list)      # この起動で引き継いだもの(Handover)
 
 
 class _Job(QObject):
@@ -263,18 +264,35 @@ def core_stage(updater, i18n, tokens, log) -> Startup:
         retried = True
 
 
+def trial_stage(updater, log) -> Startup:
+    """開発環境で試すとき。更新情報を取り、固定の期限だけを見る。"""
+    out = Startup(found=updater.note_start())
+    _fetch(updater, out, log)
+    out.found["pins_ended"] = set(updater.check_pins(out.feed))
+    return out
+
+
 def tool_name(i18n, feed: Feed | None, pid: str) -> str:
     """ツールを読み込む前なので、更新情報の名前を使う。"""
     if pid == "core":
         return i18n.tr("ui.core_app")
-    tool = feed.tools.get(pid) if feed is not None else None
+    tool = (feed.tools.get(pid) or next(iter(feed.past.get(pid, ())), None)) if feed is not None else None
     return reason_text(i18n, tool.name if tool else None) or pid
+
+
+def handover_names(i18n, feed: Feed | None, ids) -> str:
+    return i18n.tr("ui.list_separator").join(tool_name(i18n, feed, p) for p in ids)
 
 
 def old_text(i18n, feed: Feed | None, items: list) -> str:
     """同意の窓の説明。古い版の一覧と期限。"""
     rows = []
     for target, version, ex in items:
+        h = next((h for h in feed.handovers if target in h.gone), None) if feed is not None else None
+        if h is not None and ex.since:
+            rows.append(i18n.tr("update.old_row_handed", name=tool_name(i18n, feed, target), version=version,
+                                to=handover_names(i18n, feed, h.to), left=ex.left))
+            continue
         now = latest(feed, target) if feed is not None else None
         rows.append(i18n.tr("update.old_row", name=tool_name(i18n, feed, target), version=version, latest=now, left=ex.left)
                     if now and ex.since else
@@ -329,18 +347,20 @@ def _update(updater, i18n, tokens, log, plan: CorePlan, out: Startup) -> None:
         out.warning = Msg.of(e.msg_id)
 
 
-def tool_stage(updater, i18n, tokens, log, startup: Startup) -> None:
-    """入れてあるツールを更新する。標準プラグインを配置したあと、どのツールも動いていないうちに呼ぶ。"""
+def tool_stage(updater, i18n, tokens, log, startup: Startup, state) -> None:
+    """ツールの引き継ぎと更新。標準プラグインを配置したあと、どのツールも動いていないうちに呼ぶ。"""
     updater.prune_tool_backups(startup.feed)
-    if not startup.fetched:
-        return
-    tools = updater.plan_tools(startup.feed)
-    if not tools:
-        return
+    updater.prune_handed(startup.feed)
     win = UpdateWindow(i18n, tokens, i18n.tr("ui.update_window_tools"))
     win.set_text("update.checking")
-    win.show()
     try:
+        _hand_back(updater, log, startup, win)
+        if not startup.fetched:
+            return
+        _hand_over(updater, log, startup, state, win)
+        tools = updater.plan_tools(startup.feed)
+        if tools:
+            win.show()
         for tool in tools:
             job = _Job()
             job.progress.connect(win.on_progress)
@@ -360,3 +380,65 @@ def tool_stage(updater, i18n, tokens, log, startup: Startup) -> None:
     finally:
         win.hide()
         win.deleteLater()
+
+
+def _stage_tools(updater, tools: list, win: UpdateWindow, deadline: float | None) -> dict:
+    """まとめて入れるツールを、すべて取得して確かめる。1つでも駄目なら UpdateError / Cancelled。"""
+    out = {}
+    for tool in tools:
+        job = _Job()
+        job.progress.connect(win.on_progress)
+        out[tool.id] = job.run(lambda progress, t=tool: updater.fetch_tool(t, progress, None, deadline))
+    return out
+
+
+def _hand_over(updater, log, startup: Startup, state, win: UpdateWindow) -> None:
+    """引き継ぎ(§4.5)。続けて引き継がれていれば、1つずつ進める。失敗したら元のツールのまま、次の起動でまた試す。"""
+    feed, failed = startup.feed, set()
+    while True:
+        found = next(((h, tools) for h in feed.handovers if h.key not in failed
+                      and (tools := updater.plan_handover(feed, h)) is not None), None)
+        if found is None:
+            return
+        h, tools = found
+        win.show()
+        undo = None
+        try:
+            staged = _stage_tools(updater, tools, win, startup.deadline)
+            win.installing()
+            have = updater.installed_tools(feed)
+            undo = state.take_over(h.waiting(have), list(h.to), set(have))
+            _Job().run(lambda _p, h=h, s=staged: updater.hand_over(feed, h, s))
+        except (UpdateError, Cancelled) as e:
+            failed.add(h.key)
+            if undo is not None:
+                state.undo_take_over(undo)
+            if isinstance(e, Cancelled):
+                log.core("INFO", "update", "the handover did not finish in time; will retry on the next start")
+            else:
+                log.core("ERROR", "update", f"handover {h.key} failed: {e}", e.msg_id)
+                startup.warning = Msg.of(e.msg_id)
+            continue
+        if h.news:
+            state.mark_news_unread(h.news)               # 前に読んでいても、入れ替えたときにもう一度知らせる
+        startup.handed.append(h)
+
+
+def _hand_back(updater, log, startup: Startup, win: UpdateWindow) -> None:
+    """「引き継ぐ前のツールに戻す」を押して起動し直したとき。失敗したら今のまま起動し、繰り返さない。"""
+    key, feed = updater.status.get("hand_back"), startup.feed
+    if key is None:
+        return
+    try:
+        updater.save_status(hand_back=None)
+        h: Handover | None = next((h for h in feed.handovers if h.key == key), None) if feed is not None else None
+        plan = updater.plan_back(feed, h) if h is not None else None
+        if plan is None:
+            raise UpdateError("handover.back_failed", str(key))
+        win.show()
+        staged = _stage_tools(updater, [t for t in plan.values() if t is not None], win, None)
+        win.installing()
+        _Job().run(lambda _p: updater.hand_back(feed, h, staged))
+    except (UpdateError, Cancelled, OSError) as e:
+        log.core("ERROR", "update", f"could not go back: {e}", "handover.back_failed")
+        startup.warning = Msg.of("handover.back_failed")

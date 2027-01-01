@@ -14,9 +14,10 @@ from PySide6.QtWidgets import QApplication
 from .. import bundled
 from ..localization import Msg
 from ..manifest import is_custom
-from ..update_rules import (PIN_SINCE, CorePlan, Expiry, Feed, FeedError, ToolRelease, best_tool, blocked_reason,
-                            is_old, newer, old_state, usable)
+from ..update_rules import (PIN_SINCE, CorePlan, Expiry, Feed, FeedError, Handover, ToolRelease, best_tool,
+                            blocked_reason, held, is_old, newer, old_state, replaced, usable)
 from ..updater import Cancelled, UpdateError
+from .update_window import handover_names
 
 CHECK_MS = 6 * 60 * 60 * 1000
 FIRST_RETRY_MS = 60 * 1000          # 起動時に確認できなかったとき
@@ -46,6 +47,7 @@ class UpdateService(QObject):
         self.expiry = updater.expiry(self.feed) if enabled else Expiry()     # 期限(§5.1)。使っている途中では止めない
         self.tools: list[ToolRelease] = []
         self.pending: tuple | None = None            # 終了したら入れ替える。finish_core に渡すもの
+        self.restarting = False                      # 終了したら、今の版で起動し直す
         self._switched = False                       # 系統を変えてから、まだ確認していない
         self._background: threading.Thread | None = None
         self._stop_background = threading.Event()
@@ -53,6 +55,7 @@ class UpdateService(QObject):
         self._seed_news()
         self._post.connect(lambda fn: fn(), Qt.QueuedConnection)
         self.changed.connect(model.changed)
+        model.changed.connect(self._note_running)
         self._timer = QTimer(self, interval=CHECK_MS, timeout=self.check)
         self._bg_timer = QTimer(self, interval=BACKGROUND_MS, timeout=self._maybe_background)
         if enabled:
@@ -113,6 +116,9 @@ class UpdateService(QObject):
     def tool_note(self, pid: str, version: str) -> str:
         """プラグインタブの行に出す、古い版・配布の終了の説明。無ければ空(13_ui_core_panel/plugins_tab.md §1.1)。"""
         e = self.tool_expiry(pid, version)
+        h = self._passing(pid)
+        if h is not None and pid not in self.updater.pins:
+            return self.model.tr("handover.next_start", names=self.names(h.to))
         if e.state == "stop" or not e.reason and e.since == 0:      # 止まっているときは、エラーの文に出ている
             return ""
         if e.reason == "retired":
@@ -133,7 +139,7 @@ class UpdateService(QObject):
         """まだ入っていないツールと、いま追加できるか(§4.4)。"""
         if self.feed is None:
             return []
-        have = set(self.model.plugins())
+        have = {*self.model.plugins(), *self.excluded()}
         core = self.updater.version
         rows = [(best_tool(self.feed, pid, core) or t, usable(t, self.feed, core) or best_tool(self.feed, pid, core) is not None)
                 for pid, t in self.feed.tools.items() if pid not in have and pid not in self.feed.kept
@@ -181,8 +187,9 @@ class UpdateService(QObject):
         if feed is not None:
             self.feed, self.checked_at = feed, datetime.now()
             self._feed_changed()
-            if self._switched and feed.kept:             # 残すか消すかを選んでもらう(16_updater.md §7.1)
-                self.model.question.emit({"kind": "kept_tools", "tools": sorted(feed.kept)})
+            kept = sorted(feed.kept.keys() & self.updater.installed_ids())
+            if self._switched and kept:                  # 残すか消すかを選んでもらう(16_updater.md §7.1)
+                self.model.question.emit({"kind": "kept_tools", "tools": kept})
             self._switched = False
         self._background_failed = False
         self.expiry = self.updater.expiry(self.feed)
@@ -208,7 +215,23 @@ class UpdateService(QObject):
         return sorted(rows, key=lambda r: not r[1])
 
     def unread_news(self, important: bool = False) -> list[dict]:
-        return [n for n, unread in self.news() if unread and (n["important"] or not important)]
+        return [n for n, unread in self.news() if unread and (not important or (n["important"] and self._concerns_me(n)))]
+
+    def _concerns_me(self, n: dict) -> bool:
+        """引き継ぎのお知らせは、関わるツールを使っている人にだけ、起動時の窓を出す。"""
+        linked = [h for h in self.feed.handovers if h.news == n["id"]]
+        have = self.updater.installed_tools(self.feed) if linked else {}
+        return not linked or any(h.key in self.updater.handed or h.waiting(have) for h in linked)
+
+    def news_done(self, n: dict) -> str:
+        """お知らせに足す、この PC で実際に行った入れ替え。"""
+        rows = []
+        for h in self.feed.handovers:
+            record = self.updater.handed.get(h.key) if h.news == n["id"] else None
+            if record is not None:
+                rows.append(self.model.tr("handover.news_done", old=self.names([p for p in h.sources if p in record["before"]]),
+                                          new=self.names(h.to)))
+        return "\n".join(rows)
 
     def mark_read(self, ids: list[str]) -> None:
         self.model.state.mark_news_read(ids)
@@ -347,6 +370,71 @@ class UpdateService(QObject):
         else:
             self._switch_tool(row["release"], not row["latest"], settings)
 
+    # ---- 引き継ぎ(§4.5) ----
+    def names(self, ids) -> str:
+        return handover_names(self.model.i18n, self.feed, ids)
+
+    def _have(self) -> dict[str, str]:
+        return {pid: p["manifest"].version for pid, p in self.model.plugins().items()}
+
+    def excluded(self) -> set[str]:
+        """単独では入れさせないツール。入れると、同じ働きのものが二重になる。"""
+        have = self._have()
+        return held(self.feed, have) | replaced(self.feed, have)
+
+    def _passing(self, pid: str) -> Handover | None:
+        """次の起動で、ほかのツールに引き継がれる元のツールか。固定していて、引き継いでいないときも返す。"""
+        have = self._have()
+        return next((h for h in (self.feed.handovers if self.feed else ()) if pid in h.gone and pid in h.waiting(have)
+                     and all(t in self.feed.tools or t in self.feed.past for t in h.to)), None)
+
+    def forward(self, pid: str) -> Handover | None:
+        """引き継ぐ前の版に固定しているツールの、引き継ぐ先。"""
+        h = next((h for h in (self.feed.handovers if self.feed else ()) if pid in h.waiting(self._have())), None)
+        return h if h is not None and pid in self.updater.pins else None
+
+    def back(self, pid: str) -> Handover | None:
+        """引き継ぐ前の組み合わせに戻せるツールか。古い版を使えるようにしたときと、まだ一度も動いていないときに戻せる。"""
+        for h in self.feed.handovers if self.feed else ():
+            if pid in h.to and h.done(self._have()):
+                fresh = pid in (self.updater.handed.get(h.key) or {}).get("waiting", [])
+                p = self.model.plugins().get(pid)
+                if (self.updater.allow_old or (fresh and p is not None and p["state"] == "error")) \
+                        and self.updater.plan_back(self.feed, h):
+                    return h
+        return None
+
+    def back_ids(self, h: Handover) -> list[str]:
+        return list(self.updater.plan_back(self.feed, h) or ())
+
+    def hand(self, h: Handover, back: bool) -> None:
+        """引き継ぐ前へ戻す・引き継ぎ直す。本体を起動し直し、ツールが動いていないうちに入れ替える。"""
+        if self.busy or not self.enabled:
+            return
+        try:
+            if back:
+                self.updater.save_status(hand_back=h.key)
+            else:
+                self.updater.save_status(pins={k: v for k, v in self.updater.pins.items() if k not in h.ids} or None)
+        except OSError as e:
+            self._failed(e)
+            self.changed.emit()
+            return
+        self.restarting = True
+        QApplication.instance().quit()
+
+    def _note_running(self) -> None:
+        """引き継いだ先のツールが動いたら記録し、残しておいた元のツールを片付ける。"""
+        if not any(r.get("waiting") for r in self.updater.handed.values()):
+            return
+        try:
+            old = self.updater.tools_ran({pid for pid, p in self.model.plugins().items() if p["state"] == "running"})
+        except OSError as e:
+            self.log.core("WARN", "update", f"could not write status.json: {e}")
+            return
+        if old:
+            threading.Thread(target=self.updater.clean_handed, args=(old,), name="handover-clean", daemon=True).start()
+
     def set_allow_old(self, on: bool) -> None:
         """「古い版を使えるようにする」。オフにしたら、固定をすべて外して最新に上げる。"""
         try:
@@ -390,13 +478,16 @@ class UpdateService(QObject):
     def finish(self) -> None:
         """本体の終了処理の最後(全ツールを止め、state.json を書いたあと)に呼ぶ。"""
         self._stop_background.set()
+        if self.restarting:
+            self.updater.restart()
+            return
         if self.pending is None:
             return
         try:
             self.updater.finish_core(*self.pending)
         except (UpdateError, OSError) as e:
             self._failed(e)
-            self.updater.restart_after_failure(self.warning.id)
+            self.updater.restart(self.warning.id)
 
     # ---- ツール(§4.3・§4.4) ----
     def _start_tools(self, tools: list[ToolRelease]) -> None:
@@ -438,7 +529,7 @@ class UpdateService(QObject):
             found = next((t for t in self.feed.past.get(pid, ()) if t.version == pinned), None)
             if found is not None:
                 return found
-        tool = self.feed.tools.get(pid) if self.feed is not None else None
+        tool = (self.feed.tools.get(pid) or next(iter(self.feed.past.get(pid, ())), None)) if self.feed is not None else None
         if tool is not None and not usable(tool, self.feed, self.updater.version):
             tool = None
         if pid in bundled.bundled_ids():

@@ -20,6 +20,8 @@ from core import APP_NAME, APP_NAMES, DEV, paths  # noqa: E402
 from core.applog import AppLog  # noqa: E402
 from core.winproc import SingleInstance, bring_existing_to_front, set_app_id, tell, window_exists  # noqa: E402
 
+RESTART = 75                        # 開発環境で試しているときの終了コード。呼んだ側が起動し直す
+
 
 def show_running() -> None:
     """もう動いている窓を前に出す。通常版と開発用の、もう一方が動いているときは、閉じるように伝える。"""
@@ -69,9 +71,9 @@ def main() -> int:
     from core.ui.model import AppModel, deploy_bundled
     from core.ui.tokens import Tokens
     from core.ui.update_service import UpdateService
-    from core.ui.update_window import core_stage, reason_text, tool_stage
+    from core.ui.update_window import core_stage, handover_names, reason_text, tool_stage, trial_stage
     from core.ui.window import MainWindow
-    from core.update_rules import CHANNELS, DEV_CHANNEL
+    from core.update_rules import CHANNELS, DEV_CHANNEL, held
     from core.updater import Updater
 
     state = StateStore(paths.STATE_FILE, log)
@@ -110,9 +112,15 @@ def main() -> int:
         if "state_reverted" in startup.found:     # 古い版へ替えられなかったので、設定を元に戻した
             state.load()
             i18n.set_current(i18n.resolve_setting(state.window["language"]))
-    deploy_bundled(log, skip=updater.pins)                         # 未配置・古くなった標準プラグインをコピーする
-    if installed:
-        tool_stage(updater, i18n, tokens, log, startup)
+    elif trial_url:                               # 本体の入れ替えは試せない。ツールの引き継ぎと更新だけを行う
+        tokens, startup = Tokens(state.window["size_preset"], state.window["theme"]), trial_stage(updater, log)
+        app.setStyleSheet(tokens.qss())
+        app.setQuitOnLastWindowClosed(False)
+    feed = startup.feed if startup is not None else None
+    # 未配置・古くなった標準プラグインをコピーする。古い版に固定しているものと、引き継ぎがまだのものは除く
+    deploy_bundled(log, skip={*updater.pins, *held(feed, updater.installed_tools(feed))})
+    if startup is not None:
+        tool_stage(updater, i18n, tokens, log, startup, state)
         app.setQuitOnLastWindowClosed(True)
     available = app.primaryScreen().availableGeometry().width()
 
@@ -135,6 +143,10 @@ def main() -> int:
         model.core_op(Msg.of("update.done", version=updater.version))
     elif startup is not None and "switched_from" in startup.found:
         model.core_op(Msg.of("update.switched", version=updater.version))
+    if startup is not None and startup.handed:
+        h = startup.handed[-1]
+        model.core_op(Msg.of("handover.done", old=handover_names(i18n, startup.feed, h.sources),
+                             new=handover_names(i18n, startup.feed, h.to)))
     if args.select:
         model.selected = args.select
     if args.tab == "log":                            # ログは「統計・ログ」タブの中の切り替え
@@ -166,7 +178,8 @@ def main() -> int:
                 pop.grab().save(str(Path(args.screenshot).with_suffix(f".{pid}.png")))
             app.quit()
         QTimer.singleShot(int(args.wait * 1000), shoot)
-    return app.exec()
+    code = app.exec()
+    return RESTART if model.updates.restarting and not installed else code
 
 
 if __name__ == "__main__":

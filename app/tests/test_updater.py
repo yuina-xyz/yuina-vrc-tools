@@ -467,7 +467,7 @@ def test_publish_feed_end_to_end(tmp_path):
 
     def run(channel, **kw):
         a = argparse.Namespace(**{**dict(channel=channel, site=tmp_path, key="k1", source=None, core=None, tool=[],
-                                         tool_zip=[], retire=[], block=[], unblock=[], reason=None, news=None, remove_news=[],
+                                         tool_zip=[], retire=[], hand_over=[], block=[], unblock=[], reason=None, news=None, remove_news=[],
                                          blocked=None, zip=None, warn_days=None, stop_days=None, custom_stop=None, custom_resume=False), **kw})
         return (publish_feed.refresh if channel is None else publish_feed.make)(
             *((a, keys, private) if channel is None else (a, keys, private, get)))

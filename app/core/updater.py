@@ -21,9 +21,9 @@ from pathlib import Path, PurePosixPath
 
 from . import bundled, paths
 from .manifest import is_custom
-from .update_rules import (CHANNELS, DEV_CHANNEL, CoreRelease, CorePlan, Expiry, Feed, FeedError, Package, ToolRelease,
-                           blocked_reason, expiry, is_old, newer, old_state, on_start, parse_time, plan_core, plan_switch,
-                           plan_tools, read_feed, verify, with_kept)
+from .update_rules import (CHANNELS, DEV_CHANNEL, CoreRelease, CorePlan, Expiry, Feed, FeedError, Handover, Package,
+                           ToolRelease, blocked_reason, expiry, held, is_old, newer, old_state, on_start, parse_time, plan_back,
+                           plan_core, plan_handover, plan_switch, plan_tools, read_feed, verify, with_kept)
 
 FEED_URL = "https://yuina-xyz.github.io/yuina-vrc-tools/feed/v1/{channel}.json"
 DOWNLOAD_PAGE = "https://yuina-xyz.github.io/yuina-vrc-tools/"
@@ -34,6 +34,7 @@ BACKUP_KEEP = 3
 CHUNK = 64 * 1024
 LAUNCHER = "YuinaVrcTools.exe"
 CODE_DIR, NEW_DIR = "app", "app.new"
+HANDOVER_DIR = "_handover"           # 引き継いだツールが受け取る、元のツールの設定の写し(plugin/13_handover.md)
 DETACHED_PROCESS = 0x00000008
 
 
@@ -180,12 +181,13 @@ class Updater:
         """今の系統で配っていないツールが入っていれば、別の系統の情報を足す。取れなければ、前に受け取ったものを使う。"""
         if feed.channel == DEV_CHANNEL:
             return feed
-        lost = {p for p in self.installed_ids() if p not in feed.tools and p not in feed.retired and not is_custom(p)}
+        lost = {p for p in self.installed_ids() if p not in feed.tools and p not in feed.retired
+                and p not in feed.gone and not is_custom(p)}
         for channel in CHANNELS:
             if not lost or channel in (feed.channel, DEV_CHANNEL):
                 continue
             other = self._read_cached(channel)
-            if fetch and (other is None or lost & other.tools.keys()):
+            if fetch and (other is None or lost & (other.tools.keys() | other.gone)):
                 try:
                     other = self._fetch_channel(channel)
                 except (OSError, FeedError) as e:
@@ -265,6 +267,12 @@ class Updater:
             elif old_state(feed, target, version, self.now()).state == "stop" or blocked_reason(feed, target, version) is not None:
                 del pins[target]
                 over.append(target)
+        for h in feed.handovers if feed is not None else ():     # 一緒に戻したものは、一緒に引き継ぐ(§4.5)
+            if any(p in over for p in h.ids) and h.waiting(self.installed_tools(feed)):
+                both = [p for p in h.ids if p in pins]
+                over += both
+                for p in both:
+                    del pins[p]
         if pins != self.pins:
             self.save_status(pins=pins or None)
         return over
@@ -311,10 +319,10 @@ class Updater:
     def plan_tools(self, feed: Feed | None) -> list[ToolRelease]:
         if feed is None:
             return []
-        installed, pins = {}, self.pins
+        installed, pins, wait = {}, self.pins, held(feed, self.installed_tools(feed))
         for pid, tool in feed.tools.items():
             folder = self.plugins_dir / pid
-            if pid in pins or not (folder / "plugin.toml").exists():
+            if pid in pins or pid in wait or not (folder / "plugin.toml").exists():
                 continue
             version = bundled.version_text(folder)
             # ハッシュの計算は重いので、版が新しいものだけ手が加えられていないかを確かめる
@@ -324,6 +332,11 @@ class Updater:
 
     def installed_ids(self) -> set[str]:
         return {d.name for d in self.plugins_dir.iterdir() if d.is_dir()} if self.plugins_dir.exists() else set()
+
+    def installed_tools(self, feed: Feed | None) -> dict[str, str]:
+        """引き継ぎに関わるツールのうち、入っているものの {id: 版}。"""
+        ids = {p for h in (feed.handovers if feed else ()) for p in h.ids}
+        return {p: self.installed_version(p) for p in ids if (self.plugins_dir / p / "plugin.toml").exists()}
 
     # ---- 取得 ----
     def file_for(self, plan: CorePlan) -> Path:
@@ -461,11 +474,12 @@ class Updater:
         subprocess.Popen(argv, cwd=str(self.root), creationflags=DETACHED_PROCESS, close_fds=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    def restart_after_failure(self, msg_id: str) -> None:
-        """終了間際に適用できなくなったとき。今の版で起動し直し、次の起動で理由を知らせる。"""
+    def restart(self, notice: str | None = None) -> None:
+        """今の版で起動し直す。notice は、次の起動で知らせる理由(終了間際に適用できなくなったとき)。"""
         try:
-            self.save_status(notice=msg_id)
-            self._spawn([str(self.root / LAUNCHER), "--wait-pid", str(os.getpid())])
+            self.save_status(notice=notice)
+            if paths.installed():                        # 開発環境では、呼んだ側(tools\\try_handover.py)が起動し直す
+                self._spawn([str(self.root / LAUNCHER), "--wait-pid", str(os.getpid())])
         except OSError as e:
             self.log.core("ERROR", "update", f"could not restart: {e}")
 
@@ -604,3 +618,187 @@ class Updater:
             shutil.rmtree(staged, ignore_errors=True)
             shutil.rmtree(fresh, ignore_errors=True)
         self.log.core("INFO", "update", f"installed '{tool.id}' {tool.version} from the feed")
+
+    # ---- 引き継ぎ(§4.5) ----
+    # 入れ替えも、元へ戻すのも、起動したとき(どのツールも動いていないうち)だけに行う
+    @property
+    def handed(self) -> dict[str, dict]:
+        """引き継いだ記録。{Handover.key: {"before": 引き継ぐ前の {id: 版}, "waiting": まだ一度も動いていないもの}}"""
+        found = self.status.get("handed")
+        return {k: v for k, v in found.items() if isinstance(v, dict) and isinstance(v.get("before"), dict)} if isinstance(
+            found, dict) else {}
+
+    def _set_handed(self, key: str, record: dict | None, **changes) -> None:
+        rows = {k: v for k, v in self.handed.items() if k != key}
+        if record is not None:
+            rows[key] = record
+        self.save_status(handed=rows or None, **changes)
+
+    def _aside(self, h: Handover) -> Path:
+        """引き継ぐ前のツールを、新しいツールが一度動くまで残しておく場所。"""
+        return self.dir / "handed" / h.key
+
+    def plan_handover(self, feed: Feed, h: Handover) -> list[ToolRelease] | None:
+        have = self.installed_tools(feed)
+        tools = plan_handover(h, feed, have, self.pins, self.version)
+        # 手を加えたツールは、更新と同じく触らない
+        if tools is None or not all(bundled.untouched(self.plugins_dir / p)
+                                    for p in {*h.waiting(have), *(t.id for t in tools if t.id in have)}):
+            return None
+        return tools
+
+    def hand_over(self, feed: Feed, h: Handover, staged: dict[str, Path]) -> None:
+        """引き継ぐ。staged は、入れるツールの展開先。失敗したら元のまま UpdateError。"""
+        have, new = self.installed_tools(feed), {p: bundled.version_text(d) for p, d in staged.items()}
+        sources = h.waiting(have)
+        given = []
+        try:
+            for pid in {*sources, *(p for p in new if p in have)}:
+                self.backup_tool(pid)
+            for pid in h.to:                             # 切り出しで残るツールは、自分の設定をそのまま使う
+                rows = [s for s in sources if s != pid]
+                if not rows or pid in sources:
+                    continue
+                dest = paths.data_dir(pid) / HANDOVER_DIR
+                given.append(dest)
+                shutil.rmtree(dest, ignore_errors=True)
+                for s in rows:
+                    if paths.data_dir(s).exists():
+                        shutil.copytree(paths.data_dir(s), dest / s)
+                    else:
+                        (dest / s).mkdir(parents=True)   # 設定が無くても、使っていたことは伝わるようにする
+            self._exchange(staged, [p for p in h.gone if p in have], self._aside(h))
+        except (OSError, UpdateError) as e:
+            for dest in given:
+                shutil.rmtree(dest, ignore_errors=True)
+            if isinstance(e, UpdateError):
+                raise
+            raise UpdateError("update.apply_failed", repr(e)) from e
+        before = {p: have[p] for p in h.ids if p in have}
+        try:
+            self._set_handed(h.key, {"before": before, "waiting": sorted(h.to)})
+        except OSError as e:                             # 記録が無くても使える。元へ戻すときは取り直す
+            self.log.core("WARN", "update", f"could not record the handover: {e}")
+        self.log.core("INFO", "update", f"handed over {', '.join(before)} to {', '.join(h.to)}")
+
+    def _exchange(self, put: dict[str, Path], remove: list[str], aside: Path | None) -> None:
+        """いくつものツールをまとめて入れ替える。1つでも失敗したら、全部を元に戻して OSError。
+
+        aside は、入れ替える前のツールを残しておく場所。None なら残さない。
+        """
+        work, done = self.dir / "exchange", []
+        old = [p for p in {*put, *remove} if (self.plugins_dir / p).exists()]
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            work.mkdir(parents=True)
+            for pid in old:                              # 先に写しをそろえる。足りなければ、何も変えずに終わる
+                shutil.copytree(self.plugins_dir / pid, work / pid)
+            for pid, folder in put.items():
+                done.append(pid)
+                bundled.place(folder, self.plugins_dir / pid, source="feed")
+            for pid in remove:
+                if pid in old:
+                    done.append(pid)
+                    gone = self.plugins_dir / f"{pid}.old"
+                    shutil.rmtree(gone, ignore_errors=True)
+                    (self.plugins_dir / pid).rename(gone)
+            if aside is not None:
+                shutil.rmtree(aside, ignore_errors=True)
+                aside.parent.mkdir(parents=True, exist_ok=True)
+                work.rename(aside)
+        except OSError:
+            for pid in done:
+                self._put_back(pid, work / pid if pid in old else None)
+            raise
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        for pid in remove:
+            shutil.rmtree(self.plugins_dir / f"{pid}.old", ignore_errors=True)
+
+    def _put_back(self, pid: str, saved: Path | None) -> None:
+        dest = self.plugins_dir / pid
+        try:
+            if saved is None:
+                shutil.rmtree(dest)
+            else:
+                record = bundled.read_record(saved)
+                bundled.place(saved, dest, source=record[1] if record else "feed")
+                shutil.rmtree(self.plugins_dir / f"{pid}.old", ignore_errors=True)
+        except OSError as e:
+            self.log.core("ERROR", "update", f"could not put '{pid}' back: {e}")
+
+    def tools_ran(self, running: set[str]) -> list[str]:
+        """動いたツールを記録する。引き継いだ先がすべて一度動いたら、残しておいた元のツールを片付けてよい。その id を返す。"""
+        out = []
+        for key, record in self.handed.items():
+            left = [p for p in record.get("waiting", []) if p not in running]
+            if left == record.get("waiting", []):
+                continue
+            self._set_handed(key, {**record, "waiting": left})
+            if not left:
+                out += [p for p in record["before"] if p not in key.partition("=")[2].split(",")]
+        return out
+
+    def prune_handed(self, feed: Feed | None) -> None:
+        """期限が切れて戻せなくなった、元のツールのフォルダを消す。"""
+        for key, record in self.handed.items() if feed is not None else ():
+            if all(old_state(feed, p, v, self.now()).state == "stop" for p, v in record["before"].items()):
+                shutil.rmtree(self.dir / "handed" / key, ignore_errors=True)
+
+    def clean_handed(self, ids: list[str]) -> None:
+        """役目を終えた元のツールの、残しておいたフォルダ・依存・キャッシュを消す。設定は消さない。"""
+        for key, record in self.handed.items():
+            if not record.get("waiting"):
+                shutil.rmtree(self.dir / "handed" / key, ignore_errors=True)
+        for pid in ids:
+            if not (self.plugins_dir / pid).exists():
+                shutil.rmtree(paths.venv_dir(pid), ignore_errors=True)
+                shutil.rmtree(paths.cache_dir(pid), ignore_errors=True)
+
+    def plan_back(self, feed: Feed, h: Handover) -> dict[str, ToolRelease | None] | None:
+        before, aside = (self.handed.get(h.key) or {}).get("before"), self._aside(h)
+        local = {p: bundled.version_text(aside / p) for p in before or {} if (aside / p / "plugin.toml").exists()}
+        return plan_back(h, feed, before, local, self.installed_tools(feed), self.version, self.now())
+
+    def hand_back(self, feed: Feed, h: Handover, staged: dict[str, Path]) -> None:
+        """引き継ぐ前の組み合わせへ戻し、その版に固定する。staged に無いものは、手元に残してあるものを使う。"""
+        have, aside = self.installed_tools(feed), self._aside(h)
+        ids = list(self.plan_back(feed, h) or staged)
+        put = {p: staged.get(p, aside / p) for p in ids}
+        pins = {**{k: v for k, v in self.pins.items() if k not in h.ids}, **{p: bundled.version_text(d) for p, d in put.items()}}
+        try:
+            for pid in h.to:
+                if pid in have:
+                    self.backup_tool(pid)
+            self._exchange(put, [p for p in h.to if p in have and p not in put], None)
+            self._set_handed(h.key, None, pins=pins)
+        except OSError as e:
+            raise UpdateError("update.apply_failed", repr(e)) from e
+        for pid in h.to:
+            shutil.rmtree(paths.data_dir(pid) / HANDOVER_DIR, ignore_errors=True)
+            if pid in put and (saved := self.tool_settings(pid, pins[pid])) is not None:     # 前からあったものは、その頃の設定へ
+                self._swap_data(pid, saved)
+        shutil.rmtree(aside, ignore_errors=True)
+        self.log.core("INFO", "update", "went back to " + ", ".join(f"{p} {pins[p]}" for p in put))
+
+    def _swap_data(self, pid: str, saved: Path) -> None:
+        """設定を控えのものにする。できなければ、今の設定のまま使う。"""
+        data = paths.data_dir(pid)
+        fresh, old = data.with_name(data.name + ".new"), data.with_name(data.name + ".old")
+        try:
+            for d in (fresh, old):
+                shutil.rmtree(d, ignore_errors=True)
+            shutil.copytree(saved, fresh)
+            if data.exists():
+                data.rename(old)
+            try:
+                fresh.rename(data)
+            except OSError:
+                if old.exists():
+                    old.rename(data)
+                raise
+        except OSError as e:
+            self.log.core("ERROR", "update", f"could not restore the settings of '{pid}': {e}")
+        finally:
+            for d in (fresh, old):
+                shutil.rmtree(d, ignore_errors=True)

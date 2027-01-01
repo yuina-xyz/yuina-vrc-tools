@@ -34,6 +34,10 @@
 ツールの配布を終える。180日は使え、その間に理由が出る:
     python src\\app\\tools\\publish_feed.py make stable --site ... --key-file ... --retire heart_rate --reason reason.json
 
+ツールの役目を別のツールに引き継ぐ(統合・分離・名前の変更など)。「元=先:お知らせの id」。先のツールとお知らせも同時に出す:
+    python src\\app\\tools\\publish_feed.py make preview --site ... --key-file ... --tool new_tool=0.1.0 ^
+        --hand-over old_a,old_b=new_tool:2027-03-merge --news news.json
+
 過去の版と期限の日付(past・ended)は、前の更新情報から自動で作る。安定版を変えたら、先行版の更新情報も一緒に作り直す。
 
 変更点の文は、zip に入っている更新履歴(changes.json)から、その版のものを取る。--blocked は、その項目を丸ごと置き換える JSON の配列。
@@ -65,7 +69,7 @@ import key_store  # noqa: E402
 
 from core import bundled, changes, guard  # noqa: E402
 from core.manifest import SUPPORTED_API, is_custom  # noqa: E402
-from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, NEWS_ID, NEWS_MAX, OLD_DAYS, PIN_SINCE,  # noqa: E402
+from core.update_rules import (CHANNELS, DEV_CHANNEL, DEV_KEYS, FORMAT, HANDOVER_SINCE, NEWS_ID, NEWS_MAX, OLD_DAYS, PIN_SINCE,  # noqa: E402
                                STOP_DAYS_MIN, FeedError, newer, parse_time, parse_version, read_feed, verify)
 
 RELEASES = "https://github.com/yuina-xyz/yuina-vrc-tools/releases/download"
@@ -269,6 +273,11 @@ def _entries(feed: dict | None) -> dict[str, dict]:
     return {"core": feed["core"], **{t["id"]: t for t in feed.get("tools", [])}} if feed else {}
 
 
+def gone_ids(feed: dict | None) -> set[str]:
+    """ほかのツールに引き継いで、配らなくなったもの。"""
+    return {p for h in (feed or {}).get("handovers", []) for p in h["from"] if p not in h["to"]}
+
+
 def _seed_ended(feed: dict) -> dict:
     """この仕組みより前に出した開発版の本体は、releases の日付から数える。"""
     rows = feed.get("releases", [])
@@ -277,7 +286,7 @@ def _seed_ended(feed: dict) -> dict:
 
 def history(new: dict, old: dict | None, stable: dict | None = None) -> None:
     """new に past・ended・steady・retired を書く。old は同じ系統の前の中身、stable は先行版を作るときの安定版の中身。"""
-    when, now, was = new["published_at"], _entries(new), _entries(old)
+    when, now, was, gone = new["published_at"], _entries(new), _entries(old), gone_ids(new)
     past = {t: list(rows) for t, rows in (old or {}).get("past", {}).items()}
     ended = {t: dict(rows) for t, rows in ((old or {}).get("ended") or (_seed_ended(old) if old else {})).items()}
     for target, entry in now.items():
@@ -293,29 +302,57 @@ def history(new: dict, old: dict | None, stable: dict | None = None) -> None:
         for v in new.get("hashes", {}).get(target, {}):  # 日付の分からない古い版は、この仕組みで初めて出した日から数える
             if newer(entry["version"], v):
                 ended.setdefault(target, {}).setdefault(v, when)
+    for target in gone & was.keys():                     # 引き継いだツールの最後の版も、古い版として期限まで使える
+        past.setdefault(target, []).append(was[target])
+        ended.setdefault(target, {}).setdefault(was[target]["version"], when)
     new["core"], new["tools"] = now["core"], [now[t["id"]] for t in new["tools"]]
-    steady = {}
-    for target, entry in _entries(stable).items():       # 先行版では、安定版の日付で数える
-        if target not in now:
+    steady, theirs = {}, _entries(stable)
+    for target in [*theirs, *(t for t in sorted(gone_ids(stable)) if t not in theirs)]:       # 先行版では、安定版の日付で数える
+        if target not in now and target not in gone:
             continue
-        steady[target] = entry["version"]
-        known = {d["version"] for d in past.get(target, [])} | {now[target]["version"]}
-        past.setdefault(target, []).extend(d for d in (entry, *stable.get("past", {}).get(target, [])) if d["version"] not in known)
+        entry = theirs.get(target)
+        known = {d["version"] for d in past.get(target, [])} | ({now[target]["version"]} if target in now else set())
+        past.setdefault(target, []).extend(d for d in (*([entry] if entry else []), *stable.get("past", {}).get(target, []))
+                                           if d["version"] not in known)
         dates = ended.setdefault(target, {})
         dates.update(stable.get("ended", {}).get(target, {}))
-        dates.pop(entry["version"], None)
+        if entry:
+            steady[target] = entry["version"]
+            dates.pop(entry["version"], None)
     limit = parse_time(when) - new.get("old_days", OLD_DAYS) * 86400
 
     def selectable(target, d):
         since = ended.get(target, {}).get(d["version"])
-        return (newer(now[target]["version"], d["version"]) and (since is None or parse_time(since) > limit)
+        return ((target in gone or newer(now[target]["version"], d["version"])) and (since is None or parse_time(since) > limit)
                 and not (target == "core" and newer(PIN_SINCE, d["version"])))
-    past = {t: sorted((d for d in rows if selectable(t, d)), key=lambda d: parse_version(d["version"]), reverse=True)
-            for t, rows in past.items() if t in now}
+    def ordered(rows):
+        return sorted(rows, key=lambda d: parse_version(d["version"]), reverse=True)
+    # 引き継いだツールの最後の版は、期限が過ぎても残す。引き継ぎが続いたとき、長く起動していない人が順にたどるため
+    past = {t: [d for i, d in enumerate(ordered(rows)) if selectable(t, d) or (t in gone and i == 0)]
+            for t, rows in past.items() if t in now or t in gone}
     new["past"] = {t: rows for t, rows in sorted(past.items()) if rows}
     new["ended"] = {t: dates for t, dates in sorted(ended.items()) if dates}
     new["steady"] = steady
     new["retired"] = {t: d for t, d in new.get("retired", {}).items() if t not in now}
+
+
+def _handover_problems(new: dict, old: dict | None) -> list[str]:
+    out, tools, gone = [], {t["id"]: t for t in new.get("tools", [])}, gone_ids(new)
+    before = (old or {}).get("handovers", [])
+    news = {n.get("id") for n in new.get("news", [])}
+    out += [f"引き継ぎ {h['from']} が消えている。まだ引き継いでいない人に届かなくなる" for h in before if h not in new.get("handovers", [])]
+    out += [f"{pid} は、ほかのツールに引き継いだ id なので、もう使えない" for pid in sorted(gone & tools.keys())]
+    for h in new.get("handovers", []):
+        for pid, version in h["to"].items():
+            if pid not in tools and pid not in gone:
+                out.append(f"引き継ぐ先の {pid} を配っていない")
+            elif pid in tools and newer(version, tools[pid]["version"]):
+                out.append(f"引き継ぐ先の {pid} が {version} より古い")
+            elif h not in before and pid in tools and newer(HANDOVER_SINCE, tools[pid].get("min_core", "0.0.0")):
+                out.append(f"引き継ぐ先の {pid} の min_core を {HANDOVER_SINCE} 以上にする。引き継ぎを知らない本体では、元のツールと二重になる")
+        if h not in before and h.get("news") not in news:
+            out.append(f"引き継ぎ {h['from']} を知らせるお知らせ {h.get('news')!r} が無い")
+    return out
 
 
 # ---- 確かめる(06_update_feed.md §4) ------------------------------------------
@@ -338,7 +375,9 @@ def problems(new: dict, old: dict | None, others: dict[str, dict], dist: dict) -
                 if not set(known) <= set(hashes.get(pid, {}).get(v, []))]
     if channel != LEGACY:
         out += [f"{pid} を配るのをやめるなら、--retire で理由を付ける。黙って消すと、更新も期限も届かなくなる"
-                for pid in (versions(old) if old else {}) if pid not in now and pid not in new.get("retired", {})]
+                for pid in (versions(old) if old else {})
+                if pid not in now and pid not in new.get("retired", {}) and pid not in gone_ids(new)]
+        out += _handover_problems(new, old)
     out += [f"{k} の版 {v!r} が数字3つではない" for k, v in now.items() if parse_version(v) is None]
     for k, v in (versions(old) if old else {}).items():
         if k in now and newer(v, now[k]):
@@ -497,6 +536,7 @@ def _signed(new: dict, a, keys: dict, private_key) -> bytes:
             or {t: set(d) for t, d in read.ended.items()} != {t: set(d) for t, d in new.get("ended", {}).items()}
             or read.steady != new.get("steady", {}) or set(read.retired) != set(new.get("retired", {}))
             or read.hashes != {p: {v: frozenset(h) for v, h in vs.items()} for p, vs in new.get("hashes", {}).items()}
+            or len(read.handovers) != len(new.get("handovers", []))
             or (read.custom_stop is None) != (new.get("custom_stop") is None)):
         raise PublishError("本体が読み飛ばす項目がある(ツールの api_version や使用停止の書き方を確かめる)")
     return raw
@@ -532,6 +572,31 @@ def _block(new: dict, a) -> None:
     new["blocked"] = rows
 
 
+def _hand_over(new: dict, a, source: dict | None) -> None:
+    """引き継ぎを足し、元のツールを配るのをやめる。昇格では、先のツールが載ったものを一緒に移す。"""
+    tools = {t["id"]: t["version"] for t in new["tools"]}
+    if reused := gone_ids(new) & tools.keys():
+        raise PublishError(f"ほかのツールに引き継いだ id なので、もう使えない: {', '.join(sorted(reused))}")
+    known = [(h["from"], list(h["to"])) for h in new["handovers"]]
+    for h in (source or {}).get("handovers", []):
+        # 先のツールがさらに引き継がれていることもあるので、途中のものも数える
+        reached = tools.keys() | gone_ids(source)
+        if (h["from"], list(h["to"])) not in known and all(p in reached for p in h["to"]):
+            new["handovers"].append({**h, "at": new["published_at"]})
+            if all(n.get("id") != h["news"] for n in new["news"]):
+                new["news"] = [*new["news"], *(n for n in source.get("news", []) if n.get("id") == h["news"])]
+    for spec in a.hand_over:
+        pair, _, news = spec.partition(":")
+        left, _, right = pair.partition("=")
+        sources, to = [x for x in left.split(",") if x], [x for x in right.split(",") if x]
+        if not sources or not to or not news:
+            raise PublishError(f"--hand-over は「元,元=先,先:お知らせの id」の形で書く: {spec}")
+        if missing := [p for p in (*sources, *to) if p not in tools]:
+            raise PublishError(f"引き継ぐ元か先のツールを配っていない: {', '.join(missing)}")
+        new["handovers"].append({"from": sources, "to": {p: tools[p] for p in to}, "at": new["published_at"], "news": news})
+    new["tools"] = [t for t in new["tools"] if t["id"] not in gone_ids(new)]
+
+
 def _with_stable(new: dict, old: dict, a, keys: dict, private_key, current: dict) -> bytes:
     """安定版を変えたときに、一緒に作り直す先行版。「安定版で今も最新の版」が変わるため。"""
     preview = {**old, "serial": old["serial"] + 1, "published_at": new["published_at"]}
@@ -556,7 +621,7 @@ def make(a, keys: dict, private_key, get=download) -> dict:
            "published_at": _now(),
            "core": old["core"] if old else None, "blocked": old.get("blocked", []) if old else [],
            "tools": list(old.get("tools", [])) if old else [], "news": old.get("news", []) if old else [],
-           "retired": dict(old.get("retired", {})) if old else {}}
+           "retired": dict(old.get("retired", {})) if old else {}, "handovers": list(old.get("handovers", [])) if old else []}
     if days := _days(a) or (old or {}).get("expiry"):
         new["expiry"] = days
     if old and "old_days" in old:
@@ -575,7 +640,8 @@ def make(a, keys: dict, private_key, get=download) -> dict:
         src = current[a.source]
         new["core"] = src["core"]
         moved = [t for t in src.get("tools", []) if allowed(dist, t["id"], a.channel)]
-        new["tools"] = [t for t in new["tools"] if t["id"] not in {x["id"] for x in moved}] + moved
+        # dev.json は安定版の写し。ほかの系統では、前からあるものを残す
+        new["tools"] = [t for t in new["tools"] if t["id"] not in {x["id"] for x in moved} and a.channel != LEGACY] + moved
     code = None
     if a.core:
         new["core"] = core_entry(a.core, get)
@@ -615,6 +681,7 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     new["tools"] = sorted((t for t in new["tools"] if t["id"] not in a.retire), key=lambda t: t["id"])
     _check_removed(a, [old])
     _news(new, a)
+    _hand_over(new, a, current.get(a.source) if a.source else None)
     if a.blocked:
         new["blocked"] = _json(a.blocked)
     _block(new, a)
@@ -634,7 +701,7 @@ def make(a, keys: dict, private_key, get=download) -> dict:
     for z in zips:
         add_hashes(new["hashes"], rows_in(z))
     if a.channel == LEGACY:                              # 安定版の写し。この仕組みを知らない本体だけが読む
-        del new["retired"]
+        del new["retired"], new["handovers"]
     else:
         history(new, old, current.get("stable") if a.channel == "preview" else None)
     found = [f"zip に、配置すると残らないものが入っている: {n}" for z in (code, *made.values()) if z for n in dropped_files(z)]
@@ -729,6 +796,8 @@ def main() -> int:
     m.add_argument("--tool", action="append", default=[], metavar="ID=版")
     m.add_argument("--tool-zip", action="append", default=[], metavar="ファイル", help=f"{DEV_CHANNEL} に載せるツールの zip")
     m.add_argument("--retire", action="append", default=[], metavar="ID", help="ツールの配布を終える")
+    m.add_argument("--hand-over", action="append", default=[], metavar="元=先:お知らせの id",
+                   help="ツールの役目を別のツールに引き継ぐ。id は , で並べる")
     m.add_argument("--blocked")
     a = ap.parse_args()
     try:
